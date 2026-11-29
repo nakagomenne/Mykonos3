@@ -546,6 +546,13 @@
     to   { transform: rotate(calc(var(--mk-rot, 0deg) + 360deg)); }
   }
   .mikonote-logo-run .mikonote-arrow-icon { animation: mikonote-arrow-spin 0.6s ease-in-out var(--mk-sparkle); }
+  /* ロゴを押したとき: ロゴの ▶ が1回転するのと同時に、フォルダ欄・ノート一覧のたたむ/開くの三角も1回転する。
+     (同じ動きを a / b の2つの名前で用意して、押すたびに入れ替える。名前が変わると、最初からやり直せるため) */
+  @keyframes mikonote-fold-360-a { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes mikonote-fold-360-b { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .note-fold-spin360 { display: inline-flex; }
+  [data-logo-spin="a"] .note-fold-spin360 { animation: mikonote-fold-360-a 0.6s ease-in-out var(--mk-fold-spin, 2.69s); }
+  [data-logo-spin="b"] .note-fold-spin360 { animation: mikonote-fold-360-b 0.6s ease-in-out var(--mk-fold-spin, 2.69s); }
   @keyframes mikonote-sparkle {
     0%   { transform: scale(0) rotate(0deg); opacity: 0; }
     45%  { transform: scale(1.15) rotate(70deg); opacity: 1; }
@@ -560,6 +567,7 @@
     .mikonote-logo-run .mikonote-char, .mikonote-logo-run .mikonote-arrow-icon, .mikonote-sparkle { animation: none; }
     .mikonote-arrow-icon { transition: none; }
     .mikonote-arrow-icon.mikonote-arrow-opening { animation: none; }
+    [data-logo-spin] .note-fold-spin360 { animation: none; }
   }
 
   /* ────────────────────────────────────────────
