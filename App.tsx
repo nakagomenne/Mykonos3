@@ -1863,6 +1863,16 @@ const App: React.FC = () => {
       const todayStr = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
       updatedData = { ...updatedData, dateTime: `${todayStr}T順次` };
     }
+    // 回線前確の案件のランクが「本確」(SB光本確・AIR本確)に変わったときは、日時を当日の「待機中」にする
+    // (申込番号の入力で自動で本確になった場合も同じ)。同じ保存で日時も自分で変えていたら、そちらを優先する
+    if (
+      isChangedToHonkaku(updatedData.assignee ?? currentCall.assignee, currentCall.rank, updatedData.rank) &&
+      (updatedData.dateTime === undefined || updatedData.dateTime === currentCall.dateTime)
+    ) {
+      const now = new Date();
+      const todayStr = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+      updatedData = { ...updatedData, dateTime: `${todayStr}T待機中` };
+    }
     // 担当者や日時を変えた結果、回線前確・電気契確の案件が「このあとOK」になるときは「順次」に直す
     // (担当者だけを前確・契確に付け替えた場合など)
     if ('assignee' in updatedData || 'dateTime' in updatedData) {
