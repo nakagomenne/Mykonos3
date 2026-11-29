@@ -78,11 +78,64 @@ const CallList: React.FC<CallListProps> = ({
     ? filteredByWaiting.filter(c => !LINE_HONKAKU_RANKS.includes(c.rank))
     : filteredByWaiting;
 
+  const headerBg = isElecTheme
+    ? isDarkMode
+      ? 'bg-[#162d5a]/20 border-[#2d5a9e]/30'
+      : 'bg-gradient-to-r from-[#2d5a9e]/10 to-[#1e4080]/5 border-[#2d5a9e]/20'
+    : isPrecheckTheme
+    ? isDarkMode
+      ? 'bg-[#0d7a6f]/20 border-[#118f82]/30'
+      : 'bg-gradient-to-r from-[#0d7a6f]/10 to-[#118f82]/5 border-[#118f82]/20'
+    : isDarkMode
+    ? 'bg-[#0193be]/15 border-[#0193be]/25'
+    : 'bg-gradient-to-r from-[#0193be]/10 to-[#0277a8]/5 border-[#0193be]/20';
+
+  /**
+   * 「〜非表示」のトグル。いつも同じ場所に出す(案件の有無で出たり消えたりすると、位置が変わって分かりにくいため)。
+   * 対象の案件が1件も無いときは、グレーにして押せなくする
+   */
+  const renderToggle = (key: string, label: string, target: string, isOn: boolean, onToggle: () => void, hasTarget: boolean, onBg: string) => (
+    <label
+      data-hide-toggle={key}
+      className={`flex items-center gap-1.5 select-none ${hasTarget ? 'cursor-pointer' : 'cursor-not-allowed opacity-40'}`}
+      title={hasTarget ? (isOn ? `${target}を表示` : `${target}を非表示`) : `${target}はありません`}
+    >
+      <button
+        {...(key === 'honkaku' ? { 'data-hide-honkaku': true } : {})}
+        onClick={onToggle}
+        disabled={!hasTarget}
+        aria-pressed={isOn}
+        className={`relative inline-flex h-4 w-7 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-1 ${hasTarget ? 'cursor-pointer' : 'cursor-not-allowed'} ${focusRingClass} ${
+          !hasTarget ? (isDarkMode ? 'bg-slate-600' : 'bg-slate-400') : isOn ? onBg : isDarkMode ? 'bg-slate-600' : 'bg-slate-300'
+        }`}
+      >
+        <span
+          className={`pointer-events-none inline-block h-3 w-3 rounded-full bg-white shadow transform transition-transform duration-200 ease-in-out ${
+            isOn ? 'translate-x-3' : 'translate-x-0'
+          }`}
+        />
+      </button>
+      <span className={`text-[10px] font-bold ${hasTarget ? mainColorClass80 : isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>{label}</span>
+    </label>
+  );
+  const toggleItems = (
+    <>
+      {renderToggle('completed', '完了非表示', '完了した案件', hideCompleted, () => setHideCompleted(prev => !prev), calls.some(c => c.status === '完了'), activeBgClass)}
+      {isElecTheme && renderToggle('tracking', '追跡非表示', '追跡案件', hideTracking, () => setHideTracking(prev => !prev), calls.some(c => ELEC_TRACKING_RANKS.includes(c.rank as any)), 'bg-[#2d5a9e]')}
+      {isElecTheme && renderToggle('waiting', '待機中非表示', '待機中の案件', hideWaiting, () => setHideWaiting(prev => !prev), calls.some(c => c.dateTime.split('T')[1] === '待機中'), 'bg-[#2d5a9e]')}
+      {isLinePrecheckTab && renderToggle('honkaku', '本確非表示', '本確の案件', hideHonkaku, () => setHideHonkaku(prev => !prev), calls.some(c => LINE_HONKAKU_RANKS.includes(c.rank)), 'bg-[#118f82]')}
+    </>
+  );
+
   if (filteredByHonkaku.length === 0 && calls.length === 0) {
     const isPrechecker = selectedMember === PRECHECKER_ASSIGNEE_NAME;
     const isElecChecker = selectedMember === ELEC_ASSIGNEE_NAME;
 
     return (
+      <div>
+      <div data-toggle-row className={`px-2 pt-1.5 pb-1 mb-2 border rounded-lg flex items-center gap-3 ${headerBg}`}>
+        {toggleItems}
+      </div>
       <div className={`text-center py-10 px-6 rounded-lg border-2 border-dashed ${isDarkMode ? 'bg-[#1a1f2e] border-slate-600' : 'bg-slate-50 border-slate-300'}`}>
         <div className={`mx-auto w-12 h-12 ${mainColorClass60}`}>
             <CalendarIcon />
@@ -106,6 +159,7 @@ const CallList: React.FC<CallListProps> = ({
             : '別のメンバーを選択するか、新しい依頼を作成してください。'}
         </p>
       </div>
+      </div>
     );
   }
 
@@ -113,7 +167,6 @@ const CallList: React.FC<CallListProps> = ({
   const showRequesterColumn = !isAllMembersView && calls.some(call => call.requester !== call.assignee);
 
   const displayedCalls = filteredByHonkaku.filter(call => !hideCompleted || call.status !== '完了');
-  const hasCompletedCalls = filteredByHonkaku.some(call => call.status === '完了');
   const allCallsHidden = hideCompleted && displayedCalls.length === 0 && filteredByHonkaku.length > 0;
 
   // 「〜は非表示中」の帯に出す件数。「完了非表示」で隠れている完了案件は数えない
@@ -123,110 +176,16 @@ const CallList: React.FC<CallListProps> = ({
   const hiddenWaitingCount = countShown(filteredByTracking) - countShown(filteredByWaiting);
   const hiddenHonkakuCount = countShown(filteredByWaiting) - countShown(filteredByHonkaku);
 
-  const hasTrackingCalls = isElecTheme && calls.some(c => ELEC_TRACKING_RANKS.includes(c.rank as any));
-
   const listBg = isDarkMode
     ? 'linear-gradient(180deg, #0e1118 0%, #0b0e15 100%)'
     : 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)';
 
-  const headerBg = isElecTheme
-    ? isDarkMode
-      ? 'bg-[#162d5a]/20 border-[#2d5a9e]/30'
-      : 'bg-gradient-to-r from-[#2d5a9e]/10 to-[#1e4080]/5 border-[#2d5a9e]/20'
-    : isPrecheckTheme
-    ? isDarkMode
-      ? 'bg-[#0d7a6f]/20 border-[#118f82]/30'
-      : 'bg-gradient-to-r from-[#0d7a6f]/10 to-[#118f82]/5 border-[#118f82]/20'
-    : isDarkMode
-    ? 'bg-[#0193be]/15 border-[#0193be]/25'
-    : 'bg-gradient-to-r from-[#0193be]/10 to-[#0277a8]/5 border-[#0193be]/20';
-
-  const showToggleRow = hasCompletedCalls || isElecTheme || isLinePrecheckTab;
-
   return (
     <div className="rounded-xl overflow-hidden" style={{ boxShadow: isDarkMode ? '0 2px 12px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.06)' : '0 2px 12px rgba(0,0,0,0.07), 0 0 0 1px rgba(0,0,0,0.04)' }}>
         {/* トグル行 — 見出し行の上に独立した行として配置（列幅と無関係のためデータ行との整合を気にしなくてよい） */}
-        {showToggleRow && (
-          <div className={`px-2 pt-1.5 pb-1 border-b flex items-center gap-3 ${headerBg}`}>
-            {hasCompletedCalls && (
-              <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                <button
-                  onClick={() => setHideCompleted(prev => !prev)}
-                  title={hideCompleted ? '完了した案件を表示' : '完了した案件を非表示'}
-                  aria-pressed={hideCompleted}
-                  className={`relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-1 ${focusRingClass} ${
-                    hideCompleted ? activeBgClass : isDarkMode ? 'bg-slate-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3 w-3 rounded-full bg-white shadow transform transition-transform duration-200 ease-in-out ${
-                      hideCompleted ? 'translate-x-3' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-                <span className={`text-[10px] font-bold ${mainColorClass80}`}>完了非表示</span>
-              </label>
-            )}
-            {isElecTheme && (
-              <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                <button
-                  onClick={() => setHideTracking(prev => !prev)}
-                  title={hideTracking ? '追跡案件を表示' : '追跡案件を非表示'}
-                  aria-pressed={hideTracking}
-                  className={`relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-1 ${focusRingClass} ${
-                    hideTracking ? 'bg-[#2d5a9e]' : isDarkMode ? 'bg-slate-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3 w-3 rounded-full bg-white shadow transform transition-transform duration-200 ease-in-out ${
-                      hideTracking ? 'translate-x-3' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-                <span className={`text-[10px] font-bold ${mainColorClass80}`}>追跡非表示</span>
-              </label>
-            )}
-            {isElecTheme && (
-              <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                <button
-                  onClick={() => setHideWaiting(prev => !prev)}
-                  title={hideWaiting ? '待機中の案件を表示' : '待機中の案件を非表示'}
-                  aria-pressed={hideWaiting}
-                  className={`relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-1 ${focusRingClass} ${
-                    hideWaiting ? 'bg-[#2d5a9e]' : isDarkMode ? 'bg-slate-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3 w-3 rounded-full bg-white shadow transform transition-transform duration-200 ease-in-out ${
-                      hideWaiting ? 'translate-x-3' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-                <span className={`text-[10px] font-bold ${mainColorClass80}`}>待機中非表示</span>
-              </label>
-            )}
-            {isLinePrecheckTab && (
-              <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                <button
-                  data-hide-honkaku
-                  onClick={() => setHideHonkaku(prev => !prev)}
-                  title={hideHonkaku ? '本確の案件を表示' : '本確の案件を非表示'}
-                  aria-pressed={hideHonkaku}
-                  className={`relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-offset-1 ${focusRingClass} ${
-                    hideHonkaku ? 'bg-[#118f82]' : isDarkMode ? 'bg-slate-600' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3 w-3 rounded-full bg-white shadow transform transition-transform duration-200 ease-in-out ${
-                      hideHonkaku ? 'translate-x-3' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-                <span className={`text-[10px] font-bold ${mainColorClass80}`}>本確非表示</span>
-              </label>
-            )}
-          </div>
-        )}
+        <div data-toggle-row className={`px-2 pt-1.5 pb-1 border-b flex items-center gap-3 ${headerBg}`}>
+          {toggleItems}
+        </div>
         {/* Header */}
         {/* ヘッダーとデータ行(px-2 gap-1.5)の縦軸を揃えるため px-2 gap-1.5 を使用 */}
         <div className={`px-2 py-1.5 border-b text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${headerBg} ${mainColorClass60}`}>
