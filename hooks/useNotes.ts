@@ -550,7 +550,9 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
 
   /**
    * ノートごとのコメントの数 / 自分が「気にかける」ノート / まだ見ていないコメントの数。
-   * 気にかけるノート = 自分が作った・自分が編集した・自分がコメントしたノート(通知と「まだ見ていない」の印の対象)
+   * 気にかけるノート = 自分が作った・自分が編集した・自分がコメントしたノートと、
+   * 共同編集の相手に選ばれているノート(共同編集がオンで、名前や商材で自分あてに共有されているもの。全員公開は含めない)
+   * (通知と「まだ見ていない」の印の対象)
    */
   const commentInfo = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -561,7 +563,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     }
     const watching = new Set<string>();
     for (const n of notes) {
-      if (n.owner === meName || n.updatedBy === meName || commented.has(n.id) || editedNoteIds.has(n.id)) watching.add(n.id);
+      if (n.owner === meName || n.updatedBy === meName || commented.has(n.id) || editedNoteIds.has(n.id)
+        || (n.allowEdit && !!viewer && svc.isSharedToPerson(n, viewer))) watching.add(n.id);
     }
     const unseen: Record<string, number> = {};
     if (commentSeenAvailable && commentSeenLoaded) {
@@ -572,7 +575,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
       }
     }
     return { counts, watching, unseen };
-  }, [commentMeta, commentSeen, commentSeenAvailable, commentSeenLoaded, editedNoteIds, notes, meName]);
+  }, [commentMeta, commentSeen, commentSeenAvailable, commentSeenLoaded, editedNoteIds, notes, meName, viewer]);
   const watchingRef = useRef(commentInfo.watching);
   useEffect(() => { watchingRef.current = commentInfo.watching; }, [commentInfo]);
 
