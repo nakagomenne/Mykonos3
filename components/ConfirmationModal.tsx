@@ -14,9 +14,11 @@ interface ConfirmationModalProps {
   /** もう1つの選択肢のボタン(指定したときだけ、右端に目立つ色で出す) */
   extraLabel?: string;
   onExtra?: () => void;
+  /** もう1つの選択肢のボタンを押せなくする */
+  extraDisabled?: boolean;
 }
 
-const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, titleClassName = 'text-slate-800', children, confirmLabel = 'OK', cancelLabel = 'キャンセル', extraLabel, onExtra }) => {
+const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, titleClassName = 'text-slate-800', children, confirmLabel = 'OK', cancelLabel = 'キャンセル', extraLabel, onExtra, extraDisabled = false }) => {
   if (!isOpen) return null;
 
   return createPortal(
@@ -56,7 +58,8 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
               <button
                 data-confirm-extra
                 onClick={onExtra}
-                className="bg-[#118f82] text-white font-bold py-2 px-5 rounded-lg hover:bg-[#0d7a6f] transition"
+                disabled={extraDisabled}
+                className="bg-[#118f82] text-white font-bold py-2 px-5 rounded-lg hover:enabled:bg-[#0d7a6f] transition disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {extraLabel}
               </button>

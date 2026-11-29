@@ -63,18 +63,19 @@ export const LINE_NEXT_RANK: Partial<Record<Rank, Rank>> = {
 /**
  * SB光・AIR の 前確／後確／本確 のうち、いまのランクから選べるものだけを残す(1段ずつ進める・戻す)。
  *  - 前確 → 同じ商材の後確 と、両方の前確
- *  - 後確 → 同じ商材の前確・本確 と、もう一方の前確
+ *  - 後確 → 両方の前確
  *  - 本確 → 同じ商材の後確 だけ
  *  - それ以外のランク → 両方の前確 だけ
+ * 「本確」は一覧からは選べない(後確の案件に、69 から始まる申込番号を入れると自動で本確になる)。
  * ほかのランク(IMP依頼 など)と、いまのランク自身は、いつも残す
  */
 const LINE_STEP_RANKS: Rank[] = ['SB光前確', 'SB光後確', 'SB光本確', 'AIR前確', 'AIR後確', 'AIR本確'];
 const LINE_SELECTABLE_FROM: Partial<Record<Rank, Rank[]>> = {
   'SB光前確': ['SB光後確', 'AIR前確'],
-  'SB光後確': ['SB光前確', 'SB光本確', 'AIR前確'],
+  'SB光後確': ['SB光前確', 'AIR前確'],
   'SB光本確': ['SB光後確'],
   'AIR前確': ['AIR後確', 'SB光前確'],
-  'AIR後確': ['AIR前確', 'AIR本確', 'SB光前確'],
+  'AIR後確': ['AIR前確', 'SB光前確'],
   'AIR本確': ['AIR後確'],
 };
 export const filterLineRankOptions = (options: Rank[], currentRank: Rank): Rank[] => {
@@ -83,6 +84,9 @@ export const filterLineRankOptions = (options: Rank[], currentRank: Rank): Rank[
 };
 /** 回線前確の「本確」ランク */
 export const LINE_HONKAKU_RANKS: Rank[] = ['SB光本確', 'AIR本確'];
+/** 「本確」に進める申込番号か(69 から始まる番号。全角の数字で入れても同じに扱う) */
+export const isHonkakuApplicationNumber = (value: string | undefined | null): boolean =>
+  /^69/.test((value ?? '').trim().replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)));
 /** 回線前確の案件が、ほかのランクから「本確」に変わったか */
 export const isChangedToHonkaku = (assignee: string, fromRank: string | undefined, toRank: string | undefined): boolean =>
   assignee === PRECHECKER_ASSIGNEE_NAME &&

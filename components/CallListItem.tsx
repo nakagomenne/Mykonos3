@@ -8,7 +8,7 @@ import ConfirmationModal from './ConfirmationModal';
 import AlertModal from './AlertModal';
 import EmojiPicker from './EmojiPicker';
 import { replaceNoteLinks, useNoteLinkApi } from './noteLinks';
-import { RANK_STYLES, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS, LINE_KOUKAKU_RANKS, LINE_HONKAKU_RANKS, LINE_NEXT_RANK, filterLineRankOptions } from '../constants';
+import { RANK_STYLES, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS, LINE_KOUKAKU_RANKS, LINE_HONKAKU_RANKS, LINE_NEXT_RANK, filterLineRankOptions, isHonkakuApplicationNumber } from '../constants';
 
 interface CallListItemProps {
   call: CallRequest;
@@ -275,9 +275,26 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
    * (SB光・AIR の 前確 → 後確、後確 → 本確)。本確やほかのランクでは null
    */
   const nextLineRank = call.assignee === PRECHECKER_ASSIGNEE_NAME ? (LINE_NEXT_RANK[call.rank] ?? null) : null;
+  /** 次のランクが「本確」か(本確には、69 から始まる申込番号を入れないと進めない) */
+  const nextIsHonkaku = !!nextLineRank && LINE_HONKAKU_RANKS.includes(nextLineRank);
+  /** 完了確認のダイアログで入力する申込番号(ダイアログを開くたびに、いまの申込番号から始める) */
+  const [confirmAppNumber, setConfirmAppNumber] = useState('');
+  useEffect(() => {
+    if (isConfirmationModalOpen) setConfirmAppNumber(call.applicationNumber || '');
+  }, [isConfirmationModalOpen]);
+  const canChangeToNextRank = !nextIsHonkaku || isHonkakuApplicationNumber(confirmAppNumber);
   /** 完了にせず、次のランクに変える */
   const handleChangeToNextRank = () => {
-    if (nextLineRank) onUpdateCall(call.id, { rank: nextLineRank });
+    if (!nextLineRank || !canChangeToNextRank) return;
+    if (nextIsHonkaku) {
+      // 申込番号を保存する(69 から始まる番号なので、保存と同時にランクが本確に変わる)
+      onUpdateCall(call.id, {
+        applicationNumber: confirmAppNumber.trim(),
+        ...(isPrecheckTheme && hasPrecheckPermission ? { imported: true } : {}),
+      });
+    } else {
+      onUpdateCall(call.id, { rank: nextLineRank });
+    }
     setConfirmationModalOpen(false);
   };
 
@@ -1067,6 +1084,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
         cancelLabel="キャンセル"
         extraLabel={nextLineRank ? `「${nextLineRank}」に変更` : undefined}
         onExtra={nextLineRank ? handleChangeToNextRank : undefined}
+        extraDisabled={!canChangeToNextRank}
       >
         {nextLineRank ? (
           <div data-next-rank-confirm>
@@ -1075,9 +1093,30 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
             </p>
             <p className="mt-2">
               この案件のランクは<strong className="text-slate-800 mx-1">「{call.rank}」</strong>です。
-              完了にするのではなく、ランクを「{nextLineRank}」に進める場合は、緑のボタンを押してください。
+              {nextIsHonkaku
+                ? <>完了にするのではなく、ランクを「{nextLineRank}」に進める場合は、69から始まる申込番号を入力して、緑のボタンを押してください。</>
+                : <>完了にするのではなく、ランクを「{nextLineRank}」に進める場合は、緑のボタンを押してください。</>}
             </p>
             <p className="mt-2">顧客ID: {call.customerId}</p>
+            {nextIsHonkaku && (
+              <div className="mt-3">
+                <label className="block text-sm font-bold text-slate-700 mb-1">申込番号(「{nextLineRank}」に変更する場合)</label>
+                <input
+                  data-confirm-app-number
+                  type="text"
+                  value={confirmAppNumber}
+                  onChange={(e) => setConfirmAppNumber(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && canChangeToNextRank) handleChangeToNextRank(); }}
+                  placeholder="69から始まる申込番号を入力"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm focus:ring-[#118f82] focus:border-[#118f82] transition text-slate-800"
+                />
+                {!canChangeToNextRank && (
+                  <p data-confirm-app-number-hint className="mt-1 text-sm text-amber-600">
+                    69から始まる申込番号を入力すると、「{nextLineRank}」に変更できます。
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         ) : isElecTheme && call.rank === 'プラチナIMP' ? (
           <p className="text-red-600">

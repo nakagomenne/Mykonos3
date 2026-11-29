@@ -14,7 +14,7 @@ import { MIKOPOS_LIKE } from './services/mikoposService';
 const NotesPanel = lazy(() => import('./components/NotesPanel'));
 const MoveToNoteModal = lazy(() => import('./components/MoveToNoteModal'));
 const UsageGuideModal = lazy(() => import('./components/UsageGuideModal'));
-import { DEFAULT_USERS, SUPER_ADMIN_NAMES, AVAILABILITY_STATUS_OPTIONS, AVAILABILITY_STATUS_STYLES, ADMIN_USER_NAME, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, isMaekakuToKoukaku, isChangedToHonkaku, LINE_KOUKAKU_RANKS, normalizePrecheckDateTime, ELEC_RANK_OPTIONS, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD, RANK_OPTIONS } from './constants';
+import { DEFAULT_USERS, SUPER_ADMIN_NAMES, AVAILABILITY_STATUS_OPTIONS, AVAILABILITY_STATUS_STYLES, ADMIN_USER_NAME, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, isMaekakuToKoukaku, isChangedToHonkaku, LINE_KOUKAKU_RANKS, LINE_NEXT_RANK, isHonkakuApplicationNumber, normalizePrecheckDateTime, ELEC_RANK_OPTIONS, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD, RANK_OPTIONS } from './constants';
 import CallRequestForm from './components/CallRequestForm';
 import CallDetailModal from './components/CallDetailModal';
 import Login from './components/Login';
@@ -1828,6 +1828,18 @@ const App: React.FC = () => {
         setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData });
         return;
       }
+    }
+    // 回線前確の「後確」(SB光後確・AIR後確)の案件に、69 から始まる申込番号が入ったら、ランクを「本確」にする
+    // (同じ保存でランクも自分で変えていたら、そちらを優先する)
+    if (
+      updatedData.applicationNumber !== undefined &&
+      isHonkakuApplicationNumber(updatedData.applicationNumber) &&
+      (LINE_KOUKAKU_RANKS as string[]).includes(currentCall.rank) &&
+      (updatedData.rank === undefined || updatedData.rank === currentCall.rank) &&
+      (updatedData.assignee ?? currentCall.assignee) === PRECHECKER_ASSIGNEE_NAME
+    ) {
+      const honkaku = LINE_NEXT_RANK[currentCall.rank];
+      if (honkaku) updatedData = { ...updatedData, rank: honkaku };
     }
     // 回線前確の案件を「前確」→「後確」に変えたときは、対応者をクリアする(後確は誰が対応してもよいため)
     // 「本確」(SB光本確・AIR本確)に変えたときも、同じように対応者をクリアする
