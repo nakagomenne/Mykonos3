@@ -400,7 +400,23 @@ const App: React.FC = () => {
       n.close();
     };
   }, []);
-  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment });
+  const handleNoteShared = useCallback((note: Note) => {
+    // マイメニュー > 通知設定 の「ミコノートの通知」がオフなら出さない
+    if (notificationSettingsRef.current.noteAnnounceNotify === false) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const n = new Notification(`共有: ${note.title || '(無題)'}`, {
+      body: `${note.owner} さんが、ノートを共有しました。`,
+      tag: `note_shared_${note.id}`,
+      icon: '/favicon.ico',
+    });
+    n.onclick = () => {
+      window.focus();
+      setNotesInitialId(note.id);
+      setIsNotesOpen(true);
+      n.close();
+    };
+  }, []);
+  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared });
 
   // ── ノートリンク(ミコポス・案件の備考・コメントなどに貼った、ノートへのリンク) ──
   /** ノートの一覧を1回は読み込み終えたか */
@@ -3486,12 +3502,13 @@ const App: React.FC = () => {
             <button
               onClick={() => { setNotesInitialId(null); setIsNotesOpen(true); }}
               className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass}`}
-              title="ノート"
+              title={notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
             >
               <NotebookIcon className="w-6 h-6" />
-              {notesApi.unreadAnnouncements.length > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0193be] px-1 text-xs font-semibold text-white ring-2 ring-white animate-badge-pop">
-                  {notesApi.unreadAnnouncements.length > 9 ? '9+' : notesApi.unreadAnnouncements.length}
+              {/* 数字 = まだ確認していないアナウンス + 自分あてに共有されて、まだ開いていないノート */}
+              {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount > 0 && (
+                <span data-notes-badge className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0193be] px-1 text-xs font-semibold text-white ring-2 ring-white animate-badge-pop">
+                  {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount > 9 ? '9+' : notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount}
                 </span>
               )}
             </button>

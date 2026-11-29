@@ -734,6 +734,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   }, [selectedId, hiddenAnnouncements]);
 
   const selected = notes.find(n => n.id === selectedId) ?? null;
+  // 共有されたノートを開いたら「開いた」と記録する(「NEW」の印が消える)
+  const selectedIsNewShare = !!selectedId && api.newShareIds.has(selectedId);
+  useEffect(() => {
+    if (selectedId && selectedIsNewShare) void api.markShareSeen(selectedId);
+  }, [selectedId, selectedIsNewShare, api.markShareSeen]);
   const isOwner = !!selected && selected.owner === me.name;
   /** 本文を編集できるか(オーナー、または共同編集がオンのノート) */
   const canEdit = !!selected && (isOwner || selected.allowEdit);
@@ -1106,8 +1111,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setStep('list');
   });
 
-  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; depth?: number; gearSpace?: number }> =
-    ({ v, icon, label, count, badge, depth = 0, gearSpace = 0 }) => (
+  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; depth?: number; gearSpace?: number }> =
+    ({ v, icon, label, count, badge, newCount, depth = 0, gearSpace = 0 }) => (
       <button
         onClick={() => selectView(v)}
         className={`w-full flex items-center gap-2 ${gearSpace >= 2 ? 'pr-14' : gearSpace === 1 ? 'pr-8' : 'pr-2'} py-1.5 rounded-md text-sm text-left transition ${isViewActive(v) ? activeRow : hoverRow}`}
@@ -1116,6 +1121,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         <span className="flex-shrink-0">{icon}</span>
         <span className="truncate flex-1">{label}</span>
         {badge ? <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badge}</span> : null}
+        {/* 自分あてに共有されて、まだ開いていないノートの件数 */}
+        {newCount ? <span data-new-share-count title={`まだ開いていない共有ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
         {/* 0件は数字を出さない(数字が並びすぎて見づらくなるため) */}
         {count !== undefined && count > 0 && !badge ? <span className={`text-xs ${isViewActive(v) ? '' : muted}`}>{count}</span> : null}
       </button>
@@ -1303,6 +1310,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           <span className={`truncate flex-1 text-sm font-semibold ${n.title ? '' : muted}`}>{n.title || '(無題)'}</span>
           {(api.commentInfo.unseen[n.id] ?? 0) > 0 && (
             <span data-comment-dot className="self-center flex-shrink-0 w-2 h-2 rounded-full bg-[#0193be]" title={`まだ見ていないコメントが${api.commentInfo.unseen[n.id]}件あります`} aria-label="まだ見ていないコメントがあります" />
+          )}
+          {api.newShareIds.has(n.id) && (
+            <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
           )}
           {unread && <AnnounceBadges note={n} />}
           {unread && <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">未確認</span>}
@@ -2122,7 +2132,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 )}
               </div>
               <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス(お知らせ)" badge={unreadAnnouncements.length} count={announceNotes.length} />
-              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" count={sharedNotes.length} />
+              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id)).length} count={sharedNotes.length} />
               {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
 
               {/* スマホでは右上の「？」が出ないので、ここから使い方を開けるようにしておく */}

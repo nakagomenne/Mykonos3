@@ -20,11 +20,13 @@ interface UseNotesOptions {
   onAnnounce?: (note: Note, isReminder?: boolean) => void;
   /** 自分が作った・編集した・コメントしたノートに、他の人がコメントしたときに呼ばれる(プッシュ通知用) */
   onComment?: (note: Note, comment: svc.NoteComment) => void;
+  /** 他の人が、自分あてにノートを共有したときに呼ばれる(プッシュ通知用。アナウンスつきの共有は onAnnounce で知らせる) */
+  onShared?: (note: Note) => void;
 }
 
 const SAVE_DEBOUNCE_MS = 900;
 
-export function useNotes({ me, users, onAnnounce, onComment }: UseNotesOptions) {
+export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNotesOptions) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const [reads, setReads] = useState<NoteRead[]>([]);
@@ -58,6 +60,8 @@ export function useNotes({ me, users, onAnnounce, onComment }: UseNotesOptions) 
   useEffect(() => { onAnnounceRef.current = onAnnounce; }, [onAnnounce]);
   const onCommentRef = useRef(onComment);
   useEffect(() => { onCommentRef.current = onComment; }, [onComment]);
+  const onSharedRef = useRef(onShared);
+  useEffect(() => { onSharedRef.current = onShared; }, [onShared]);
 
   // 保存待ちの変更 / 保存中のノート(自分の編集を Realtime のエコーで上書きしないため)
   const pending = useRef(new Map<string, svc.NotePatch>());
@@ -150,6 +154,14 @@ export function useNotes({ me, users, onAnnounce, onComment }: UseNotesOptions) 
           note.announcedAt !== prev?.announcedAt
         ) {
           onAnnounceRef.current?.(note);
+        }
+        // 他の人が、自分あてに共有したのを検知(それまで自分あてでなかったノートが、自分あてになったとき)。
+        // アナウンスつきの共有は、上のアナウンスの通知で知らせる。一覧を読み込み終える前は、前の状態が分からないので出さない
+        if (
+          notesLoadedRef.current && !note.isAnnouncement &&
+          svc.isSharedToPerson(note, v) && !(prev && svc.isSharedToPerson(prev, v))
+        ) {
+          onSharedRef.current?.(note);
         }
         // 自分が編集中のノートは、エコーで古い内容に戻さない
         if (pending.current.has(note.id) || inflight.current.has(note.id)) return;
@@ -582,6 +594,54 @@ export function useNotes({ me, users, onAnnounce, onComment }: UseNotesOptions) 
     try { await svc.markNoteCommentsSeen(noteId, name, iso); } catch { /* 記録できなくても、表示は続ける */ }
   }, []);
 
+  // ── 共有されて、まだ開いていないノート(「NEW」の印) ───────
+  /** 自分が開いたことのある共有ノート */
+  const [shareSeen, setShareSeen] = useState<Set<string>>(new Set());
+  /** 「開いたか」を覚えるテーブルがあるか(SQL 未実行なら false。このときは「NEW」の印を出さない) */
+  const [shareSeenAvailable, setShareSeenAvailable] = useState(false);
+  /** 「開いたか」を1回は読み込み終えたか(読み込み前に、全部を「NEW」と出さないため) */
+  const [shareSeenLoaded, setShareSeenLoaded] = useState(false);
+  const shareSeenAvailableRef = useRef(false);
+  useEffect(() => { shareSeenAvailableRef.current = shareSeenAvailable; }, [shareSeenAvailable]);
+  const shareSeenRef = useRef(shareSeen);
+  useEffect(() => { shareSeenRef.current = shareSeen; }, [shareSeen]);
+  useEffect(() => {
+    if (!viewer || unavailable) {
+      setShareSeen(new Set()); setShareSeenAvailable(false); setShareSeenLoaded(false);
+      return;
+    }
+    let stopped = false;
+    svc.fetchNoteShareSeen(viewer.name)
+      .then(set => { if (stopped) return; setShareSeenAvailable(set !== null); setShareSeen(set ?? new Set()); setShareSeenLoaded(true); })
+      .catch(() => {});
+    return () => { stopped = true; };
+  }, [viewer, unavailable]);
+
+  /**
+   * 自分あてに共有されて、まだ開いていないノート。
+   * 全員公開・管理者公開のノートは数えない。この機能を入れる前や、自分が入る前に共有されたものも数えない
+   */
+  const newShares = useMemo(() => {
+    if (!viewer || !shareSeenAvailable || !shareSeenLoaded) return [] as Note[];
+    let since = Date.parse(svc.NOTE_SHARE_NEW_SINCE);
+    const joined = meCreatedAt ? Date.parse(meCreatedAt) : NaN;
+    if (Number.isFinite(joined)) since = Math.max(since, joined);
+    return notes.filter(n => {
+      if (!svc.isSharedToPerson(n, viewer) || shareSeen.has(n.id)) return false;
+      const shared = Date.parse(n.sharedAt ?? n.createdAt);
+      return Number.isFinite(shared) && shared > since;
+    });
+  }, [notes, viewer, shareSeen, shareSeenAvailable, shareSeenLoaded, meCreatedAt]);
+  const newShareIds = useMemo(() => new Set(newShares.map(n => n.id)), [newShares]);
+
+  /** 共有されたノートを「開いた」と記録する(「NEW」の印が消える) */
+  const markShareSeen = useCallback(async (noteId: string) => {
+    const name = viewerRef.current?.name;
+    if (!name || !shareSeenAvailableRef.current || shareSeenRef.current.has(noteId)) return;
+    setShareSeen(prev => new Set(prev).add(noteId));
+    try { await svc.markNoteShareSeen(noteId, name); } catch { /* 記録できなくても、表示は続ける */ }
+  }, []);
+
   // ── コメントの通知 ─────────────────────────────────────
   useEffect(() => {
     if (!viewer || unavailable) return;
@@ -649,9 +709,16 @@ export function useNotes({ me, users, onAnnounce, onComment }: UseNotesOptions) 
     [notes, meName, myReadIds, meCreatedAt]
   );
 
+  /** ヘッダーの数字に足す件数(未確認のアナウンスとして、すでに数えているノートは除く) */
+  const newShareBadgeCount = useMemo(() => {
+    const announced = new Set(unreadAnnouncements.map(n => n.id));
+    return newShares.filter(n => !announced.has(n.id)).length;
+  }, [newShares, unreadAnnouncements]);
+
   return {
     notes, folders, reads, loading, unavailable, error, saveState,
     myReadIds, myHiddenIds, unreadAnnouncements, readsLoaded,
+    newShares, newShareIds, newShareBadgeCount, markShareSeen,
     reload: load, flushAll, clearError: () => setError(null),
     editNote, saveNote, addNote, removeNote, copyToMine, announce, unannounce, remindUnread, markRead, hideAnnouncement, unhideAnnouncement,
     addFolder, renameFolder, setFolderVisibility, setNotesVisibilityInFolder, removeFolder,

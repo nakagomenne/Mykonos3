@@ -79,6 +79,18 @@ function inSharedWith(sharedWith: string[], person: { name: string; availablePro
   return products.length > 0 && sharedGroups(sharedWith).some(g => products.includes(g));
 }
 
+/** このノートが、この人あてに共有されているか(名前や商材で共有相手に入っている。全員公開・管理者公開は含めない) */
+export const isSharedToPerson = (
+  note: { owner: string; visibility: NoteVisibility; sharedWith: string[] },
+  person: { name: string; availableProducts?: string[] },
+): boolean => note.owner !== person.name && note.visibility === 'members' && inSharedWith(note.sharedWith, person);
+
+/**
+ * 「NEW」の印を出し始める日時。これより前に共有されたノートは、開いていなくても「NEW」にしない
+ * (この機能を入れた日に、今ある共有ノートがすべて「NEW」で並ばないように)
+ */
+export const NOTE_SHARE_NEW_SINCE = '2026-11-29T09:30:00Z';
+
 export const isViewerAdmin = (viewer: Viewer): boolean => !!(viewer.isAdmin || viewer.isSuperAdmin);
 
 interface Shareable {
@@ -1041,6 +1053,27 @@ export async function fetchNoteCommentSeen(userName: string): Promise<Record<str
   const map: Record<string, string> = {};
   for (const row of data ?? []) if (row.note_id && row.seen_at) map[row.note_id] = row.seen_at;
   return map;
+}
+
+/**
+ * 自分が開いたことのある共有ノートのID。
+ * 覚えるテーブル(note_share_seen)がまだ無いときは null(このときは「NEW」の印を出さない)
+ */
+export async function fetchNoteShareSeen(userName: string): Promise<Set<string> | null> {
+  const { data, error } = await supabase.from('note_share_seen').select('note_id').eq('user_name', userName).limit(5000);
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    throw new Error(`共有ノートの確認状況の取得に失敗しました: ${error?.message ?? error}`);
+  }
+  return new Set((data ?? []).map((r: any) => r.note_id).filter(Boolean));
+}
+
+/** 共有されたノートを「開いた」と記録する */
+export async function markNoteShareSeen(noteId: string, userName: string): Promise<void> {
+  const { error } = await supabase
+    .from('note_share_seen')
+    .upsert({ note_id: noteId, user_name: userName, seen_at: new Date().toISOString() }, { onConflict: 'note_id,user_name' });
+  if (error && !isMissingTableError(error)) throw new Error(`共有ノートの確認状況を保存できませんでした: ${error?.message ?? error}`);
 }
 
 /** このノートのコメントを「ここまで見た」と記録する */
