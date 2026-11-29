@@ -289,6 +289,51 @@ const ScrollFade: React.FC<{ dark: boolean; children: React.ReactNode }> = ({ da
   );
 };
 
+const MIKONOTE_LOGO = 'Mikonote';
+/** 文字が白に戻りはじめる時刻(秒)と、1文字ごとの間隔(秒) */
+const LOGO_SHOW_START = 0.55;
+const LOGO_SHOW_STEP = 0.13;
+
+/**
+ * Mikonote のロゴ。押すと、全部の文字が背景と同じ色になって消え、
+ * 1文字ずつばらばらの順で白に戻り、全部そろったらきらりと光る
+ */
+const MikonoteLogo: React.FC = () => {
+  /** 押すたびに変わる番号(0 は、まだ押していない)。変わると、アニメーションを最初からやり直す */
+  const [run, setRun] = useState(0);
+  /** 文字ごとの、白に戻る順番(押すたびに、ばらばらに決め直す) */
+  const order = useMemo(() => {
+    const idx = MIKONOTE_LOGO.split('').map((_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    return idx;
+  }, [run]);
+  // きらりと光りはじめる時刻(秒) = 最後の文字が白に戻りきった少しあと
+  const shineAt = LOGO_SHOW_START + (MIKONOTE_LOGO.length - 1) * LOGO_SHOW_STEP + 0.3 + 0.12;
+  const play = () => setRun(r => r + 1);
+  return (
+    <h2
+      key={run}
+      data-mikonote-logo
+      role="button"
+      tabIndex={0}
+      aria-label="Mikonote"
+      onClick={play}
+      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
+      className={`mikonote-logo font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap ${run > 0 ? 'mikonote-logo-run' : ''}`}
+      style={{ ['--mk-shine' as any]: `${shineAt}s` }}
+    >
+      {MIKONOTE_LOGO.split('').map((ch, i) => (
+        <span key={i} aria-hidden="true" className="mikonote-char" style={{ ['--mk-delay' as any]: `${(LOGO_SHOW_START + order[i] * LOGO_SHOW_STEP).toFixed(2)}s` }}>{ch}</span>
+      ))}
+      {run > 0 && <span aria-hidden="true" className="mikonote-shine-clip"><span className="mikonote-shine" /></span>}
+      {run > 0 && <span aria-hidden="true" className="mikonote-sparkle">✦</span>}
+    </h2>
+  );
+};
+
 const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = false, initialNoteId = null, onClose }) => {
   const {
     notes, folders, reads, loading, unavailable, error, saveState, myReadIds, myHiddenIds, unreadAnnouncements,
@@ -2002,7 +2047,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               aria-label="戻る"
             ><ChevronLeftIcon className="w-5 h-5" /></button>
           )}
-          <h2 className="font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap">Mikonote</h2>
+          <MikonoteLogo />
           {/* 右寄せ: 検索・新規ノート・保存状態・ヘルプ・閉じる */}
           <div className="flex-1 min-w-0 flex items-center justify-end gap-2 md:gap-3">
             <div className="relative min-w-0 flex-1 sm:flex-none sm:w-[270px]">

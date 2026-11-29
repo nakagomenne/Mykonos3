@@ -506,6 +506,52 @@
   }
 
   /* ────────────────────────────────────────────
+     Mikonote のロゴを押したときのアニメーション
+       1. 全部の文字が、背景と同じ色になって消える
+       2. 1文字ずつ、ばらばらの順で白に戻る
+       3. 全部そろったら、きらりと光る(光の帯が横切る + 文字がふわっと光る + 星がまたたく)
+  ──────────────────────────────────────────── */
+  .mikonote-logo { position: relative; display: inline-block; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; }
+  .mikonote-logo:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+  @keyframes mikonote-char-hide { from { color: #ffffff; } to { color: #0193be; } }
+  @keyframes mikonote-char-show { from { color: #0193be; } to { color: #ffffff; } }
+  .mikonote-logo-run .mikonote-char {
+    animation: mikonote-char-hide 0.35s ease forwards, mikonote-char-show 0.3s ease var(--mk-delay) forwards;
+  }
+  @keyframes mikonote-glow {
+    0%, 100% { text-shadow: 0 0 0 rgba(255,255,255,0); }
+    40%      { text-shadow: 0 0 10px rgba(255,255,255,0.95), 0 0 22px rgba(255,255,255,0.6); }
+  }
+  .mikonote-logo-run { animation: mikonote-glow 0.8s ease-out var(--mk-shine) both; }
+  @keyframes mikonote-shine {
+    0%   { transform: translateX(-160%) skewX(-20deg); opacity: 0; }
+    15%  { opacity: 1; }
+    85%  { opacity: 1; }
+    100% { transform: translateX(460%) skewX(-20deg); opacity: 0; }
+  }
+  /* 光の帯は、ロゴの枠の中だけに見せる(文字のまわりの光や星は、枠の外にもはみ出してよい) */
+  .mikonote-shine-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: 6px; }
+  .mikonote-shine {
+    position: absolute; top: -20%; bottom: -20%; left: 0; width: 28%;
+    background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0) 100%);
+    pointer-events: none; opacity: 0;
+    animation: mikonote-shine 0.7s ease-in-out var(--mk-shine) both;
+  }
+  @keyframes mikonote-sparkle {
+    0%   { transform: scale(0) rotate(0deg); opacity: 0; }
+    45%  { transform: scale(1.15) rotate(70deg); opacity: 1; }
+    100% { transform: scale(0) rotate(140deg); opacity: 0; }
+  }
+  .mikonote-sparkle {
+    position: absolute; top: -1px; right: 0; font-size: 0.5em; line-height: 1; color: #ffffff; pointer-events: none; opacity: 0;
+    font-family: system-ui, sans-serif; text-shadow: 0 0 6px rgba(255,255,255,0.9);
+    animation: mikonote-sparkle 0.6s ease-out calc(var(--mk-shine) + 0.35s) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mikonote-logo-run, .mikonote-logo-run .mikonote-char, .mikonote-shine, .mikonote-sparkle { animation: none; }
+  }
+
+  /* ────────────────────────────────────────────
      ロゴ 3連打フライアニメーション
   ──────────────────────────────────────────── */
   @keyframes logo-char-fly {
