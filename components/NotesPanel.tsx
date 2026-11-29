@@ -341,7 +341,8 @@ const MikonoteLogo: React.FC<{ folded?: boolean }> = ({ folded = false }) => {
         className="mikonote-char mikonote-arrow"
         style={{ ['--mk-delay' as any]: `${(LOGO_SHOW_START + order[arrowIndex] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + arrowIndex * LOGO_GLINT_STEP).toFixed(2)}s` }}
       >
-        <svg viewBox="0 0 10 10" className="mikonote-arrow-icon"><path d="M2 1 L9 5 L2 9 Z" fill="currentColor" /></svg>
+        {/* まだロゴを押していないあいだ(= 開いた直後)だけ、開いたときの半回転を付ける */}
+        <svg viewBox="0 0 10 10" className={`mikonote-arrow-icon ${run === 0 ? 'mikonote-arrow-opening' : ''}`}><path d="M0.5 0 L10 5 L0.5 10 Z" fill="currentColor" /></svg>
       </span>
       {run > 0 && <span aria-hidden="true" className="mikonote-sparkle">✦</span>}
     </h2>

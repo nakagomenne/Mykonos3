@@ -525,8 +525,12 @@
     35%      { text-shadow: 0 0 4px #ffffff, 0 0 9px #ffffff, 0 0 16px rgba(255,255,255,0.85); }
   }
   /* ロゴの最後の ▶。フォルダ欄をたたむと、たたむボタンの三角と同じ調子で半回転して ◀ になる */
-  .mikonote-arrow { display: inline-block; margin-left: 0.22em; vertical-align: 0.06em; line-height: 0; }
-  .mikonote-arrow-icon { display: block; width: 0.5em; height: 0.5em; transform: rotate(var(--mk-rot, 0deg)); transition: transform 0.35s ease-out 0.2s; }
+  /* 大きさは小文字の高さ(1ex)にそろえ、文字と同じ線(ベースライン)の上に置く */
+  .mikonote-arrow { display: inline-block; margin-left: 0.07em; vertical-align: baseline; line-height: 0; }
+  .mikonote-arrow-icon { display: block; width: 1ex; height: 1ex; transform: rotate(var(--mk-rot, 0deg)); transition: transform 0.35s ease-out 0.2s; }
+  /* Mikonote を開いたとき: フォルダ欄・一覧のたたむボタンの三角と一緒に、半回転していまの向きになる */
+  @keyframes mikonote-arrow-open { from { transform: rotate(calc(var(--mk-rot, 0deg) - 180deg)); } to { transform: rotate(var(--mk-rot, 0deg)); } }
+  .mikonote-arrow-icon.mikonote-arrow-opening { animation: mikonote-arrow-open 0.35s ease-out 0.2s backwards; }
   /* ▶ は文字ではなく図形なので、光るときは図形のまわりを光らせる */
   @keyframes mikonote-arrow-glint {
     0%, 100% { filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
@@ -555,6 +559,7 @@
   @media (prefers-reduced-motion: reduce) {
     .mikonote-logo-run .mikonote-char, .mikonote-logo-run .mikonote-arrow-icon, .mikonote-sparkle { animation: none; }
     .mikonote-arrow-icon { transition: none; }
+    .mikonote-arrow-icon.mikonote-arrow-opening { animation: none; }
   }
 
   /* ────────────────────────────────────────────
