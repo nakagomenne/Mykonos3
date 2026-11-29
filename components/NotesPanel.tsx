@@ -293,6 +293,8 @@ const MIKONOTE_LOGO = 'Mikonote';
 /** 文字が白に戻りはじめる時刻(秒)と、1文字ごとの間隔(秒) */
 const LOGO_SHOW_START = 0.55;
 const LOGO_SHOW_STEP = 0.13;
+/** きらりと光るとき、となりの文字へ光が移るまでの間隔(秒) */
+const LOGO_GLINT_STEP = 0.07;
 
 /**
  * Mikonote のロゴ。押すと、全部の文字が背景と同じ色になって消え、
@@ -323,12 +325,11 @@ const MikonoteLogo: React.FC = () => {
       onClick={play}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
       className={`mikonote-logo font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap ${run > 0 ? 'mikonote-logo-run' : ''}`}
-      style={{ ['--mk-shine' as any]: `${shineAt}s` }}
+      style={{ ['--mk-sparkle' as any]: `${(shineAt + (MIKONOTE_LOGO.length - 1) * LOGO_GLINT_STEP + 0.12).toFixed(2)}s` }}
     >
       {MIKONOTE_LOGO.split('').map((ch, i) => (
-        <span key={i} aria-hidden="true" className="mikonote-char" style={{ ['--mk-delay' as any]: `${(LOGO_SHOW_START + order[i] * LOGO_SHOW_STEP).toFixed(2)}s` }}>{ch}</span>
+        <span key={i} aria-hidden="true" className="mikonote-char" style={{ ['--mk-delay' as any]: `${(LOGO_SHOW_START + order[i] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + i * LOGO_GLINT_STEP).toFixed(2)}s` }}>{ch}</span>
       ))}
-      {run > 0 && <span aria-hidden="true" className="mikonote-shine-clip"><span className="mikonote-shine" /></span>}
       {run > 0 && <span aria-hidden="true" className="mikonote-sparkle">✦</span>}
     </h2>
   );
