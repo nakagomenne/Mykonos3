@@ -1850,6 +1850,18 @@ const App: React.FC = () => {
     ) {
       updatedData = { ...updatedData, prechecker: null };
     }
+    // 回線前確の案件のランクを「後確」(SB光後確・AIR後確)に変えたときは、留守回数を 0 に戻す
+    // (前確のときの留守と、後確になってからの留守を分けて数えるため)
+    if (
+      updatedData.rank &&
+      (LINE_KOUKAKU_RANKS as string[]).includes(updatedData.rank) &&
+      !(LINE_KOUKAKU_RANKS as string[]).includes(currentCall.rank) &&
+      (updatedData.assignee ?? currentCall.assignee) === PRECHECKER_ASSIGNEE_NAME &&
+      (currentCall.absenceCount ?? 0) !== 0 &&
+      updatedData.absenceCount === undefined
+    ) {
+      updatedData = { ...updatedData, absenceCount: 0 };
+    }
     // 回線前確の案件のランクを「後確」(SB光後確・AIR後確)に変えたときは、日時を当日の「順次」にする
     // (後確は、その日のうちに順番に対応するため)。同じ保存で日時も自分で変えていたら、そちらを優先する
     if (

@@ -755,7 +755,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
                 color: rankStyle.color,
                 border: rankStyle.border || '1px solid transparent',
               }}
-              className={`w-full text-center px-2 py-1 text-xs font-bold rounded-md transition-opacity disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-0 ${mainRingClass} ${isCompleted ? 'opacity-50' : ''}${!isCompleted && call.assignee === PRECHECKER_ASSIGNEE_NAME && LINE_KOUKAKU_RANKS.includes(call.rank) ? ' rank-pulse' : ''}`}
+              className={`w-full text-center px-2 py-1 text-xs font-bold rounded-md transition-opacity disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-0 ${mainRingClass} ${isCompleted ? 'opacity-50' : ''}${!isCompleted && call.assignee === PRECHECKER_ASSIGNEE_NAME && LINE_KOUKAKU_RANKS.includes(call.rank) && (call.absenceCount ?? 0) === 0 ? ' rank-pulse' : ''}`}
               title="ランクを編集"
               aria-haspopup="listbox"
               aria-expanded={isRankDropdownOpen}
