@@ -11,6 +11,7 @@ import { TextStyle, Color, BackgroundColor, FontSize } from '@tiptap/extension-t
 import { TextAlign } from '@tiptap/extension-text-align';
 import { NoteIcon } from './NoteIcons';
 import { NoteAccordion, AccordionArrow } from './NoteAccordion';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { NoteAudio, NoteVideo, toVideoEmbedUrl, isAutoEmbedVideoUrl } from './noteMedia';
 import { getNoteLinkApi, noteIdFromUrl } from './noteLinks';
 import { CommentAnchorExtension, NoteCommentContext, anchorFromSelection, resolveAnchors } from './noteCommentAnchors';
@@ -130,20 +131,63 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   useEffect(() => { errorRef.current = onError; }, [onError]);
   useEffect(() => { changeRef.current = onChange; }, [onChange]);
 
+  /**
+   * 音声・動画・画像などのかたまりが選ばれているときに、文字を打つ位置をそのすぐ後ろの行へ移す。
+   *  - 入れた直後のかたまりは「選ばれた状態」になる。そのまま次を入れると、前のものを置き換えてしまうのを防ぐ
+   *  - 後ろに文字を打てる行が無ければ、空の行を足す
+   */
+  const moveCursorAfterBlock = useCallback((editor: Editor) => {
+    editor.commands.command(({ tr, state, dispatch }) => {
+      const sel = state.selection;
+      if (!(sel instanceof NodeSelection) || !sel.node.isBlock) return true;
+      const paragraph = state.schema.nodes.paragraph;
+      const after = sel.to;
+      const next = tr.doc.resolve(after).nodeAfter;
+      if (!next || !next.isTextblock) tr.insert(after, paragraph.create());
+      tr.setSelection(TextSelection.create(tr.doc, after + 1));
+      dispatch?.(tr.scrollIntoView());
+      return true;
+    });
+  }, []);
+
+  /**
+   * 音声と、そのとなりの音声・動画・画像がじかに並んでいたら、あいだに空の行を足す
+   * (あいだに文章を書いたり、画像を入れたりできるように。空の行が要らなければ、消せる)
+   */
+  const separateAudioBlocks = useCallback((editor: Editor) => {
+    editor.commands.command(({ tr, state, dispatch }) => {
+      const gaps: number[] = [];
+      let prev: { isAtom: boolean; isAudio: boolean } | null = null;
+      state.doc.forEach((node, offset) => {
+        const cur = { isAtom: node.isBlock && node.isAtom, isAudio: node.type.name === 'noteAudio' };
+        if (prev && prev.isAtom && cur.isAtom && (prev.isAudio || cur.isAudio)) gaps.push(offset);
+        prev = cur;
+      });
+      if (gaps.length === 0) return true;
+      // 後ろから足す(前から足すと、位置がずれるため)
+      for (let i = gaps.length - 1; i >= 0; i--) tr.insert(gaps[i], state.schema.nodes.paragraph.create());
+      dispatch?.(tr);
+      return true;
+    });
+  }, []);
+
   const insertImages = useCallback(async (editor: Editor, files: File[]) => {
     if (!uploadRef.current) return;
     setUploading(true);
     try {
       for (const file of files) {
         const url = await uploadRef.current(file);
+        // 音声などが選ばれているときは、それを置き換えずに後ろへ入れる
+        moveCursorAfterBlock(editor);
         editor.chain().focus().setImage({ src: url, alt: file.name }).run();
+        separateAudioBlocks(editor);
       }
     } catch (e: any) {
       errorRef.current?.(e?.message ?? '画像のアップロードに失敗しました');
     } finally {
       setUploading(false);
     }
-  }, []);
+  }, [moveCursorAfterBlock, separateAudioBlocks]);
 
   /** 画像以外のファイルを送信して、本文にダウンロード用のリンクとして入れる */
   const insertFiles = useCallback(async (editor: Editor, files: File[]) => {
@@ -153,10 +197,17 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
       for (const file of files) {
         const { url, name, kind } = await uploadFileRef.current(file);
         if (kind === 'audio') {
-          // 音声はノートの中でそのまま再生できる形で入れる
+          // 音声はノートの中でそのまま再生できる形で入れる。
+          // 音声などが選ばれているときは、それを置き換えずに後ろへ足す。いくつでも入れられて、あいだに文章や画像を入れられる
+          editor.commands.focus();
+          moveCursorAfterBlock(editor);
           editor.chain().focus().setNoteAudio({ src: url, name }).run();
+          moveCursorAfterBlock(editor);
+          separateAudioBlocks(editor);
           continue;
         }
+        // 音声などが選ばれているときは、それを置き換えずに後ろへ入れる
+        moveCursorAfterBlock(editor);
         editor.chain().focus()
           .insertContent({ type: 'text', text: name, marks: [{ type: 'link', attrs: { href: url } }] })
           .insertContent(' ')
@@ -167,7 +218,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     } finally {
       setUploading(false);
     }
-  }, []);
+  }, [moveCursorAfterBlock, separateAudioBlocks]);
 
   /** 貼り付け・ドラッグ・選択されたファイルを、画像とそれ以外に分けて追加する */
   const addFiles = useCallback((all: File[]): boolean => {
