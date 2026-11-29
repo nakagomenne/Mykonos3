@@ -524,6 +524,24 @@
     0%, 100% { text-shadow: 0 0 0 rgba(255,255,255,0); }
     35%      { text-shadow: 0 0 4px #ffffff, 0 0 9px #ffffff, 0 0 16px rgba(255,255,255,0.85); }
   }
+  /* ロゴの最後の ▶。フォルダ欄をたたむと、たたむボタンの三角と同じ調子で半回転して ◀ になる */
+  .mikonote-arrow { display: inline-block; margin-left: 0.22em; vertical-align: 0.06em; line-height: 0; }
+  .mikonote-arrow-icon { display: block; width: 0.5em; height: 0.5em; transform: rotate(var(--mk-rot, 0deg)); transition: transform 0.35s ease-out 0.2s; }
+  /* ▶ は文字ではなく図形なので、光るときは図形のまわりを光らせる */
+  @keyframes mikonote-arrow-glint {
+    0%, 100% { filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+    35%      { filter: drop-shadow(0 0 3px #ffffff) drop-shadow(0 0 7px rgba(255,255,255,0.9)); }
+  }
+  .mikonote-logo-run .mikonote-arrow {
+    animation: mikonote-char-hide 0.35s ease forwards, mikonote-char-show 0.3s ease var(--mk-delay) forwards,
+               mikonote-arrow-glint 0.5s ease-out var(--mk-glint) both;
+  }
+  /* 最後にきらっと光るとき、▶ が1回転する(いまの向きから360度まわって、同じ向きに戻る) */
+  @keyframes mikonote-arrow-spin {
+    from { transform: rotate(var(--mk-rot, 0deg)); }
+    to   { transform: rotate(calc(var(--mk-rot, 0deg) + 360deg)); }
+  }
+  .mikonote-logo-run .mikonote-arrow-icon { animation: mikonote-arrow-spin 0.6s ease-in-out var(--mk-sparkle); }
   @keyframes mikonote-sparkle {
     0%   { transform: scale(0) rotate(0deg); opacity: 0; }
     45%  { transform: scale(1.15) rotate(70deg); opacity: 1; }
@@ -535,7 +553,8 @@
     animation: mikonote-sparkle 0.6s ease-out var(--mk-sparkle) both;
   }
   @media (prefers-reduced-motion: reduce) {
-    .mikonote-logo-run .mikonote-char, .mikonote-sparkle { animation: none; }
+    .mikonote-logo-run .mikonote-char, .mikonote-logo-run .mikonote-arrow-icon, .mikonote-sparkle { animation: none; }
+    .mikonote-arrow-icon { transition: none; }
   }
 
   /* ────────────────────────────────────────────
