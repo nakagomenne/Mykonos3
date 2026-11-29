@@ -533,6 +533,15 @@
     border-radius: 4px;
     border: 1.5px solid transparent;
   }
+  /* 回線前確の「後確」案件：ランクの外枠が、厳守と同じ調子で赤く点滅(ランク自身の枠線は残す) */
+  @keyframes rank-pulse {
+    0%   { box-shadow: 0 0 0 0px rgba(239,68,68,0); }
+    40%  { box-shadow: 0 0 0 1.5px #ef4444, 0 0 0 4.5px rgba(239,68,68,0.55); }
+    100% { box-shadow: 0 0 0 0px rgba(239,68,68,0); }
+  }
+  .rank-pulse {
+    animation: rank-pulse 2.2s ease-in-out infinite;
+  }
 
   /* ────────────────────────────────────────────
      予定日時変更直後の点滅ハイライト（#0193be 外枠）
