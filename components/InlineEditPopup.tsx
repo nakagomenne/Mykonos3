@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { CallRequest, ListType, Rank, User } from '../types';
-import { LIST_TYPE_OPTIONS, RANK_OPTIONS, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, TIME_SLOTS, NON_PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS } from '../constants';
+import { LIST_TYPE_OPTIONS, RANK_OPTIONS, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, TIME_SLOTS, NON_PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, filterLineRankOptions } from '../constants';
 import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 import AlertModal from './AlertModal';
 
@@ -234,7 +234,7 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
 
     const rankOptionsForPopup = useMemo(() => {
         // 電気契確テーマ → ELECランク、前確テーマ → 全ランク、通常 → 通常ランク
-        const options = isElecTheme ? ELEC_RANK_OPTIONS : isPrecheckTheme ? RANK_OPTIONS : NON_PRECHECK_RANK_OPTIONS;
+        const options = filterLineRankOptions(isElecTheme ? ELEC_RANK_OPTIONS : isPrecheckTheme ? RANK_OPTIONS : NON_PRECHECK_RANK_OPTIONS, call.rank);
         if (!options.includes(call.rank)) {
             return [call.rank, ...options];
         }

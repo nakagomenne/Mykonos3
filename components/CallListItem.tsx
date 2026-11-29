@@ -8,7 +8,7 @@ import ConfirmationModal from './ConfirmationModal';
 import AlertModal from './AlertModal';
 import EmojiPicker from './EmojiPicker';
 import { replaceNoteLinks, useNoteLinkApi } from './noteLinks';
-import { RANK_STYLES, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS, LINE_KOUKAKU_RANKS, LINE_HONKAKU_RANKS, LINE_NEXT_RANK } from '../constants';
+import { RANK_STYLES, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS, LINE_KOUKAKU_RANKS, LINE_HONKAKU_RANKS, LINE_NEXT_RANK, filterLineRankOptions } from '../constants';
 
 interface CallListItemProps {
   call: CallRequest;
@@ -488,7 +488,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
   };
   
   const rankOptionsForDisplay = useMemo(() => {
-    const options = isElecTheme ? ELEC_RANK_OPTIONS : isPrecheckTheme ? PRECHECK_RANK_OPTIONS : NON_PRECHECK_RANK_OPTIONS;
+    const options = filterLineRankOptions(isElecTheme ? ELEC_RANK_OPTIONS : isPrecheckTheme ? PRECHECK_RANK_OPTIONS : NON_PRECHECK_RANK_OPTIONS, call.rank);
     if (!options.includes(call.rank)) {
         return [call.rank, ...options];
     }

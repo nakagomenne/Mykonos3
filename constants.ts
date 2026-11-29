@@ -60,6 +60,27 @@ export const LINE_NEXT_RANK: Partial<Record<Rank, Rank>> = {
   'AIR前確': 'AIR後確',
   'AIR後確': 'AIR本確',
 };
+/**
+ * SB光・AIR の 前確／後確／本確 のうち、いまのランクから選べるものだけを残す(1段ずつ進める・戻す)。
+ *  - 前確 → 同じ商材の後確 と、両方の前確
+ *  - 後確 → 同じ商材の前確・本確 と、もう一方の前確
+ *  - 本確 → 同じ商材の後確 だけ
+ *  - それ以外のランク → 両方の前確 だけ
+ * ほかのランク(IMP依頼 など)と、いまのランク自身は、いつも残す
+ */
+const LINE_STEP_RANKS: Rank[] = ['SB光前確', 'SB光後確', 'SB光本確', 'AIR前確', 'AIR後確', 'AIR本確'];
+const LINE_SELECTABLE_FROM: Partial<Record<Rank, Rank[]>> = {
+  'SB光前確': ['SB光後確', 'AIR前確'],
+  'SB光後確': ['SB光前確', 'SB光本確', 'AIR前確'],
+  'SB光本確': ['SB光後確'],
+  'AIR前確': ['AIR後確', 'SB光前確'],
+  'AIR後確': ['AIR前確', 'AIR本確', 'SB光前確'],
+  'AIR本確': ['AIR後確'],
+};
+export const filterLineRankOptions = (options: Rank[], currentRank: Rank): Rank[] => {
+  const selectable = LINE_SELECTABLE_FROM[currentRank] ?? ['SB光前確', 'AIR前確'];
+  return options.filter(opt => !LINE_STEP_RANKS.includes(opt) || opt === currentRank || selectable.includes(opt));
+};
 /** 回線前確の「本確」ランク */
 export const LINE_HONKAKU_RANKS: Rank[] = ['SB光本確', 'AIR本確'];
 /** 回線前確の案件が、ほかのランクから「本確」に変わったか */

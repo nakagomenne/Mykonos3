@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CallRequest, ListType, Rank, User } from '../types';
-import { LIST_TYPE_OPTIONS, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, ELEC_AP_RETURN_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS } from '../constants';
+import { LIST_TYPE_OPTIONS, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, ELEC_AP_RETURN_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS, filterLineRankOptions } from '../constants';
 import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 import AlertModal from './AlertModal';
 import RankSelector from './RankSelector';
@@ -247,15 +247,16 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
   const timeOptions = time && /^\D/.test(time) && !baseTimeOptions.includes(time) ? [time, ...baseTimeOptions] : baseTimeOptions;
 
   const rankOptionsForEdit = useMemo(() => {
-    const options = isElecTheme && isApReturn ? ELEC_AP_RETURN_RANK_OPTIONS
+    // SB光・AIR の 前確／後確／本確 は、保存されているランク(call.rank)から1段ずつだけ選べる
+    const options = filterLineRankOptions(isElecTheme && isApReturn ? ELEC_AP_RETURN_RANK_OPTIONS
       : isElecOrder || isElecTheme ? ELEC_RANK_OPTIONS
       : effectiveIsPrecheckForRank ? PRECHECK_RANK_OPTIONS
-      : NON_PRECHECK_RANK_OPTIONS;
+      : NON_PRECHECK_RANK_OPTIONS, call.rank);
     if (!options.includes(rank)) {
       return [rank, ...options];
     }
     return options;
-  }, [effectiveIsPrecheckForRank, isElecOrder, isElecTheme, isApReturn, rank]);
+  }, [effectiveIsPrecheckForRank, isElecOrder, isElecTheme, isApReturn, rank, call.rank]);
 
   // listType に対応する商材キーを返す
   const requiredProduct = useMemo((): string | null => {
