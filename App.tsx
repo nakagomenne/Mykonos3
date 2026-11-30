@@ -139,6 +139,15 @@ const NoteAnnounceMarquee: React.FC<{ text: string; className: string }> = ({ te
   );
 };
 
+/** ひとことの吹き出しの色(ダークでは、まぶしくない落ち着いた色にする) */
+const BUBBLE_HEX: Record<string, [string, string]> = {
+  '受付可': ['#0193be', '#0d566f'],
+  '一時受付不可': ['#eab308', '#7a5c0a'],
+  '当日受付不可': ['#ef4444', '#8f2b2b'],
+  '非稼働': ['#64748b', '#465368'],
+};
+const bubbleHexFor = (status: string, isDark: boolean): string => (BUBBLE_HEX[status] ?? BUBBLE_HEX['受付可'])[isDark ? 1 : 0];
+
 const App: React.FC = () => {
   // ──────────────────────────────────────────────────────────
   // ローディング・エラー状態
@@ -4248,8 +4257,10 @@ const App: React.FC = () => {
               }
             : announcementPriority === 'low'
             ? {
-                wrapperStyle: { background: '#0193be', border: '1px solid rgba(1,147,190,0.5)', boxShadow: '0 2px 8px rgba(1,147,190,0.2)' },
-                spanClassName: 'font-semibold tracking-wider text-white px-12 flex-shrink-0',
+                wrapperStyle: isDarkMode
+                  ? { background: 'linear-gradient(135deg, #0b3547 0%, #0d4259 50%, #0b3547 100%)', border: '1px solid rgba(76,196,234,0.35)', boxShadow: '0 2px 8px rgba(0,0,0,0.4)' }
+                  : { background: '#0193be', border: '1px solid rgba(1,147,190,0.5)', boxShadow: '0 2px 8px rgba(1,147,190,0.2)' },
+                spanClassName: isDarkMode ? 'font-semibold tracking-wider text-sky-100 px-12 flex-shrink-0' : 'font-semibold tracking-wider text-white px-12 flex-shrink-0',
                 spanStyle: {} as React.CSSProperties,
               }
             : {
@@ -4454,6 +4465,7 @@ const App: React.FC = () => {
                           '当日受付不可': 'bg-red-500',
                           '非稼働': 'bg-slate-500',
                       }[mineStatus] ?? 'bg-[#0193be]';
+                      const mineBubbleHex = bubbleHexFor(mineStatus, isDarkMode);
                       const mineStatusBgHex = {
                           '受付可': '#0193be',
                           '一時受付不可': '#eab308',
@@ -4529,7 +4541,8 @@ const App: React.FC = () => {
                                           <div className="relative inline-block">
                                               <button
                                                   onClick={() => setIsCommentModalOpen(true)}
-                                                  className={`group ${mineStatusBgColor} hover:opacity-90 px-3 py-1.5 rounded-lg shadow-sm flex items-baseline gap-2 transition-opacity`}
+                                                  className={`group hover:opacity-90 px-3 py-1.5 rounded-lg shadow-sm flex items-baseline gap-2 transition-opacity`}
+                                                  style={{ backgroundColor: mineBubbleHex }}
                                                   title="ポストを編集"
                                               >
                                                   <p className="text-sm font-bold text-white">
@@ -4542,7 +4555,7 @@ const App: React.FC = () => {
                                                   )}
                                                   <PencilIcon className="w-3.5 h-3.5 text-white/70 group-hover:text-white transition-colors flex-shrink-0 self-center" />
                                               </button>
-                                              <div className="absolute top-full left-6 w-0 h-0 border-r-[12px] border-r-transparent" style={{ borderTopWidth: '6px', borderTopColor: mineStatusBgHex }}></div>
+                                              <div className="absolute top-full left-6 w-0 h-0 border-r-[12px] border-r-transparent" style={{ borderTopWidth: '6px', borderTopColor: mineBubbleHex }}></div>
                                           </div>
                                           {/* 自分のコメントへのいいね表示 */}
                                           {(() => {
@@ -4730,7 +4743,7 @@ const App: React.FC = () => {
                                       <div className="flex-1 min-w-0">
                                           {selectedUserDetails.comment && (
                                               <div className="mb-2">
-                                                  <div className={`relative inline-block ${statusBgColor} px-3 py-1.5 rounded-lg shadow-sm`}>
+                                                  <div className={`relative inline-block px-3 py-1.5 rounded-lg shadow-sm`} style={{ backgroundColor: bubbleHexFor(status, isDarkMode) }}>
                                                       <div className="flex items-baseline gap-2">
                                                           <p className="text-sm font-bold text-white">
                                                               {selectedUserDetails.comment}
@@ -4741,7 +4754,7 @@ const App: React.FC = () => {
                                                               </span>
                                                           )}
                                                       </div>
-                                                      <div className="absolute top-full left-6 w-0 h-0 border-r-[12px] border-r-transparent" style={{ borderTopWidth: '6px', borderTopColor: statusBgHex }}></div>
+                                                      <div className="absolute top-full left-6 w-0 h-0 border-r-[12px] border-r-transparent" style={{ borderTopWidth: '6px', borderTopColor: bubbleHexFor(status, isDarkMode) }}></div>
                                                   </div>
                                                   {/* 他者コメントへのいいね表示 */}
                                                   {(() => {
@@ -5045,14 +5058,14 @@ const App: React.FC = () => {
                                       <div className="flex-1 min-w-0">
                                           {selectedUserDetails.comment && (
                                               <div className="mb-2">
-                                                  <div className={`relative inline-block ${pvStatusBgColor} px-3 py-1.5 rounded-lg shadow-sm`}>
+                                                  <div className={`relative inline-block px-3 py-1.5 rounded-lg shadow-sm`} style={{ backgroundColor: bubbleHexFor(status, isDarkMode) }}>
                                                       <div className="flex items-baseline gap-2">
                                                           <p className="text-sm font-bold text-white">{selectedUserDetails.comment}</p>
                                                           {selectedUserDetails.commentUpdatedAt && (
                                                               <span className="text-xs text-white/80 whitespace-nowrap">{formatRelativeTime(selectedUserDetails.commentUpdatedAt)}</span>
                                                           )}
                                                       </div>
-                                                      <div className="absolute top-full left-6 w-0 h-0 border-r-[12px] border-r-transparent" style={{ borderTopWidth: '6px', borderTopColor: pvStatusBgHex }}></div>
+                                                      <div className="absolute top-full left-6 w-0 h-0 border-r-[12px] border-r-transparent" style={{ borderTopWidth: '6px', borderTopColor: bubbleHexFor(status, isDarkMode) }}></div>
                                                   </div>
                                               </div>
                                           )}
