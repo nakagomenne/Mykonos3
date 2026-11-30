@@ -331,7 +331,10 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerId || !assignee || !listType || !date || !time) {
+    // リスト種別は、もともと空の案件(一括タスクで作った案件など)なら、空のままでも保存できる
+    // (備考だけを直したいときに、「必須項目を入力してください」で止まらないように)
+    const listTypeMissing = !listType && !!call.listType;
+    if (!customerId || !assignee || listTypeMissing || !date || !time) {
         setAlertContent({ title: '入力エラー', message: '必須項目をすべて入力してください。' });
         setIsAlertOpen(true);
         return;
@@ -586,7 +589,9 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
           </div>
           <div>
             <label htmlFor={`edit-listType-${call.id}`} className={`block text-xs font-medium ${mainColorClassLight} mb-1`}>リスト種別</label>
-            <select id={`edit-listType-${call.id}`} value={listType} onChange={(e) => setListType(e.target.value as ListType)} required className={selectClass}>
+            <select id={`edit-listType-${call.id}`} value={listType} onChange={(e) => setListType(e.target.value as ListType | '')} required={!!call.listType} className={selectClass}>
+              {/* もともと空の案件は、空のことが分かるように「未設定」を出す(出さないと、空なのに先頭の「回線」が選ばれているように見える) */}
+              {!call.listType && <option value="">未設定</option>}
               {LIST_TYPE_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
             </select>
           </div>
