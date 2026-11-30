@@ -4450,11 +4450,11 @@ const App: React.FC = () => {
                       const mineIsAvailable = mineStatus === '受付可';
                       const mineBgHex = { '一時受付不可': '#eab308', '当日受付不可': '#ef4444', '非稼働': '#64748b' }[mineStatus] ?? '#64748b';
                       const mineRingHex = {
-                          '受付可': 'white',
+                          '受付可': (isDarkMode ? '#252a39' : 'white'),
                           '一時受付不可': '#eab308',
                           '当日受付不可': '#ef4444',
                           '非稼働': '#64748b',
-                      }[mineStatus] ?? 'white';
+                      }[mineStatus] ?? (isDarkMode ? '#252a39' : 'white');
                       const mineOuterHex = mineIsAvailable ? '#0193be' : 'white';
                       const mineRingBoxShadow = `0 0 0 4px ${mineRingHex}, 0 0 0 9px ${mineOuterHex}`;
                       const mineTextColor = mineIsAvailable ? 'text-[#0193be]' : 'text-white';
@@ -4655,11 +4655,11 @@ const App: React.FC = () => {
                           const status = isBotMember ? '受付可' : selectedUserDetails.availabilityStatus;
                           const isAvailable = status === '受付可';
                           const ringHex = {
-                              '受付可': 'white',
+                              '受付可': (isDarkMode ? '#252a39' : 'white'),
                               '一時受付不可': '#eab308',
                               '当日受付不可': '#ef4444',
                               '非稼働': '#64748b',
-                          }[status] ?? 'white';
+                          }[status] ?? (isDarkMode ? '#252a39' : 'white');
                           const outerHex = isAvailable ? '#0193be' : 'white';
                           const ringBoxShadow = `0 0 0 4px ${ringHex}, 0 0 0 9px ${outerHex}`;
                           const statusTextColor = isAvailable ? 'text-[#0193be]' : 'text-white';
@@ -4991,7 +4991,7 @@ const App: React.FC = () => {
                         const pvIsBot = !!selectedUserDetails.isBot;
                         const status = pvIsBot ? '受付可' : selectedUserDetails.availabilityStatus;
                         const pvIsAvailable = status === '受付可';
-                        const pvRingHex = { '受付可': 'white', '一時受付不可': '#eab308', '当日受付不可': '#ef4444', '非稼働': '#64748b' }[status] ?? 'white';
+                        const pvRingHex = { '受付可': (isDarkMode ? '#252a39' : 'white'), '一時受付不可': '#eab308', '当日受付不可': '#ef4444', '非稼働': '#64748b' }[status] ?? (isDarkMode ? '#252a39' : 'white');
                         const pvRingBoxShadow = `0 0 0 4px ${pvRingHex}, 0 0 0 9px ${pvIsAvailable ? '#0193be' : 'white'}`;
                         const pvStatusBgHex = { '受付可': '#0193be', '一時受付不可': '#eab308', '当日受付不可': '#ef4444', '非稼働': '#64748b' }[status] ?? '#0193be';
                         const pvStatusBgColor = { '受付可': 'bg-[#0193be]', '一時受付不可': 'bg-yellow-500', '当日受付不可': 'bg-red-500', '非稼働': 'bg-slate-500' }[status] ?? 'bg-[#0193be]';
