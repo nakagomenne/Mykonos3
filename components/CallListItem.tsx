@@ -166,11 +166,10 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
 
       // Rule 1: Previous day or earlier (Highest priority)
       if (callDay < today) {
-          finalLiStyle = isDarkMode
-            ? { backgroundColor: '#5c1a1a', color: '#ffaaaa' }
-            : { backgroundColor: '#ff0000', color: 'white' };
-          finalDateTimeStyle = { color: isDarkMode ? '#ffaaaa' : 'white' };
-          finalAbsenceCounterClass = isDarkMode ? 'text-red-300' : 'text-white';
+          // 日時を過ぎている案件は、見落とさないように、ダークモードでも同じ目立つ赤にする
+          finalLiStyle = { backgroundColor: '#ff0000', color: 'white' };
+          finalDateTimeStyle = { color: 'white' };
+          finalAbsenceCounterClass = 'text-white';
       }
       // Rule for '待機中'
       else if (timePart === '待機中') {
