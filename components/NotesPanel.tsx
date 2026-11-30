@@ -2375,7 +2375,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 )}
               </div>
               <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス(お知らせ)" badge={unreadAnnouncements.length} count={announceNotes.length} />
-              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id)).length} count={sharedNotes.length} />
+              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id)).length} />
               {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
 
               {/* スマホでは右上の「？」が出ないので、ここから使い方を開けるようにしておく */}
