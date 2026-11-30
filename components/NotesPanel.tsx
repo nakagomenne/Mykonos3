@@ -932,7 +932,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       throw new Error('タイトルか本文を入力してから保存してください');
     }
     if (draft.expiresOn && draft.expiresOn < todayJst()) {
-      throw new Error('自動で削除する日は、今日より後の日を選んでください');
+      throw new Error('自動で削除する日は、今日以降の日付を選んでください');
     }
     if (draft.announce) {
       if (draft.visibility === 'private') {
@@ -2002,7 +2002,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       disabled={busy}
                       onChange={ev => {
                         const value = ev.target.value;
-                        if (value && value < todayJst()) { setLocalError('自動で削除する日は、今日より後の日を選んでください'); return; }
+                        if (value && value < todayJst()) { setLocalError('自動で削除する日は、今日以降の日付を選んでください'); return; }
                         void run(() => api.saveNote(n.id, { expiresOn: value || null }));
                       }}
                       className={`${inputCls} !w-auto !py-1 text-sm`}
