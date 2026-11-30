@@ -10,6 +10,7 @@ import NoteEditor, { htmlToPlainText } from './NoteEditor';
 import NoteVisibilityPicker from './NoteVisibilityPicker';
 import NoteFolderDialog from './NoteFolderDialog';
 import { NoteAccordion, AccordionArrow } from './NoteAccordion';
+import { pickRareLogoAnimation, rareCharClass, rareCharStyle, type RareLogoAnimation } from './logoRare';
 import NoteSharedFolderPicker from './NoteSharedFolderPicker';
 import NoteReadStatus from './NoteReadStatus';
 import NoteComments from './NoteComments';
@@ -320,6 +321,8 @@ const LOGO_SPARKLE_AT = Number((LOGO_SHINE_AT + MIKONOTE_LOGO.length * LOGO_GLIN
 const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns = 0, onPlay }) => {
   /** 押すたびに変わる番号(0 は、まだ押していない)。変わると、アニメーションを最初からやり直す */
   const [run, setRun] = useState(0);
+  /** 今回が、たまに出す「いつもと違うアニメーション」なら、その種類(いつものアニメーションなら null) */
+  const [rare, setRare] = useState<RareLogoAnimation | null>(null);
   /** 文字ごとの、白に戻る順番(押すたびに、ばらばらに決め直す) */
   const order = useMemo(() => {
     // 文字(8つ)と、最後の ▶ をあわせた数
@@ -338,7 +341,15 @@ const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns
   const shift = intro ? LOGO_INTRO_SHIFT : 0;
   const shineAt = LOGO_SHINE_AT - shift;
   const showStart = LOGO_SHOW_START - shift;
-  const play = () => { setRun(r => r + 1); onPlay?.(); };
+  const play = () => {
+    // たまに(8回に1回くらい)、いつもと違うアニメーションにする。このときは、フォルダ欄・一覧の三角はまわさない
+    const picked = pickRareLogoAnimation();
+    setRare(picked);
+    setRun(r => r + 1);
+    if (!picked) onPlay?.();
+  };
+  /** 文字ごとの class と、CSS に渡す値(いつものアニメーションと、いつもと違うアニメーションで切り替える) */
+  const charClass = (base: string) => (rare ? `${base} ${rareCharClass(rare)}` : base);
   return (
     <h2
       key={run}
@@ -348,22 +359,22 @@ const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns
       aria-label="Mikonote"
       onClick={play}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
-      className={`mikonote-logo font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap ${intro ? 'mikonote-logo-intro' : 'mikonote-logo-run'}`}
+      className={`mikonote-logo font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap ${rare ? '' : intro ? 'mikonote-logo-intro' : 'mikonote-logo-run'}`}
       style={{ ['--mk-sparkle' as any]: `${(LOGO_SPARKLE_AT - shift).toFixed(2)}s`, ['--mk-rot' as any]: `${turns * 180}deg` }}
     >
       {MIKONOTE_LOGO.split('').map((ch, i) => (
-        <span key={i} aria-hidden="true" className="mikonote-char" style={{ ['--mk-delay' as any]: `${(showStart + order[i] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + i * LOGO_GLINT_STEP).toFixed(2)}s` }}>{ch}</span>
+        <span key={i} aria-hidden="true" data-logo-rare={rare ?? undefined} className={charClass('mikonote-char')} style={{ ['--mk-delay' as any]: `${(showStart + order[i] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + i * LOGO_GLINT_STEP).toFixed(2)}s`, ...(rare ? rareCharStyle(i, count) : {}) }}>{ch}</span>
       ))}
       <span
         aria-hidden="true"
         data-mikonote-arrow={turns % 2 === 1 ? 'left' : 'right'}
-        className="mikonote-char mikonote-arrow"
-        style={{ ['--mk-delay' as any]: `${(showStart + order[arrowIndex] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + arrowIndex * LOGO_GLINT_STEP).toFixed(2)}s` }}
+        className={charClass('mikonote-char mikonote-arrow')}
+        style={{ ['--mk-delay' as any]: `${(showStart + order[arrowIndex] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + arrowIndex * LOGO_GLINT_STEP).toFixed(2)}s`, ...(rare ? rareCharStyle(arrowIndex, count) : {}) }}
       >
         {/* まだロゴを押していないあいだ(= 開いた直後)だけ、開いたときの半回転を付ける */}
         <svg viewBox="0 0 10 10" className={`mikonote-arrow-icon ${intro ? 'mikonote-arrow-opening' : ''}`}><path d="M0.5 0 L10 5 L0.5 10 Z" fill="currentColor" /></svg>
       </span>
-      <span aria-hidden="true" className="mikonote-sparkle">✦</span>
+      {!rare && <span aria-hidden="true" className="mikonote-sparkle">✦</span>}
     </h2>
   );
 };

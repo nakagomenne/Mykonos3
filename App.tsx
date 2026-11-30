@@ -27,6 +27,7 @@ import CommentModal from './components/CommentModal';
 import PasswordSettingsModal from './components/PasswordSettingsModal';
 import WorkHoursModal from './components/WorkHoursModal';
 import { processProfileImage } from './utils/imageUtils';
+import { pickRareLogoAnimation, rareLogoDurationMs, rareCharClass, rareCharStyle, type RareLogoAnimation } from './components/logoRare';
 import NotificationSettingsModal, {
   NotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -273,6 +274,8 @@ const App: React.FC = () => {
   const [likingUsers, setLikingUsers] = useState<Set<string>>(new Set()); // アニメーション中のユーザー名セット
   const [isLogoWaving, setIsLogoWaving] = useState(false);
   const [isLogoFlying, setIsLogoFlying] = useState(false);
+  /** ロゴを押したとき、たまに出す「いつもと違うアニメーション」を再生中なら、その種類 */
+  const [logoRare, setLogoRare] = useState<RareLogoAnimation | null>(null);
   const logoClickCountRef = useRef(0);
   const logoClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [normalDuplicateIds,   setNormalDuplicateIds]   = useState<Set<string>>(new Set());
@@ -3325,7 +3328,7 @@ const App: React.FC = () => {
             <h1
               className={`text-5xl font-bold font-inconsolata transition-colors duration-500 cursor-pointer select-none ${headerTextClass}`}
               onClick={() => {
-                if (isLogoWaving || isLogoFlying) return;
+                if (isLogoWaving || isLogoFlying || logoRare) return;
 
                 // 3連打カウント（0.6秒以内の連続クリック）
                 logoClickCountRef.current += 1;
@@ -3341,6 +3344,13 @@ const App: React.FC = () => {
                   // リセットタイマー（0.6秒以内に次クリックがなければカウントリセット）
                   logoClickTimerRef.current = setTimeout(() => {
                     logoClickCountRef.current = 0;
+                    // たまに(8回に1回くらい)、いつもと違うアニメーションにする
+                    const rare = pickRareLogoAnimation();
+                    if (rare) {
+                      setLogoRare(rare);
+                      setTimeout(() => setLogoRare(null), rareLogoDurationMs(rare, 'Mykonos'.length) + 120);
+                      return;
+                    }
                     // 通常の波打ちアニメーション（1〜2回目のクリックで発火）
                     setIsLogoWaving(true);
                     setTimeout(() => setIsLogoWaving(false), 650 + 6 * 60 + 50);
@@ -3372,6 +3382,11 @@ const App: React.FC = () => {
                     >
                       {char}
                     </span>
+                  );
+                }
+                if (logoRare) {
+                  return (
+                    <span key={i} data-logo-rare={logoRare} className={rareCharClass(logoRare)} style={rareCharStyle(i, 'Mykonos'.length)}>{char}</span>
                   );
                 }
                 return (

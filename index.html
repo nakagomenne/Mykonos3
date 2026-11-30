@@ -584,6 +584,77 @@
   }
 
   /* ────────────────────────────────────────────
+     ロゴ(Mykonos / Mikonote)を押したとき、たまに出す「いつもと違うアニメーション」(6種類)
+     どれを出すか・文字ごとの順番は components/logoRare.ts が決める。
+     時間の値(ずらし方・長さ)は、logoRare.ts の TIMING とそろえること
+       --lr-i : 左から何番目の文字か / --lr-r : ばらばらの順番で何番目か
+  ──────────────────────────────────────────── */
+  .logo-rare-char { display: inline-block; }
+
+  /* 1. ドミノ: 左の文字から順にぱたんと倒れて、順に起き上がる */
+  @keyframes logo-rare-domino {
+    0%   { transform: rotate(0deg); }
+    10%  { transform: rotate(84deg); }
+    13%  { transform: rotate(76deg); }
+    16%, 66% { transform: rotate(80deg); }
+    80%  { transform: rotate(-8deg); }
+    90%  { transform: rotate(3deg); }
+    100% { transform: rotate(0deg); }
+  }
+  .logo-rare-domino { transform-origin: 85% 92%; animation: logo-rare-domino 1.9s ease-in-out calc(var(--lr-i) * 70ms) both; }
+
+  /* 2. タイプライター: 全部消えて、カーソルと一緒に1文字ずつ打ち直される(右はしの細い線がカーソル) */
+  @keyframes logo-rare-type {
+    0%        { opacity: 0; box-shadow: none; }
+    1%, 33%   { opacity: 1; box-shadow: 0.09em 0 0 0 currentColor; }
+    34%, 100% { opacity: 1; box-shadow: none; }
+  }
+  .logo-rare-type { animation: logo-rare-type 0.36s linear calc(250ms + var(--lr-i) * 120ms) both; }
+
+  /* 3. 落下: 上からばらばらに落ちてきて、はずんで元の位置に収まる */
+  @keyframes logo-rare-drop {
+    0%   { transform: translateY(-70px) rotate(-12deg); opacity: 0; }
+    15%  { opacity: 1; }
+    52%  { transform: translateY(0) rotate(0deg); }
+    68%  { transform: translateY(-15px); }
+    82%  { transform: translateY(0); }
+    91%  { transform: translateY(-5px); }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+  .logo-rare-drop { animation: logo-rare-drop 0.8s cubic-bezier(0.45, 0, 0.75, 0.6) calc(var(--lr-r) * 70ms) both; }
+
+  /* 4. カード返し: 1文字ずつ、カードを裏返すようにくるっと回る */
+  @keyframes logo-rare-flip {
+    0%   { transform: perspective(240px) rotateY(0deg); }
+    100% { transform: perspective(240px) rotateY(360deg); }
+  }
+  .logo-rare-flip { animation: logo-rare-flip 0.7s ease-in-out calc(var(--lr-i) * 90ms) both; }
+
+  /* 5. 虹: 色が左から右へ虹色に流れて、元の色に戻る(明るい背景でも濃い背景でも見える色にしてある) */
+  @keyframes logo-rare-rainbow {
+    0%   { color: inherit; }
+    12%  { color: #ff4d6d; }
+    28%  { color: #ff9f1a; }
+    44%  { color: #ffd60a; }
+    60%  { color: #4ade80; }
+    76%  { color: #c084fc; }
+    100% { color: inherit; }
+  }
+  .logo-rare-rainbow { animation: logo-rare-rainbow 1.4s linear calc(var(--lr-i) * 80ms); }
+
+  /* 6. 無重力: ふわっと浮いて、ゆらゆら漂ってから、すっと元に戻る */
+  @keyframes logo-rare-float {
+    0%   { transform: translate(0, 0) rotate(0deg); }
+    22%  { transform: translate(var(--lr-fx), var(--lr-fy)) rotate(var(--lr-fr)); }
+    48%  { transform: translate(calc(var(--lr-fx) * -0.6), calc(var(--lr-fy) * 1.25)) rotate(calc(var(--lr-fr) * -0.7)); }
+    74%  { transform: translate(calc(var(--lr-fx) * 0.5), calc(var(--lr-fy) * 0.7)) rotate(calc(var(--lr-fr) * 0.4)); }
+    100% { transform: translate(0, 0) rotate(0deg); }
+  }
+  .logo-rare-float { animation: logo-rare-float 2.6s ease-in-out calc(var(--lr-i) * 40ms); }
+
+  @media (prefers-reduced-motion: reduce) { .logo-rare-char { animation: none !important; } }
+
+  /* ────────────────────────────────────────────
      ロゴ 3連打フライアニメーション
   ──────────────────────────────────────────── */
   @keyframes logo-char-fly {
