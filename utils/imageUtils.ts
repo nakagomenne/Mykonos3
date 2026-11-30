@@ -33,8 +33,8 @@ async function isGif(file: File): Promise<boolean> {
   return false;
 }
 
-/** GIF の最大ファイルサイズ（0.5 MB） */
-const GIF_MAX_BYTES = 0.5 * 1024 * 1024;
+/** GIF の最大ファイルサイズ(10 MB)。GIF は動きを保つため、小さく作り直さずにそのまま保存する */
+const GIF_MAX_BYTES = 10 * 1024 * 1024;
 
 /**
  * GIF はアニメーションを維持するためそのまま base64 化、
@@ -45,7 +45,7 @@ export async function processProfileImage(file: File): Promise<string> {
     if (file.size > GIF_MAX_BYTES) {
       throw new Error(
         `GIFファイルのサイズが上限を超えています。\n` +
-        `アップロード可能なサイズ：0.5 MB 以内\n` +
+        `アップロード可能なサイズ：10 MB 以内\n` +
         `選択したファイル：${(file.size / 1024 / 1024).toFixed(2)} MB`
       );
     }

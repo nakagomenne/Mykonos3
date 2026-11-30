@@ -1936,9 +1936,9 @@ const App: React.FC = () => {
   const handleIconFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !currentUser) return;
-    // ファイルサイズ上限チェック（GIFは大きくなりがちなため3MB）
-    if (file.size > 3 * 1024 * 1024) {
-      alert('ファイルサイズは3MB以下にしてください。\n※GIFの場合は0.5MB以下が必要です。');
+    // ファイルサイズ上限チェック(10MBまで。写真などは、このあと小さく作り直してから保存する)
+    if (file.size > 10 * 1024 * 1024) {
+      alert('ファイルサイズは10MB以下にしてください。');
       e.target.value = '';
       return;
     }
