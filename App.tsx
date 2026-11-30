@@ -147,6 +147,13 @@ const BUBBLE_HEX: Record<string, [string, string]> = {
   '非稼働': ['#64748b', '#465368'],
 };
 const bubbleHexFor = (status: string, isDark: boolean): string => (BUBBLE_HEX[status] ?? BUBBLE_HEX['受付可'])[isDark ? 1 : 0];
+/** 受付可以外のときの、プロフィールカードの色(ダークでは、同じ色みのまま暗くする) */
+const STATUS_CARD_HEX: Record<string, [string, string]> = {
+  '一時受付不可': ['#eab308', '#5a470d'],
+  '当日受付不可': ['#ef4444', '#6a2222'],
+  '非稼働': ['#64748b', '#343e4f'],
+};
+const statusCardHexFor = (status: string, isDark: boolean): string => (STATUS_CARD_HEX[status] ?? STATUS_CARD_HEX['非稼働'])[isDark ? 1 : 0];
 
 const App: React.FC = () => {
   // ──────────────────────────────────────────────────────────
@@ -4009,7 +4016,8 @@ const App: React.FC = () => {
                     {(() => {
                         const status = currentUserWithData?.availabilityStatus || '非稼働';
                         const statusStyle = AVAILABILITY_STATUS_STYLES[status];
-                        const ringColorClass = 'ring-white';
+                        const ringColorClass = !isDarkMode ? 'ring-white'
+                          : isElecModeActive ? 'ring-[#183260]' : isPrecheckModeActive ? 'ring-[#094b45]' : isMineModeActive ? 'ring-[#0a4862]' : 'ring-[#161b27]';
                         return (
                           <span 
                             className={`absolute top-0 right-0 block h-3 w-3 rounded-full ${statusStyle.bg} ring-[3px] ${ringColorClass}`}
@@ -4502,7 +4510,7 @@ const App: React.FC = () => {
                           : null;
 
                       // 背景スタイル（受付可：白背景、それ以外：ステータスカラー）
-                      const mineGradientStyle: React.CSSProperties = mineIsAvailable ? {} : { backgroundColor: mineBgHex };
+                      const mineGradientStyle: React.CSSProperties = mineIsAvailable ? {} : { backgroundColor: statusCardHexFor(mineStatus, isDarkMode) };
 
                       // カウンターカード共通スタイル
                       const mineCounterCardBase = mineIsAvailable
@@ -4706,7 +4714,7 @@ const App: React.FC = () => {
                               : null;
 
                           // 背景スタイル（受付可：白背景、それ以外：ステータスカラー）
-                          const gradientStyle: React.CSSProperties = isAvailable ? {} : { backgroundColor: statusBgHex };
+                          const gradientStyle: React.CSSProperties = isAvailable ? {} : { backgroundColor: statusCardHexFor(status, isDarkMode) };
 
                           // カウンターカード共通スタイル
                           const counterCardBase = isAvailable
@@ -5025,7 +5033,7 @@ const App: React.FC = () => {
                             ? { text: 'text-yellow-500', bg: pvIsAvailable ? (isDarkMode ? 'bg-yellow-500/15' : 'bg-yellow-50') : 'bg-white/15', border: 'border-yellow-400/50', num: 'text-yellow-500' }
                             : null;
                         // 背景スタイル（受付可：白背景、それ以外：ステータスカラー）
-                        const pvGradientStyle: React.CSSProperties = pvIsAvailable ? {} : { backgroundColor: pvStatusBgHex };
+                        const pvGradientStyle: React.CSSProperties = pvIsAvailable ? {} : { backgroundColor: statusCardHexFor(status, isDarkMode) };
                         const pvCounterCardBase = pvIsAvailable
                             ? isDarkMode ? 'bg-white/5 border border-[#0193be]/25 hover:bg-white/10' : 'bg-white/70 border border-[#0193be]/20 hover:bg-white/90'
                             : 'bg-white/15 border border-white/30 hover:bg-white/25';

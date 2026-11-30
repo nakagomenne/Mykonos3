@@ -598,7 +598,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
     "flex-grow", "truncate", "text-center", "p-1", "-m-1", "rounded", "transition", "font-bold",
     "cursor-pointer",
     isDuplicate && !isCompleted
-        ? 'bg-yellow-400 text-white hover:bg-yellow-500' 
+        ? (isDarkMode ? 'bg-yellow-500/20 text-yellow-300 ring-1 ring-yellow-500/50 hover:bg-yellow-500/30' : 'bg-yellow-400 text-white hover:bg-yellow-500')
         : 'hover:bg-slate-200/60'
   ].join(' ');
 
