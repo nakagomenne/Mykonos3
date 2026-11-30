@@ -10,7 +10,7 @@ import NoteEditor, { htmlToPlainText } from './NoteEditor';
 import NoteVisibilityPicker from './NoteVisibilityPicker';
 import NoteFolderDialog from './NoteFolderDialog';
 import { NoteAccordion, AccordionArrow } from './NoteAccordion';
-import { pickRareLogoAnimation, rareCharClass, rareCharStyle, type RareLogoAnimation } from './logoRare';
+import { pickRareLogoAnimation, rareCharClass, rareCharStyle, rareLogoDurationMs, type RareLogoAnimation } from './logoRare';
 import NoteSharedFolderPicker from './NoteSharedFolderPicker';
 import NoteReadStatus from './NoteReadStatus';
 import NoteComments from './NoteComments';
@@ -316,9 +316,11 @@ const LOGO_SPARKLE_AT = Number((LOGO_SHINE_AT + MIKONOTE_LOGO.length * LOGO_GLIN
  * turns: たたんでいる欄の数(フォルダ欄・ノート一覧)。どちらかをたたむ・開くたびに、▶ が半回転する
  *   (1つたたむと ◀、2つともたたむと1回転して ▶ に戻る)
  * Mikonote を開いたときも、同じ流れを再生する(このときは、文字が背景と同じ色のところから始める)。
- * onPlay: ロゴを押して、アニメーションを始めたときに呼ばれる
+ * onPlay: ロゴを押して、アニメーションを始めたときに呼ばれる。
+ *   spinAt: フォルダ欄・一覧の三角をまわしはじめる時刻(秒)。big: 3回転(1080度)させるか
+ *   (何も渡さないときは、いつものアニメーション = 最後に1回転)
  */
-const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns = 0, onPlay }) => {
+const MikonoteLogo: React.FC<{ turns?: number; onPlay?: (spinAt?: number, big?: boolean) => void }> = ({ turns = 0, onPlay }) => {
   /** 押すたびに変わる番号(0 は、まだ押していない)。変わると、アニメーションを最初からやり直す */
   const [run, setRun] = useState(0);
   /** 今回が、たまに出す「いつもと違うアニメーション」なら、その種類(いつものアニメーションなら null) */
@@ -342,12 +344,16 @@ const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns
   const shineAt = LOGO_SHINE_AT - shift;
   const showStart = LOGO_SHOW_START - shift;
   const play = () => {
-    // たまに(8回に1回くらい)、いつもと違うアニメーションにする。このときは、フォルダ欄・一覧の三角はまわさない
+    // たまに(8回に1回くらい)、いつもと違うアニメーションにする。
+    // このときは、文字の動きが終わったあとに、ロゴの ▶ と、フォルダ欄・一覧の三角が3回転(1080度)する
     const picked = pickRareLogoAnimation();
     setRare(picked);
     setRun(r => r + 1);
-    if (!picked) onPlay?.();
+    if (picked) onPlay?.(rareLogoDurationMs(picked, MIKONOTE_LOGO.length + 1) / 1000, true);
+    else onPlay?.();
   };
+  /** 「いつもと違うアニメーション」で、文字の動きが終わる時刻(秒) = ▶ が3回転しはじめる時刻 */
+  const rareEndAt = rare ? rareLogoDurationMs(rare, MIKONOTE_LOGO.length + 1) / 1000 : 0;
   /** 文字ごとの class と、CSS に渡す値(いつものアニメーションと、いつもと違うアニメーションで切り替える) */
   const charClass = (base: string) => (rare ? `${base} ${rareCharClass(rare)}` : base);
   return (
@@ -360,7 +366,7 @@ const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns
       onClick={play}
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
       className={`mikonote-logo font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap ${rare ? '' : intro ? 'mikonote-logo-intro' : 'mikonote-logo-run'}`}
-      style={{ ['--mk-sparkle' as any]: `${(LOGO_SPARKLE_AT - shift).toFixed(2)}s`, ['--mk-rot' as any]: `${turns * 180}deg` }}
+      style={{ ['--mk-sparkle' as any]: `${(LOGO_SPARKLE_AT - shift).toFixed(2)}s`, ['--mk-rot' as any]: `${turns * 180}deg`, ...(rare ? { ['--mk-spin3' as any]: `${rareEndAt.toFixed(2)}s` } : {}) }}
     >
       {MIKONOTE_LOGO.split('').map((ch, i) => (
         <span key={i} aria-hidden="true" data-logo-rare={rare ?? undefined} className={charClass('mikonote-char')} style={{ ['--mk-delay' as any]: `${(showStart + order[i] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + i * LOGO_GLINT_STEP).toFixed(2)}s`, ...(rare ? rareCharStyle(i, count) : {}) }}>{ch}</span>
@@ -372,7 +378,7 @@ const MikonoteLogo: React.FC<{ turns?: number; onPlay?: () => void }> = ({ turns
         style={{ ['--mk-delay' as any]: `${(showStart + order[arrowIndex] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + arrowIndex * LOGO_GLINT_STEP).toFixed(2)}s`, ...(rare ? rareCharStyle(arrowIndex, count) : {}) }}
       >
         {/* まだロゴを押していないあいだ(= 開いた直後)だけ、開いたときの半回転を付ける */}
-        <svg viewBox="0 0 10 10" className={`mikonote-arrow-icon ${intro ? 'mikonote-arrow-opening' : ''}`}><path d="M0.5 0 L10 5 L0.5 10 Z" fill="currentColor" /></svg>
+        <svg viewBox="0 0 10 10" className={`mikonote-arrow-icon ${rare ? 'mikonote-arrow-spin3' : intro ? 'mikonote-arrow-opening' : ''}`}><path d="M0.5 0 L10 5 L0.5 10 Z" fill="currentColor" /></svg>
       </span>
       {!rare && <span aria-hidden="true" className="mikonote-sparkle">✦</span>}
     </h2>
@@ -2085,16 +2091,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [logoSpin, setLogoSpin] = useState<'a' | 'b' | null>(null);
   /** 三角がまわりはじめる時刻(秒)。開いたときは、押したときより少し早い */
   const [logoSpinAt, setLogoSpinAt] = useState(LOGO_SPARKLE_AT);
+  /** 3回転(1080度)させるか(「いつもと違うアニメーション」の最後)。そうでなければ1回転 */
+  const [logoSpinBig, setLogoSpinBig] = useState(false);
   const logoSpinTimer = useRef<number | undefined>(undefined);
   const lastLogoSpin = useRef<'a' | 'b'>('b');
-  const playLogoSpin = (at: number = LOGO_SPARKLE_AT) => {
+  const playLogoSpin = (at: number = LOGO_SPARKLE_AT, big = false) => {
     const next = lastLogoSpin.current === 'a' ? 'b' : 'a';
     lastLogoSpin.current = next;
     setLogoSpin(next);
     setLogoSpinAt(at);
+    setLogoSpinBig(big);
     window.clearTimeout(logoSpinTimer.current);
     // 動きが終わったら印を外す(あとから出てきた三角が、遅れてまわり出さないように)
-    logoSpinTimer.current = window.setTimeout(() => setLogoSpin(null), (at + 0.8) * 1000);
+    logoSpinTimer.current = window.setTimeout(() => setLogoSpin(null), (at + (big ? 1.0 : 0.6) + 0.2) * 1000);
   };
   // Mikonote を開いたとき: ロゴのアニメーションに合わせて、三角も最後に1回転させる
   useEffect(() => {
@@ -2106,7 +2115,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   return createPortal(
     <div className="fixed inset-0 z-[55] bg-black/60 flex items-stretch justify-center md:p-4" onClick={requestClose}>
-      <div data-logo-spin={logoSpin ?? undefined} style={{ ['--mk-fold-spin' as any]: `${logoSpinAt.toFixed(2)}s` }} className={`${surface} w-full max-w-7xl md:rounded-xl shadow-2xl flex flex-col min-h-0 overflow-hidden`} onClick={e => e.stopPropagation()}>
+      <div data-logo-spin={logoSpin ?? undefined} style={{ ['--mk-fold-spin' as any]: `${logoSpinAt.toFixed(2)}s`, ['--mk-fold-deg' as any]: logoSpinBig ? '1080deg' : '360deg', ['--mk-fold-dur' as any]: logoSpinBig ? '1s' : '0.6s' }} className={`${surface} w-full max-w-7xl md:rounded-xl shadow-2xl flex flex-col min-h-0 overflow-hidden`} onClick={e => e.stopPropagation()}>
         {/* ヘッダー */}
         <div className="px-3 md:px-4 py-2.5 flex items-center gap-2 md:gap-3 text-white" style={{ backgroundColor: '#0193be' }}>
           {step !== 'folders' && (
@@ -2116,7 +2125,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               aria-label="戻る"
             ><ChevronLeftIcon className="w-5 h-5" /></button>
           )}
-          <MikonoteLogo turns={(foldersFolded ? 1 : 0) + (listFolded ? 1 : 0)} onPlay={() => playLogoSpin()} />
+          <MikonoteLogo turns={(foldersFolded ? 1 : 0) + (listFolded ? 1 : 0)} onPlay={(spinAt, big) => playLogoSpin(spinAt, big)} />
           {/* 右寄せ: 検索・新規ノート・保存状態・ヘルプ・閉じる */}
           <div className="flex-1 min-w-0 flex items-center justify-end gap-2 md:gap-3">
             <div className="relative min-w-0 flex-1 sm:flex-none sm:w-[270px]">
