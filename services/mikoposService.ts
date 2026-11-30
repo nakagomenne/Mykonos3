@@ -34,6 +34,8 @@ export interface MikoposReply {
   body: string;
   /** 返信に付けた画像(なければ null) */
   imageUrl: string | null;
+  /** 返信への返信のとき、相手の返信の id(ポストへの返信は null) */
+  parentReplyId: string | null;
   createdAt: string;
 }
 
@@ -84,7 +86,7 @@ export function rowToPost(row: any): MikoposPost {
   };
 }
 export const rowToReaction = (row: any): MikoposReaction => ({ postId: row.post_id, userName: row.user_name, emoji: row.emoji, createdAt: row.created_at });
-export const rowToReply = (row: any): MikoposReply => ({ id: row.id, postId: row.post_id, author: row.author, body: row.body ?? '', imageUrl: row.image_url ?? null, createdAt: row.created_at });
+export const rowToReply = (row: any): MikoposReply => ({ id: row.id, postId: row.post_id, author: row.author, body: row.body ?? '', imageUrl: row.image_url ?? null, parentReplyId: row.parent_reply_id ?? null, createdAt: row.created_at });
 export const rowToVote = (row: any): MikoposVote => ({ postId: row.post_id, userName: row.user_name, optionIndex: row.option_index });
 
 /** タイムラインをまとめて取得(新しいポストから100件と、それに付いたリアクション・返信・投票) */
@@ -169,14 +171,29 @@ export async function removeMikoposReaction(postId: string, userName: string, em
   if (error) fail('リアクションの取り消しに失敗しました', error);
 }
 
-export async function addMikoposReply(postId: string, author: string, body: string, imageUrl: string | null = null): Promise<MikoposReply> {
-  // 画像の欄は、付けたときだけ送る(追加の SQL を実行する前でも、文字だけの返信は送れるように)
+let replyParentAvailable: boolean | null = null;
+/** 「返信への返信」が使えるか(追加の SQL を実行済みか)。一度わかったら覚えておく */
+export async function fetchMikoposReplyParentAvailable(): Promise<boolean> {
+  if (replyParentAvailable !== null) return replyParentAvailable;
+  const { error } = await supabase.from('mikopos_replies').select('id,parent_reply_id').limit(1);
+  // 通信の失敗などは「まだ分からない」として、次の機会にもう一度確かめる
+  if (error && !String(error?.message ?? '').includes('parent_reply_id')) return false;
+  replyParentAvailable = !error;
+  return replyParentAvailable;
+}
+
+export async function addMikoposReply(postId: string, author: string, body: string, imageUrl: string | null = null, parentReplyId: string | null = null): Promise<MikoposReply> {
+  // 画像の欄・返信先の欄は、付けたときだけ送る(追加の SQL を実行する前でも、文字だけの返信は送れるように)
   const row: Record<string, unknown> = { post_id: postId, author, body };
   if (imageUrl) row.image_url = imageUrl;
+  if (parentReplyId) row.parent_reply_id = parentReplyId;
   const { data, error } = await supabase
     .from('mikopos_replies').insert(row).select('*').single();
   if (error && imageUrl && String(error?.message ?? '').includes('image_url')) {
     throw new Error('画像つきの返信を送れませんでした: データベースの更新が必要です(supabase/migrations/20261205_add_mikopos_reply_image.sql を実行してください)');
+  }
+  if (error && parentReplyId && String(error?.message ?? '').includes('parent_reply_id')) {
+    throw new Error('返信への返信を送れませんでした: データベースの更新が必要です(supabase/migrations/20261209_add_mikopos_reply_parent.sql を実行してください)');
   }
   if (error) fail('返信に失敗しました', error);
   return rowToReply(data);

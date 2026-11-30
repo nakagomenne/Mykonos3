@@ -25,6 +25,8 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
   const [data, setData] = useState<MikoposData>(EMPTY);
   const [available, setAvailable] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  /** 「返信への返信」が使えるか(追加の SQL を実行済みか) */
+  const [replyParentAvailable, setReplyParentAvailable] = useState(false);
 
   const meName = me?.name ?? '';
   const meRef = useRef(meName);
@@ -51,6 +53,13 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
     if (!meName) { setData(EMPTY); setAvailable(false); setLoaded(false); return; }
     void load();
   }, [meName, load]);
+
+  useEffect(() => {
+    if (!meName || !available) return;
+    let alive = true;
+    void svc.fetchMikoposReplyParentAvailable().then(ok => { if (alive) setReplyParentAvailable(ok); });
+    return () => { alive = false; };
+  }, [meName, available]);
 
   // ── Realtime: 通知を出してから、少し待ってまとめて取り直す ──
   useEffect(() => {
@@ -116,8 +125,8 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
     }
   }, []);
 
-  const reply = useCallback(async (postId: string, body: string, imageUrl: string | null = null) => {
-    const created = await svc.addMikoposReply(postId, meRef.current, body, imageUrl);
+  const reply = useCallback(async (postId: string, body: string, imageUrl: string | null = null, parentReplyId: string | null = null) => {
+    const created = await svc.addMikoposReply(postId, meRef.current, body, imageUrl, parentReplyId);
     setData(prev => (prev.replies.some(r => r.id === created.id) ? prev : { ...prev, replies: [...prev.replies, created] }));
   }, []);
 
@@ -139,6 +148,7 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
     ...data,
     available,
     loaded,
+    replyParentAvailable,
     reload: load,
     post, removePost, toggleReaction, reply, removeReply, vote,
   };

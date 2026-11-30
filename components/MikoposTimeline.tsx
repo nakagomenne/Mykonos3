@@ -104,6 +104,8 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
   // ── 返信欄(開いているポストと、その入力) ──
   const [replyOpen, setReplyOpen] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+  /** 返信への返信のとき、相手の返信(ポストへの返信は null) */
+  const [replyTo, setReplyTo] = useState<{ id: string; author: string } | null>(null);
   /** 返信に付ける画像(ドラッグ・貼り付け・ボタンで選ぶ) */
   const [replyImage, setReplyImage] = useState<{ file: File; preview: string } | null>(null);
   const [replyBusy, setReplyBusy] = useState(false);
@@ -223,8 +225,9 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
     setReplyBusy(true);
     try {
       const imageUrl = replyImage ? await uploadMikoposImage(replyImage.file, me.name) : null;
-      await api.reply(postId, t, imageUrl);
+      await api.reply(postId, t, imageUrl, replyTo?.id ?? null);
       setReplyText('');
+      setReplyTo(null);
       clearReplyImage();
     } catch (e: any) {
       setError(e?.message ?? '返信に失敗しました');
@@ -365,6 +368,58 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
           const likedByMe = likers.includes(me.name);
           const pill: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 5, padding: '5px 13px', borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.15s', background: d ? '#2a2440' : '#f1f5f9', color: d ? '#94a3b8' : '#64748b', border: '1px solid transparent' };
           const isMine = post.author === me.name;
+          // 返信への返信は、いちばん元の返信の下に、字下げしてまとめて並べる
+          const replyById = new Map(replies.map(r => [r.id, r] as const));
+          const rootOf = (r: typeof replies[number]) => {
+            let cur = r;
+            const seen = new Set<string>();
+            while (cur.parentReplyId && replyById.has(cur.parentReplyId) && !seen.has(cur.id)) { seen.add(cur.id); cur = replyById.get(cur.parentReplyId)!; }
+            return cur;
+          };
+          const rootReplies = replies.filter(r => rootOf(r).id === r.id);
+          const renderReply = (r: typeof replies[number], rootId: string | null) => {
+            const parent = r.parentReplyId ? replyById.get(r.parentReplyId) : undefined;
+            const isTarget = replyOpen === post.id && replyTo?.id === r.id;
+            return (
+              <div
+                key={r.id}
+                data-mikopos-reply={r.id}
+                {...(rootId ? { 'data-mikopos-reply-child': rootId } : {})}
+                style={{ display: 'flex', gap: 6, fontSize: 12.5, lineHeight: 1.5, ...(rootId ? { marginLeft: 26, paddingLeft: 8, borderLeft: `2px solid ${line}` } : {}), ...(isTarget ? { background: d ? 'rgba(168,85,247,0.14)' : 'rgba(168,85,247,0.08)', borderRadius: 8 } : {}) }}
+              >
+                <Avatar user={userByName.get(r.author)} name={r.author} size={rootId ? 18 : 20} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ fontWeight: 700 }}>{r.author}</span>
+                  {/* 元の返信ではなく、その下の返信あてのときは、だれあてかを出す */}
+                  {rootId && parent && parent.id !== rootId && <span data-mikopos-reply-to style={{ color: sub, fontSize: 11, marginLeft: 6 }}>→ {parent.author}</span>}
+                  <span style={{ color: sub, fontSize: 11, marginLeft: 6 }}>{fmtWhen(r.createdAt)}</span>
+                  {api.replyParentAvailable && (
+                    <button
+                      type="button"
+                      data-mikopos-reply-reply
+                      onClick={() => {
+                        if (isTarget) { setReplyTo(null); return; }
+                        if (replyOpen !== post.id) { setReplyText(''); clearReplyImage(); }
+                        setReplyOpen(post.id);
+                        setReplyTo({ id: r.id, author: r.author });
+                      }}
+                      title={`${r.author} さんの返信に返信する`}
+                      style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, padding: 0, border: 0, background: 'transparent', color: isTarget ? ACCENT : sub, cursor: 'pointer' }}
+                    >返信</button>
+                  )}
+                  {r.body && <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={r.body} /></div>}
+                  {r.imageUrl && (
+                    <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" title="画像を大きく開く" style={{ display: 'block', marginTop: 4 }}>
+                      <img src={r.imageUrl} alt="返信の画像" loading="lazy" data-mikopos-reply-image style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, border: `1px solid ${line}`, display: 'block' }} />
+                    </a>
+                  )}
+                </div>
+                {r.author === me.name && (
+                  <button type="button" onClick={() => { if (replyTo?.id === r.id) setReplyTo(null); run(() => api.removeReply(r.id)); }} aria-label="この返信を削除" title="この返信を削除" style={{ ...smallBtn, padding: '0 6px', fontSize: 11, alignSelf: 'flex-start' }}>×</button>
+                )}
+              </div>
+            );
+          };
           return (
             <article
               key={post.id}
@@ -458,7 +513,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setReplyOpen(o => (o === post.id ? null : post.id)); setReplyText(''); clearReplyImage(); }}
+                  onClick={() => { setReplyOpen(o => (o === post.id ? null : post.id)); setReplyText(''); setReplyTo(null); clearReplyImage(); }}
                   aria-expanded={replyOpen === post.id}
                   style={pill}
                 >
@@ -469,24 +524,18 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
 
               {(replies.length > 0 || replyOpen === post.id) && (
                 <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${line}`, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {replies.map(r => (
-                    <div key={r.id} style={{ display: 'flex', gap: 6, fontSize: 12.5, lineHeight: 1.5 }}>
-                      <Avatar user={userByName.get(r.author)} name={r.author} size={20} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ fontWeight: 700 }}>{r.author}</span>
-                        <span style={{ color: sub, fontSize: 11, marginLeft: 6 }}>{fmtWhen(r.createdAt)}</span>
-                        {r.body && <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={r.body} /></div>}
-                        {r.imageUrl && (
-                          <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" title="画像を大きく開く" style={{ display: 'block', marginTop: 4 }}>
-                            <img src={r.imageUrl} alt="返信の画像" loading="lazy" data-mikopos-reply-image style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, border: `1px solid ${line}`, display: 'block' }} />
-                          </a>
-                        )}
-                      </div>
-                      {r.author === me.name && (
-                        <button type="button" onClick={() => run(() => api.removeReply(r.id))} aria-label="この返信を削除" title="この返信を削除" style={{ ...smallBtn, padding: '0 6px', fontSize: 11, alignSelf: 'flex-start' }}>×</button>
-                      )}
-                    </div>
+                  {rootReplies.map(root => (
+                    <React.Fragment key={root.id}>
+                      {renderReply(root, null)}
+                      {replies.filter(r => r.id !== root.id && rootOf(r).id === root.id).map(r => renderReply(r, root.id))}
+                    </React.Fragment>
                   ))}
+                  {replyOpen === post.id && replyTo && (
+                    <div data-mikopos-reply-target style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: sub }}>
+                      <span><b style={{ color: text }}>{replyTo.author}</b> さんの返信に返信します</span>
+                      <button type="button" onClick={() => setReplyTo(null)} title="ポストへの返信に戻す" style={{ ...smallBtn, padding: '0 8px', fontSize: 11 }}>やめる</button>
+                    </div>
+                  )}
                   {replyOpen === post.id && replyImage && (
                     <div style={{ position: 'relative', display: 'inline-block', alignSelf: 'flex-start' }}>
                       <img src={replyImage.preview} alt="返信に付ける画像" data-mikopos-reply-preview style={{ maxHeight: 90, maxWidth: '100%', borderRadius: 8, border: `1px solid ${line}`, display: 'block' }} />
@@ -505,7 +554,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                           const f = Array.from(e.clipboardData?.files ?? []).find(x => x.type.startsWith('image/'));
                           if (f) { e.preventDefault(); pickReplyImage(f); }
                         }}
-                        placeholder={`${post.author} さんに返信`}
+                        placeholder={`${(replyTo ?? post).author} さんに返信`}
                         aria-label="返信の本文"
                         style={inputStyle}
                       />
