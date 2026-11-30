@@ -198,6 +198,36 @@ export const RANK_STYLES: Record<Rank, { backgroundColor: string; color: string;
   '電気完了':   { backgroundColor: '#e8f5e9', color: '#2e7d32' },
 };
 
+// ── ダークモード用のランクの色 ──────────────────────────────
+// 色みはそのままで、少しだけ暗くする(暗い画面で、ランクの札だけがまぶしく浮かないように)
+//   ・濃い地に明るい文字の札: 地の色だけを暗くする
+//   ・明るい地に濃い文字の札: 地の色を少し暗くし、文字も同じだけ暗くして読みやすさを保つ
+const shadeHex = (hex: string, f: number): string =>
+  '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, '0')).join('');
+const hexLuminance = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+type RankStyle = { backgroundColor: string; color: string; border?: string };
+const DARK_RANK_STYLES: Partial<Record<Rank, RankStyle>> = {};
+/** ランクの札の色。ダークモードのときは、少し暗くした色を返す。色の決まっていないランクは undefined */
+export const rankStyleFor = (rank: Rank | string, isDark: boolean): RankStyle | undefined => {
+  const base = RANK_STYLES[rank as Rank];
+  if (!base || !isDark) return base;
+  const cached = DARK_RANK_STYLES[rank as Rank];
+  if (cached) return cached;
+  const lightText = hexLuminance(base.color) > hexLuminance(base.backgroundColor);
+  const style: RankStyle = lightText
+    ? { backgroundColor: shadeHex(base.backgroundColor, 0.78), color: base.color }
+    : { backgroundColor: shadeHex(base.backgroundColor, 0.82), color: shadeHex(base.color, 0.66) };
+  if (base.border) style.border = `1px solid ${style.color}`;
+  DARK_RANK_STYLES[rank as Rank] = style;
+  return style;
+};
+
 export const AVAILABILITY_STATUS_STYLES: Record<AvailabilityStatus, { bg: string; text: string }> = {
   '受付可': { bg: 'bg-[#0193be]', text: 'text-white' },
   '一時受付不可': { bg: 'bg-yellow-500', text: 'text-white' },

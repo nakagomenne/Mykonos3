@@ -213,7 +213,7 @@ const CallList: React.FC<CallListProps> = ({
         {isElecTheme && hideTracking && hiddenTrackingCount > 0 && (
             <div
               className="flex items-center justify-center gap-2 px-4 py-2 cursor-pointer select-none"
-              style={{ backgroundColor: '#2d5a9e' }}
+              style={{ backgroundColor: isDarkMode ? '#1b3868' : '#2d5a9e' }}
               onClick={() => setHideTracking(false)}
               title="クリックして追跡案件を表示"
             >
@@ -227,7 +227,7 @@ const CallList: React.FC<CallListProps> = ({
         {isElecTheme && hideWaiting && hiddenWaitingCount > 0 && (
             <div
               className="flex items-center justify-center gap-2 px-4 py-2 cursor-pointer select-none"
-              style={{ backgroundColor: '#2d5a9e' }}
+              style={{ backgroundColor: isDarkMode ? '#1b3868' : '#2d5a9e' }}
               onClick={() => setHideWaiting(false)}
               title="クリックして待機中の案件を表示"
             >
@@ -242,7 +242,7 @@ const CallList: React.FC<CallListProps> = ({
             <div
               data-hide-honkaku-banner
               className="flex items-center justify-center gap-2 px-4 py-2 cursor-pointer select-none"
-              style={{ backgroundColor: '#118f82' }}
+              style={{ backgroundColor: isDarkMode ? '#0a544d' : '#118f82' }}
               onClick={() => setHideHonkaku(false)}
               title="クリックして本確の案件を表示"
             >
