@@ -3329,10 +3329,10 @@ const App: React.FC = () => {
   
   const hasExtraTab = !!(currentUser.isLinePrechecker || currentUser.isElecChecker);
   const contentContainerClasses = hasExtraTab
-    ? `transition-colors duration-500 ${isDarkMode ? 'bg-[#1a1f2e] border-white/8' : 'bg-white/95'} backdrop-blur-sm shadow-md border-x border-b ${isDarkMode ? 'border-white/8' : 'border-slate-200/80'} rounded-b-xl ${
+    ? `transition-colors duration-500 ${isDarkMode ? 'bg-[#1a1f2e] border-[#2c3850]' : 'bg-white/95'} backdrop-blur-sm shadow-md border-x border-b ${isDarkMode ? 'border-[#2c3850]' : 'border-slate-200/80'} rounded-b-xl ${
         viewMode === 'mine' ? 'rounded-tr-xl' : (viewMode === 'others' ? 'rounded-tl-xl' : '')
       }`
-    : `transition-colors duration-500 ${isDarkMode ? 'bg-[#1a1f2e]' : 'bg-white/95'} backdrop-blur-sm shadow-md border-x border-b ${isDarkMode ? 'border-white/8' : 'border-slate-200/80'} rounded-b-xl ${
+    : `transition-colors duration-500 ${isDarkMode ? 'bg-[#1a1f2e]' : 'bg-white/95'} backdrop-blur-sm shadow-md border-x border-b ${isDarkMode ? 'border-[#2c3850]' : 'border-slate-200/80'} rounded-b-xl ${
         viewMode === 'mine' ? 'rounded-tr-xl' : 'rounded-tl-xl'
       }`;
 
