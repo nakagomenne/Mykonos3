@@ -276,6 +276,31 @@ const App: React.FC = () => {
   const [isLogoFlying, setIsLogoFlying] = useState(false);
   /** ロゴを押したとき、たまに出す「いつもと違うアニメーション」を再生中なら、その種類 */
   const [logoRare, setLogoRare] = useState<RareLogoAnimation | null>(null);
+  /** ロゴのアニメーションを始めるたびに変わる番号(変わると、再生中でも最初からやり直す) */
+  const [logoAnimKey, setLogoAnimKey] = useState(0);
+  /** 再生中のアニメーションを終わらせるタイマー */
+  const logoEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * ロゴのアニメーションを始める(再生中でも受け付けて、新しいほうを最初から再生する)。
+   * fly: 3連打の「飛ぶ」/ wave: いつもの「波打ち」/ それ以外: たまに出る「いつもと違うアニメーション」の種類
+   */
+  const startLogoAnimation = (kind: 'fly' | 'wave' | RareLogoAnimation) => {
+    if (logoEndTimerRef.current) clearTimeout(logoEndTimerRef.current);
+    setIsLogoFlying(kind === 'fly');
+    setIsLogoWaving(kind === 'wave');
+    setLogoRare(kind === 'fly' || kind === 'wave' ? null : kind);
+    setLogoAnimKey(k => k + 1);
+    const duration = kind === 'fly'
+      ? 1200 + 6 * 80 + 80            // 全文字の最大delay(6*80ms) + duration(1200ms) + 余裕
+      : kind === 'wave'
+      ? 650 + 6 * 60 + 50
+      : rareLogoDurationMs(kind, 'Mykonos'.length) + 120;
+    logoEndTimerRef.current = setTimeout(() => {
+      setIsLogoFlying(false);
+      setIsLogoWaving(false);
+      setLogoRare(null);
+    }, duration);
+  };
   const logoClickCountRef = useRef(0);
   const logoClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [normalDuplicateIds,   setNormalDuplicateIds]   = useState<Set<string>>(new Set());
@@ -3328,8 +3353,7 @@ const App: React.FC = () => {
             <h1
               className={`text-5xl font-bold font-inconsolata transition-colors duration-500 cursor-pointer select-none ${headerTextClass}`}
               onClick={() => {
-                if (isLogoWaving || isLogoFlying || logoRare) return;
-
+                // 再生中でも押せる(連打できる)。新しく始まったアニメーションが、再生中のものに置き換わる
                 // 3連打カウント（0.6秒以内の連続クリック）
                 logoClickCountRef.current += 1;
                 if (logoClickTimerRef.current) clearTimeout(logoClickTimerRef.current);
@@ -3337,23 +3361,14 @@ const App: React.FC = () => {
                 if (logoClickCountRef.current >= 3) {
                   // 3連打：フライアニメーション
                   logoClickCountRef.current = 0;
-                  setIsLogoFlying(true);
-                  // 全文字の最大delay(6*80ms) + duration(1200ms) + 余裕
-                  setTimeout(() => setIsLogoFlying(false), 1200 + 6 * 80 + 80);
+                  startLogoAnimation('fly');
                 } else {
                   // リセットタイマー（0.6秒以内に次クリックがなければカウントリセット）
                   logoClickTimerRef.current = setTimeout(() => {
                     logoClickCountRef.current = 0;
                     // たまに(8回に1回くらい)、いつもと違うアニメーションにする
-                    const rare = pickRareLogoAnimation();
-                    if (rare) {
-                      setLogoRare(rare);
-                      setTimeout(() => setLogoRare(null), rareLogoDurationMs(rare, 'Mykonos'.length) + 120);
-                      return;
-                    }
-                    // 通常の波打ちアニメーション（1〜2回目のクリックで発火）
-                    setIsLogoWaving(true);
-                    setTimeout(() => setIsLogoWaving(false), 650 + 6 * 60 + 50);
+                    // 出ないときは、通常の波打ちアニメーション（1〜2回目のクリックで発火）
+                    startLogoAnimation(pickRareLogoAnimation() ?? 'wave');
                   }, 600);
                 }
               }}
@@ -3371,7 +3386,7 @@ const App: React.FC = () => {
                 if (isLogoFlying) {
                   return (
                     <span
-                      key={i}
+                      key={`${logoAnimKey}-${i}`}
                       className="logo-char-fly"
                       style={{
                         '--fly-tx': `${tx}px`,
@@ -3386,12 +3401,12 @@ const App: React.FC = () => {
                 }
                 if (logoRare) {
                   return (
-                    <span key={i} data-logo-rare={logoRare} className={rareCharClass(logoRare)} style={rareCharStyle(i, 'Mykonos'.length)}>{char}</span>
+                    <span key={`${logoAnimKey}-${i}`} data-logo-rare={logoRare} className={rareCharClass(logoRare)} style={rareCharStyle(i, 'Mykonos'.length)}>{char}</span>
                   );
                 }
                 return (
                   <span
-                    key={i}
+                    key={`${logoAnimKey}-${i}`}
                     className={isLogoWaving ? 'logo-char-wave' : ''}
                     style={isLogoWaving ? { animationDelay: `${i * 60}ms` } : undefined}
                   >
