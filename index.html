@@ -546,6 +546,18 @@
     to   { transform: rotate(calc(var(--mk-rot, 0deg) + 360deg)); }
   }
   .mikonote-logo-run .mikonote-arrow-icon { animation: mikonote-arrow-spin 0.6s ease-in-out var(--mk-sparkle); }
+  /* Mikonote を開いたとき: 押したときと同じ流れを、文字が背景と同じ色のところから始める(消える動きは無い)。
+     動きが始まる前の文字は、背景と同じ色のままにしておく(both) */
+  .mikonote-logo-intro .mikonote-char {
+    animation: mikonote-char-show 0.3s ease var(--mk-delay) both, mikonote-char-glint 0.5s ease-out var(--mk-glint) both;
+  }
+  .mikonote-logo-intro .mikonote-arrow {
+    animation: mikonote-char-show 0.3s ease var(--mk-delay) both, mikonote-arrow-glint 0.5s ease-out var(--mk-glint) both;
+  }
+  /* ▶ は、まず半回転していまの向きになり(見えないうちに終わる)、最後にきらっと光るときに1回転する */
+  .mikonote-logo-intro .mikonote-arrow-icon.mikonote-arrow-opening {
+    animation: mikonote-arrow-open 0.35s ease-out 0.2s backwards, mikonote-arrow-spin 0.6s ease-in-out var(--mk-sparkle);
+  }
   /* ロゴを押したとき: ロゴの ▶ が1回転するのと同時に、フォルダ欄・ノート一覧のたたむ/開くの三角も1回転する。
      (同じ動きを a / b の2つの名前で用意して、押すたびに入れ替える。名前が変わると、最初からやり直せるため) */
   @keyframes mikonote-fold-360-a { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -565,6 +577,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .mikonote-logo-run .mikonote-char, .mikonote-logo-run .mikonote-arrow-icon, .mikonote-sparkle { animation: none; }
+    .mikonote-logo-intro .mikonote-char, .mikonote-logo-intro .mikonote-arrow-icon.mikonote-arrow-opening { animation: none; }
     .mikonote-arrow-icon { transition: none; }
     .mikonote-arrow-icon.mikonote-arrow-opening { animation: none; }
     [data-logo-spin] .note-fold-spin360 { animation: none; }
