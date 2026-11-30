@@ -717,7 +717,10 @@ export async function uploadProfilePictureToStorage(
     : mimeType === 'image/webp' ? 'webp'
     : 'jpg';
 
-  const filePath = `${userName}/avatar.${ext}`;
+  // 保存先のファイル名には、日本語などの文字を使えない(使うと「Invalid key」で保存に失敗する)。
+  // 名前を英数字だけの形(UTF-8 の16進)に直して、フォルダ名にする
+  const safeName = Array.from(new TextEncoder().encode(userName)).map(b => b.toString(16).padStart(2, '0')).join('');
+  const filePath = `u_${safeName}/avatar.${ext}`;
 
   const { error } = await supabase.storage
     .from(STORAGE_BUCKET)
@@ -758,7 +761,8 @@ export async function saveProfilePicture(
     console.warn('Storage アップロード失敗、Base64フォールバック:', storageErr);
     // 大きい画像(動く GIF など)は、データベースにじかに入れない(メンバーの一覧が重くなり、全員の画面が遅くなるため)
     if (base64DataUrl.length > 700 * 1024) {   // もとの画像で約0.5MBより大きいもの
-      throw new Error('画像を保存できませんでした。時間をおいてもう一度お試しください。くり返す場合は、もっと小さい画像にしてください。');
+      const reason = storageErr instanceof Error ? storageErr.message : String(storageErr);
+      throw new Error(`画像を保存できませんでした。時間をおいてもう一度お試しください。くり返す場合は、もっと小さい画像にしてください。\n(くわしい理由: ${reason})`);
     }
     // Storage が使えない場合（バケット未作成など）はBase64で保存
     await updateUserProfilePicture(userName, base64DataUrl);
