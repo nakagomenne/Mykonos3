@@ -300,9 +300,9 @@ const LOGO_SHOW_STEP = 0.13;
 const LOGO_GLINT_STEP = 0.07;
 /**
  * Mikonote を開いたときのアニメーションを、押したときより早める時間(秒)。
- * 開いたときは、文字が消える動き(0.35秒)が無く、背景と同じ色のところから始めるため
+ * 開いたときは、文字が消える動きが無いので、待たずに、開くと同時に最初の文字が白になりはじめる
  */
-const LOGO_INTRO_SHIFT = 0.2;
+const LOGO_INTRO_SHIFT = LOGO_SHOW_START;
 /** きらりと光りはじめる時刻(秒) = 最後の文字(文字8つ + ▶)が白に戻りきった少しあと */
 const LOGO_SHINE_AT = LOGO_SHOW_START + MIKONOTE_LOGO.length * LOGO_SHOW_STEP + 0.3 + 0.12;
 /** 最後に星がまたたいて、▶ が1回転しはじめる時刻(秒) = 光が右端まで流れきった少しあと */
