@@ -3347,7 +3347,7 @@ const App: React.FC = () => {
   return (
     <div className={`min-h-screen font-sans page-bg ${isDarkMode ? 'page-bg-dark' : 'page-bg-light'}`}>
       <header className={`sticky top-0 z-20 relative overflow-visible ${isDarkHeader ? 'shadow-lg' : 'shadow-sm'}`}
-        style={isDarkHeader ? { boxShadow: '0 4px 20px rgba(0,0,0,0.15), 0 1px 4px rgba(0,0,0,0.1)' } : undefined}
+        style={{ ...(isDarkHeader ? { boxShadow: '0 4px 20px rgba(0,0,0,0.15), 0 1px 4px rgba(0,0,0,0.1)' } : {}), ['--dk-header-ring' as any]: isElecModeActive ? '#183260' : isPrecheckModeActive ? '#094b45' : isMineModeActive ? '#0a4862' : '#161b27' }}
       >
         {/* ── ヘッダー背景レイヤー（opacity で切り替え） ── */}
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
@@ -4464,7 +4464,9 @@ const App: React.FC = () => {
                           '非稼働': '#64748b',
                       }[mineStatus] ?? (isDarkMode ? '#252a39' : 'white');
                       const mineOuterHex = mineIsAvailable ? '#0193be' : 'white';
-                      const mineRingBoxShadow = `0 0 0 4px ${mineRingHex}, 0 0 0 9px ${mineOuterHex}`;
+                      const mineRingBoxShadow = isDarkMode && !mineIsAvailable
+                          ? `0 0 0 4px ${statusCardHexFor(mineStatus, true)}, 0 0 0 9px ${mineRingHex}`
+                          : `0 0 0 4px ${mineRingHex}, 0 0 0 9px ${mineOuterHex}`;
                       const mineTextColor = mineIsAvailable ? 'text-[#0193be]' : 'text-white';
                       const mineCalendarHover = mineIsAvailable ? 'hover:bg-slate-200/60' : 'hover:bg-white/20';
                       const mineStatusBgColor = {
@@ -4669,7 +4671,9 @@ const App: React.FC = () => {
                               '非稼働': '#64748b',
                           }[status] ?? (isDarkMode ? '#252a39' : 'white');
                           const outerHex = isAvailable ? '#0193be' : 'white';
-                          const ringBoxShadow = `0 0 0 4px ${ringHex}, 0 0 0 9px ${outerHex}`;
+                          const ringBoxShadow = isDarkMode && !isAvailable
+                              ? `0 0 0 4px ${statusCardHexFor(status, true)}, 0 0 0 9px ${ringHex}`
+                              : `0 0 0 4px ${ringHex}, 0 0 0 9px ${outerHex}`;
                           const statusTextColor = isAvailable ? 'text-[#0193be]' : 'text-white';
                           const statusBgColor = {
                               '受付可': 'bg-[#0193be]',
@@ -5000,7 +5004,9 @@ const App: React.FC = () => {
                         const status = pvIsBot ? '受付可' : selectedUserDetails.availabilityStatus;
                         const pvIsAvailable = status === '受付可';
                         const pvRingHex = { '受付可': (isDarkMode ? '#252a39' : 'white'), '一時受付不可': '#eab308', '当日受付不可': '#ef4444', '非稼働': '#64748b' }[status] ?? (isDarkMode ? '#252a39' : 'white');
-                        const pvRingBoxShadow = `0 0 0 4px ${pvRingHex}, 0 0 0 9px ${pvIsAvailable ? '#0193be' : 'white'}`;
+                        const pvRingBoxShadow = isDarkMode && !pvIsAvailable
+                          ? `0 0 0 4px ${statusCardHexFor(status, true)}, 0 0 0 9px ${pvRingHex}`
+                          : `0 0 0 4px ${pvRingHex}, 0 0 0 9px ${pvIsAvailable ? '#0193be' : 'white'}`;
                         const pvStatusBgHex = { '受付可': '#0193be', '一時受付不可': '#eab308', '当日受付不可': '#ef4444', '非稼働': '#64748b' }[status] ?? '#0193be';
                         const pvStatusBgColor = { '受付可': 'bg-[#0193be]', '一時受付不可': 'bg-yellow-500', '当日受付不可': 'bg-red-500', '非稼働': 'bg-slate-500' }[status] ?? 'bg-[#0193be]';
                         const pvTextColor = pvIsAvailable ? 'text-[#0193be]' : 'text-white';

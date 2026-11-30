@@ -213,3 +213,8 @@
 /* 蛍光ペンなど、明るい色を直接ぬった所の上の文字は、濃いままにする */
 .dark span[style*='background'].text-slate-800,
 .dark span[style*='background'].text-slate-900 { color: #1e293b; }
+
+/* ── 数字バッジ・状態の丸の白いふち: ダークでは、下の面の色に合わせる ───── */
+.dark .ring-white:not(.ring-offset-2) { --tw-ring-color: #161b27; }
+.dark header .ring-white:not(.ring-offset-2) { --tw-ring-color: var(--dk-header-ring, #161b27); }
+.dark header .ring-white.h-3 { --tw-ring-color: #2a2440; } /* ミコポスのメンバー一覧の、状態の丸 */
