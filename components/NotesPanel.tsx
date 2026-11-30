@@ -51,6 +51,8 @@ interface NoteDraft {
   announceImportant?: boolean;
   /** アナウンスの確認期限(YYYY-MM-DD。なしは空文字) */
   announceDue?: string;
+  /** 自動で削除する日(YYYY-MM-DD。なしは空文字) */
+  expiresOn?: string;
 }
 
 /** 既存ノートの「編集中」の内容(「保存」を押すまでDBには反映しない) */
@@ -929,6 +931,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (!draft.title.trim() && !draft.body) {
       throw new Error('タイトルか本文を入力してから保存してください');
     }
+    if (draft.expiresOn && draft.expiresOn < todayJst()) {
+      throw new Error('自動で削除する日は、今日より後の日を選んでください');
+    }
     if (draft.announce) {
       if (draft.visibility === 'private') {
         setSettingsOpen(true);
@@ -946,6 +951,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       sharedWith: draft.sharedWith,
       tags,
       pinned: draft.pinned,
+      expiresOn: draft.expiresOn || null,
     });
     let announceFailed = false;
     if (draft.announce) {
@@ -1641,6 +1647,32 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </>
             );
           })()}
+
+          {api.expiryAvailable && (
+            <div data-draft-expiry className={`rounded-lg border px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 ${dr.expiresOn ? (d ? 'border-rose-600 bg-rose-900/20' : 'border-rose-300 bg-rose-50') : `${border} ${surface2}`}`}>
+              <span className="text-sm"><NoteIcon name="clock" /> <b>自動で削除する日</b></span>
+              <input
+                type="date"
+                data-draft-expiry-input
+                value={dr.expiresOn ?? ''}
+                min={todayJst()}
+                onChange={ev => patch({ expiresOn: ev.target.value })}
+                className={`${inputCls} !w-auto !py-1 text-sm`}
+              />
+              {dr.expiresOn && (
+                <button
+                  type="button"
+                  onClick={() => patch({ expiresOn: '' })}
+                  className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow}`}
+                >なしにする</button>
+              )}
+              <span className={`text-xs ${dr.expiresOn ? (d ? 'text-rose-300' : 'text-rose-700') : muted}`}>
+                {dr.expiresOn
+                  ? `${formatAnnounceDue(dr.expiresOn)} が終わると(次の日になると)、このノートは自動で削除されます`
+                  : '決めておくと、その日を過ぎたときに自動で削除されます(決めなくてもかまいません)'}
+              </span>
+            </div>
+          )}
 
           <NoteEditor
             key="draft"

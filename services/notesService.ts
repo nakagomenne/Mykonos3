@@ -386,26 +386,34 @@ export interface NewNoteParams {
   tags?: string[];
   sourceCallId?: string | null;
   sourceSnapshot?: NoteSourceSnapshot | null;
+  /** 自動で削除する日(YYYY-MM-DD)。決めないときは渡さない */
+  expiresOn?: string | null;
 }
 
 export async function createNote(params: NewNoteParams): Promise<Note> {
+  const row: Record<string, unknown> = {
+    owner: params.owner,
+    title: params.title ?? '',
+    body: params.body ?? '',
+    folder_id: params.folderId ?? null,
+    visibility: params.visibility ?? 'private',
+    shared_with: params.sharedWith ?? [],
+    pinned: params.pinned ?? false,
+    tags: params.tags ?? [],
+    source_call_id: params.sourceCallId ?? null,
+    source_snapshot: params.sourceSnapshot ?? null,
+    updated_by: params.owner,
+  };
+  // 「自動で削除する日」は、決めたときだけ送る(追加の SQL を実行する前でも、ふつうのノートは作れるように)
+  if (params.expiresOn) row.expires_on = params.expiresOn;
   const { data, error } = await supabase
     .from('notes')
-    .insert({
-      owner: params.owner,
-      title: params.title ?? '',
-      body: params.body ?? '',
-      folder_id: params.folderId ?? null,
-      visibility: params.visibility ?? 'private',
-      shared_with: params.sharedWith ?? [],
-      pinned: params.pinned ?? false,
-      tags: params.tags ?? [],
-      source_call_id: params.sourceCallId ?? null,
-      source_snapshot: params.sourceSnapshot ?? null,
-      updated_by: params.owner,
-    })
+    .insert(row)
     .select('*')
     .single();
+  if (error && params.expiresOn && String(error?.message ?? '').includes('expires_on')) {
+    throw new Error('ノートを作成できませんでした: データベースの更新が必要です(supabase/migrations/20261208_add_note_expiry.sql を実行してください)');
+  }
   if (error) fail('ノートの作成に失敗しました', error);
   return rowToNote(data);
 }
