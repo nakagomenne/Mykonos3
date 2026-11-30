@@ -203,6 +203,13 @@ export interface Note {
   announceImportant: boolean;
   /** アナウンスの確認期限(YYYY-MM-DD)。なければ null */
   announceDue: string | null;
+  /** 自動で削除する日(YYYY-MM-DD)。この日を過ぎると自動で削除される。決めていなければ null */
+  expiresOn?: string | null;
+  /**
+   * 「元のノートが削除されたので、自動で残したコピー」の印。ふつうのノートは null。
+   * owner = 元のノートを作った人 / deletedAt = 削除された日時 / expired = 期限切れで自動削除されたか
+   */
+  deletedSource?: { owner: string; deletedAt: string; expired: boolean } | null;
 }
 
 /** ノートの編集履歴(保存するたびに、保存前の内容を1件残したもの) */

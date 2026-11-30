@@ -73,7 +73,10 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     const v = viewerRef.current;
     if (!v) return;
     try {
-      const [f, n] = await Promise.all([svc.fetchFolders(v), svc.fetchNotes(v)]);
+      const [f, fetched] = await Promise.all([svc.fetchFolders(v), svc.fetchNotes(v)]);
+      // 自動で削除する日を過ぎたノートは、まだデータベースに残っていても出さない
+      const today = svc.todayJst();
+      const n = fetched.filter(x => !svc.isNoteExpired(x, today));
       setFolders(f);
       setNotes(n);
       notesLoadedRef.current = true;
@@ -372,6 +375,31 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     void svc.fetchFolderContributorsAvailable().then(ok => { if (!cancelled) setContributorsAvailable(ok); });
     return () => { cancelled = true; };
   }, [viewer, unavailable]);
+  // ── 自動で削除する日(時限つきのノート) ───────────────────
+  /** 「自動で削除する日」の欄があるか(SQL 未実行なら false。このときは、設定の欄を出さない) */
+  const [expiryAvailable, setExpiryAvailable] = useState(false);
+  useEffect(() => {
+    if (!viewer || unavailable) { setExpiryAvailable(false); return; }
+    let cancelled = false;
+    void svc.fetchNoteExpiryAvailable().then(ok => { if (!cancelled) setExpiryAvailable(ok); });
+    return () => { cancelled = true; };
+  }, [viewer, unavailable]);
+  // 期限を過ぎたノートを削除する(開いたときと、開いたまま日付が変わったとき)
+  useEffect(() => {
+    if (!viewer || unavailable || !expiryAvailable) return;
+    let sweptOn = '';
+    const sweep = () => {
+      const today = svc.todayJst();
+      if (today === sweptOn) return;
+      sweptOn = today;
+      setNotes(prev => (prev.some(n => svc.isNoteExpired(n, today)) ? prev.filter(n => !svc.isNoteExpired(n, today)) : prev));
+      void svc.sweepExpiredNotes();
+    };
+    sweep();
+    const timer = window.setInterval(sweep, 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [viewer, unavailable, expiryAvailable]);
+
   /** フォルダ(サブフォルダにも同じ設定)の「ノートを入れられる人」を変える */
   const setFolderContributors = useCallback(async (id: string, contributors: string[]) => {
     const childIds = folders.filter(f => f.parentId === id).map(f => f.id);
@@ -726,6 +754,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     editNote, saveNote, addNote, removeNote, copyToMine, announce, unannounce, remindUnread, markRead, hideAnnouncement, unhideAnnouncement,
     addFolder, renameFolder, setFolderVisibility, setNotesVisibilityInFolder, removeFolder,
     contributorsAvailable, setFolderContributors, ejectNote,
+    expiryAvailable,
     placements, placementsAvailable, placeNote,
     shownFolders, showSharedFolder,
     orders, saveOrder,

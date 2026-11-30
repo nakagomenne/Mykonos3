@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Note, NoteFolder, NoteTemplate, NoteVisibility, User } from '../types';
 import type { NotesApi } from '../hooks/useNotes';
 import {
-  VISIBILITY_LABELS, canView, canContribute, sharedLabel, fetchTemplates, getRecipients, isAnnounceOverdue, formatAnnounceDue, uploadNoteImage, uploadNoteFile,
+  VISIBILITY_LABELS, canView, canContribute, sharedLabel, fetchTemplates, getRecipients, isAnnounceOverdue, formatAnnounceDue, todayJst, uploadNoteImage, uploadNoteFile,
 } from '../services/notesService';
 import type { NotePatch } from '../services/notesService';
 import NoteEditor, { htmlToPlainText } from './NoteEditor';
@@ -436,6 +436,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [moreOpen, setMoreOpen] = useState(false);
   /** 「入れるフォルダ」の選択を開いているか */
   const [folderOpen, setFolderOpen] = useState(false);
+  /** 「自動削除」の設定を開いているか */
+  const [expiryOpen, setExpiryOpen] = useState(false);
   /** 一覧の「絞り込み」の欄を開いているか(ふだんは閉じておき、押したときだけ出す) */
   const [filterOpen, setFilterOpen] = useState(false);
   /** 「未確認の人に再通知」を送り終えたノートのID(ボタンの表示を「送りました」にする) */
@@ -862,7 +864,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const selectedOutline = useMemo(() => outlineOf(selectedOutlineBody), [selectedOutlineBody]);
   // 別のノートに移ったら、開いていた設定やメニューは閉じる
   const selectedNoteId = selected?.id ?? null;
-  useEffect(() => { setSettingsOpen(false); setMoreOpen(false); setFolderOpen(false); setMenuOpen(false); }, [selectedNoteId]);
+  useEffect(() => { setSettingsOpen(false); setMoreOpen(false); setFolderOpen(false); setExpiryOpen(false); setMenuOpen(false); }, [selectedNoteId]);
   const [historyOpen, setHistoryOpen] = useState(false);
   /** 編集中に他の人がこのノートを更新していたときの「上書きしますか」確認 */
   const [overwriteConfirm, setOverwriteConfirm] = useState(false);
@@ -1428,6 +1430,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {api.newShareIds.has(n.id) && (
             <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
           )}
+          {n.expiresOn && (
+            <span data-expiry-mark className="self-center flex-shrink-0 text-xs text-rose-500" title={`${formatAnnounceDue(n.expiresOn)} を過ぎると、自動で削除されます`} aria-label="自動で削除される日が決まっています"><NoteIcon name="clock" /></span>
+          )}
           {unread && <AnnounceBadges note={n} />}
           {unread && <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">未確認</span>}
           <span className={`text-[11px] whitespace-nowrap ${muted}`}>{fmtDate(n.updatedAt)}</span>
@@ -1789,7 +1794,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <>
               {canEdit && (
                 <button
-                  onClick={() => { setSettingsOpen(false); setMoreOpen(false); setFolderOpen(false); setMenuOpen(false); beginEdit(n); }}
+                  onClick={() => { setSettingsOpen(false); setMoreOpen(false); setFolderOpen(false); setExpiryOpen(false); setMenuOpen(false); beginEdit(n); }}
                   className="text-sm px-4 py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] inline-flex items-center gap-1 whitespace-nowrap"
                 ><NoteIcon name="pencil" /> 編集</button>
               )}
@@ -1831,6 +1836,13 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         </div>
 
         <ScrollFade key={n.id} dark={d}>
+        {n.deletedSource && (
+          <div data-deleted-source className={`px-4 py-2.5 text-sm border-b ${border} ${d ? 'bg-amber-900/30 text-amber-200' : 'bg-amber-50 text-amber-900'}`}>
+            <NoteIcon name="warning" /> <b>元のノートは削除されています。</b>
+            {' '}これは、{n.deletedSource.owner} さんが作ったノートが{n.deletedSource.expired ? '期限切れで自動的に削除' : '削除'}されたため、自動で残したコピーです
+            ({fmtDateTime(n.deletedSource.deletedAt)} に削除・その時点の内容)。このコピーは、あなただけが見られます。
+          </div>
+        )}
         {n.isAnnouncement && !isOwner && (
           <div className={`px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b ${border} ${iRead ? (d ? 'bg-emerald-900/30' : 'bg-emerald-50') : (d ? 'bg-amber-900/30' : 'bg-amber-50')}`}>
             <span className="text-sm flex-1 min-w-[200px]">
@@ -1873,7 +1885,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <div className={`px-4 py-2 space-y-2 border-b ${border} ${surface2}`}>
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
-                  onClick={() => { setMoreOpen(false); setFolderOpen(false); setSettingsOpen(o => !o); }}
+                  onClick={() => { setMoreOpen(false); setFolderOpen(false); setExpiryOpen(false); setSettingsOpen(o => !o); }}
                   title="このノートを誰が見られるかを変更します"
                   aria-expanded={settingsOpen}
                   className={`${chip} ${settingsOpen ? chipOn : chipIdle}`}
@@ -1884,7 +1896,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 </button>
                 <button
                   data-note-folder-chip
-                  onClick={() => { setSettingsOpen(false); setMoreOpen(false); setFolderOpen(o => !o); }}
+                  onClick={() => { setSettingsOpen(false); setMoreOpen(false); setExpiryOpen(false); setFolderOpen(o => !o); }}
                   title="このノートを入れるフォルダを変更します"
                   aria-expanded={folderOpen}
                   className={`${chip} ${folderOpen ? chipOn : chipIdle}`}
@@ -1894,7 +1906,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <AccordionArrow open={folderOpen} size={9} />
                 </button>
                 <button
-                  onClick={() => { setSettingsOpen(false); setFolderOpen(false); setMoreOpen(o => !o); }}
+                  onClick={() => { setSettingsOpen(false); setFolderOpen(false); setExpiryOpen(false); setMoreOpen(o => !o); }}
                   title="アナウンス(読んだか確認する)と、共同編集の設定を開きます"
                   aria-expanded={moreOpen}
                   className={`${chip} ${moreOpen ? chipOn : n.isAnnouncement ? (d ? 'border-amber-600 bg-amber-900/20 text-amber-400' : 'border-amber-300 bg-amber-50 text-amber-700') : chipIdle}`}
@@ -1906,6 +1918,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   {n.visibility !== 'private' && <span>・共同編集{n.allowEdit ? ' オン' : ''}</span>}
                   <AccordionArrow open={moreOpen} size={9} />
                 </button>
+                {api.expiryAvailable && (
+                  <button
+                    data-note-expiry-chip
+                    onClick={() => { setSettingsOpen(false); setFolderOpen(false); setMoreOpen(false); setExpiryOpen(o => !o); }}
+                    title="決めた日を過ぎたら、このノートを自動で削除する設定を開きます"
+                    aria-expanded={expiryOpen}
+                    className={`${chip} ${expiryOpen ? chipOn : n.expiresOn ? (d ? 'border-rose-600 bg-rose-900/20 text-rose-300' : 'border-rose-300 bg-rose-50 text-rose-700') : chipIdle}`}
+                  >
+                    <NoteIcon name="clock" />
+                    {n.expiresOn ? <span className="font-bold">{formatAnnounceDue(n.expiresOn)} を過ぎたら自動削除</span> : <span>自動削除</span>}
+                    <AccordionArrow open={expiryOpen} size={9} />
+                  </button>
+                )}
                 {isEditing ? (
                   <div className="inline-flex items-center gap-1 flex-wrap">
                     {shown.tags.map(t => (
@@ -1931,6 +1956,41 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 {folderChoices(shown.folderId ?? null, 'フォルダなし',
                   `このノートを入れるフォルダを選びます。${isEditing ? '「保存」を押すと反映されます。' : '選ぶとすぐに反映されます。'}`,
                   id => changeFolder(n.id, id), contribFlat)}
+              </NoteAccordion>
+
+              <NoteAccordion open={expiryOpen} gap={8}>
+                <div data-note-expiry className={`rounded-lg border ${border} ${d ? 'bg-[#1a2234]' : 'bg-white'} p-3 space-y-2`}>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="text-sm"><NoteIcon name="clock" /> <b>自動で削除する日</b></span>
+                    <input
+                      type="date"
+                      data-note-expiry-input
+                      value={n.expiresOn ?? ''}
+                      min={todayJst()}
+                      disabled={busy}
+                      onChange={ev => {
+                        const value = ev.target.value;
+                        if (value && value < todayJst()) { setLocalError('自動で削除する日は、今日より後の日を選んでください'); return; }
+                        void run(() => api.saveNote(n.id, { expiresOn: value || null }));
+                      }}
+                      className={`${inputCls} !w-auto !py-1 text-sm`}
+                    />
+                    {n.expiresOn && (
+                      <button
+                        data-note-expiry-clear
+                        disabled={busy}
+                        onClick={() => { void run(() => api.saveNote(n.id, { expiresOn: null })); }}
+                        className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`}
+                      >自動削除をやめる</button>
+                    )}
+                  </div>
+                  <div className={`text-xs ${muted}`}>
+                    {n.expiresOn
+                      ? <>このノートは、<b>{formatAnnounceDue(n.expiresOn)} が終わると(次の日になると)自動で削除</b>されます。削除されたノートは元に戻せません。</>
+                      : <>日付を選ぶと、その日が終わったあと(次の日)に、このノートが自動で削除されます。選ぶとすぐに反映されます。</>}
+                    {n.visibility !== 'private' && ' ほかの人が自分のフォルダに入れていた場合は、その人のところにコピーが残ります。'}
+                  </div>
+                </div>
               </NoteAccordion>
 
               <NoteAccordion open={settingsOpen} gap={8}>
@@ -2002,6 +2062,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <div className="flex flex-wrap gap-1.5 items-center">
               <span className={`${chip} ${border}`}><VisibilityIcon visibility={n.visibility} /> {VISIBILITY_LABELS[n.visibility]}{n.visibility === 'members' ? `(${sharedLabel(n.sharedWith)})` : ''}</span>
               {n.allowEdit && n.visibility !== 'private' && <span className={`${chip} ${border}`}><NoteIcon name="users" /> 共同編集</span>}
+              {n.expiresOn && (
+                <span data-note-expiry-info className={`${chip} ${d ? 'border-rose-600 bg-rose-900/20 text-rose-300' : 'border-rose-300 bg-rose-50 text-rose-700'}`} title="作った人が決めた日を過ぎると、このノートは自動で削除されます。自分のフォルダに入れておくと、削除されたときにコピーが残ります">
+                  <NoteIcon name="clock" /> {formatAnnounceDue(n.expiresOn)} を過ぎると自動で削除されます
+                </span>
+              )}
               {n.folderId && myFolderIds.has(n.folderId) && (
                 <>
                   <span className={`${chip} ${border}`} title={`${n.owner} さんが、あなたの共同フォルダに入れたノートです`}>
@@ -2604,6 +2669,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         confirmLabel="削除する"
       >
         <p>「{deleteNoteTarget?.title || '(無題)'}」を削除します。この操作は元に戻せません。</p>
+        {api.expiryAvailable && deleteNoteTarget && deleteNoteTarget.visibility !== 'private' && (
+          <p className="mt-2 text-sm">ほかの人が自分のフォルダに入れていた場合は、その人のところにコピーが残ります。</p>
+        )}
       </ConfirmationModal>
 
       <ConfirmationModal

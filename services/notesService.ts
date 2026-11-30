@@ -236,6 +236,8 @@ export function rowToNote(row: any): Note {
     sharedAt:        row.shared_at ?? null,
     announceImportant: row.announce_important ?? false,
     announceDue:     row.announce_due ?? null,
+    expiresOn:       row.expires_on ?? null,
+    deletedSource:   row.deleted_source ?? null,
   };
 }
 
@@ -409,7 +411,7 @@ export async function createNote(params: NewNoteParams): Promise<Note> {
 }
 
 export type NotePatch = Partial<Pick<Note,
-  'title' | 'body' | 'folderId' | 'visibility' | 'sharedWith' | 'pinned' | 'tags' | 'allowEdit'>>;
+  'title' | 'body' | 'folderId' | 'visibility' | 'sharedWith' | 'pinned' | 'tags' | 'allowEdit' | 'expiresOn'>>;
 
 /** 共同編集・編集履歴用のDB更新(20261123_add_note_versions_and_coedit.sql)がまだのときの案内 */
 const NOTE_EXT_SQL_HINT =
@@ -425,12 +427,16 @@ export async function updateNote(id: string, patch: NotePatch, editor: string): 
   if (patch.pinned     !== undefined) row.pinned      = patch.pinned;
   if (patch.tags       !== undefined) row.tags        = patch.tags;
   if (patch.allowEdit  !== undefined) row.allow_edit  = patch.allowEdit;
+  if (patch.expiresOn  !== undefined) row.expires_on  = patch.expiresOn;
   // 非公開に戻したらアナウンスも解除
   if (patch.visibility === 'private') { row.is_announcement = false; }
   const { data, error } = await supabase.from('notes').update(row).eq('id', id).select('*').single();
   if (error) {
     if (patch.allowEdit !== undefined && String(error?.message ?? '').includes('allow_edit')) {
       throw new Error(`共同編集の設定を保存できませんでした: ${NOTE_EXT_SQL_HINT}`);
+    }
+    if (patch.expiresOn !== undefined && String(error?.message ?? '').includes('expires_on')) {
+      throw new Error('自動で削除する日を保存できませんでした: データベースの更新が必要です(supabase/migrations/20261208_add_note_expiry.sql を実行してください)');
     }
     fail('ノートの保存に失敗しました', error);
   }
@@ -504,6 +510,50 @@ export async function fetchNoteVersions(noteId: string, since?: string | null): 
   // 念のため、受け取ったあとにも同じ条件で絞る
   const sinceMs = since ? Date.parse(since) : NaN;
   return Number.isFinite(sinceMs) ? versions.filter(v => Date.parse(v.editedAt) >= sinceMs) : versions;
+}
+
+// ────────────────────────────────────────────────────────────
+// 自動で削除する日(時限つきのノート)
+// ────────────────────────────────────────────────────────────
+
+/** 今日の日付(日本時間、YYYY-MM-DD) */
+export function todayJst(): string {
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());
+  } catch {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+}
+
+/** 自動で削除する日を過ぎているか(その日のあいだは、まだ過ぎていない) */
+export function isNoteExpired(note: Pick<Note, 'expiresOn'>, today: string = todayJst()): boolean {
+  return !!note.expiresOn && note.expiresOn < today;
+}
+
+let expiryAvailableCache: boolean | null = null;
+/**
+ * 「自動で削除する日」が使えるか(追加の SQL を実行済みか)。
+ * 使えると分かったら覚えておく(使えないあいだは、SQL を実行したあとに気づけるよう毎回確かめる)
+ */
+export async function fetchNoteExpiryAvailable(): Promise<boolean> {
+  if (expiryAvailableCache) return true;
+  try {
+    const { error } = await supabase.from('notes').select('id,expires_on,deleted_source').limit(1);
+    expiryAvailableCache = !error;
+  } catch {
+    expiryAvailableCache = false;
+  }
+  return !!expiryAvailableCache;
+}
+
+/**
+ * 自動で削除する日を過ぎたノートを、まとめて削除する。
+ * だれの画面からでも同じ結果になる(自分のフォルダに入れていた人へのコピーは、データベースが残す)。
+ * おまけの掃除なので、失敗しても何もしない(次に開いたときに、もう一度試す)
+ */
+export async function sweepExpiredNotes(): Promise<void> {
+  try { await supabase.from('notes').delete().lt('expires_on', todayJst()); } catch { /* 次回に回す */ }
 }
 
 export async function deleteNote(id: string): Promise<void> {
