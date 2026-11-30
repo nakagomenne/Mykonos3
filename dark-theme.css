@@ -1,0 +1,215 @@
+/* ============================================================
+   ダークモードの色の土台
+   ------------------------------------------------------------
+   ・色は、下の変数(--dk-*)で1か所にまとめている
+   ・画面ごとにダーク用の色を書いていない部品(白いままになっていた所)は、
+     ここで明るい色をダーク用の色に読み替える
+     例: bg-white → 面の色 / text-slate-700 → 文字の色 / border-slate-200 → 線の色
+   ・入力欄・選択欄は、色の指定が無くてもダーク用の色になる
+   ・ブランドの青(#0193be)を文字に使っている所は、暗い面の上でも読める明るさに上げる
+   ここの指定は、画面側で isDarkMode に応じて付けているクラス(bg-slate-800 など)より弱い。
+   なので、画面側でダーク用の色を付けている所は、今までどおりその色になる。
+   ============================================================ */
+
+:root.dark {
+  color-scheme: dark;
+
+  --dk-bg: #0f1117;          /* ページのいちばん奥 */
+  --dk-surface: #1a2234;     /* カード・ウィンドウの面 */
+  --dk-surface-2: #222c41;   /* 面の中の、少し持ち上げた所 */
+  --dk-surface-3: #2c3850;   /* さらに持ち上げた所・押せる所 */
+  --dk-surface-4: #3a4863;
+  --dk-hover: rgba(148, 163, 184, 0.16);
+  --dk-field: #0f1623;       /* 入力欄 */
+  --dk-field-border: #46536b;
+  --dk-border: #33405a;      /* 仕切りの線 */
+  --dk-border-strong: #4a5874;
+
+  --dk-text: #e6ebf2;        /* ふつうの文字 */
+  --dk-text-2: #bcc6d4;      /* 少し弱い文字 */
+  --dk-text-3: #94a1b5;      /* 補足の文字 */
+  --dk-placeholder: #7a879b;
+
+  --dk-brand: #4cc4ea;       /* ブランドの青(文字用) */
+  --dk-brand-rgb: 76, 196, 234;
+  --dk-teal: #3ccfbc;        /* 回線前確の緑(文字用) */
+  --dk-teal-rgb: 60, 207, 188;
+  --dk-navy: #86b0ee;        /* 電気契確の紺(文字用) */
+  --dk-navy-rgb: 134, 176, 238;
+}
+
+/* ── 入力欄・選択欄(色の指定が無いもの) ───────────────── */
+.dark :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='button']):not([type='submit']), select, textarea) {
+  background-color: var(--dk-field);
+  color: var(--dk-text);
+  border-color: var(--dk-field-border);
+}
+.dark :where(input, textarea)::placeholder { color: var(--dk-placeholder); opacity: 1; }
+.dark .placeholder-slate-400::placeholder,
+.dark .placeholder-slate-500::placeholder { color: var(--dk-placeholder); }
+.dark :where(select) option, .dark :where(select) optgroup { background-color: var(--dk-surface); color: var(--dk-text); }
+.dark :where(input, select, textarea):disabled { opacity: 0.6; }
+
+/* ── 面の色 ───────────────────────────────────────────── */
+.dark .bg-white,
+.dark .bg-white\/95,
+.dark .bg-white\/90 { background-color: var(--dk-surface); }
+.dark .bg-white\/70 { background-color: rgba(255, 255, 255, 0.05); }
+.dark .bg-slate-50,
+.dark .bg-gray-50,
+.dark .bg-slate-100,
+.dark .bg-gray-100,
+.dark .bg-slate-100\/50,
+.dark .bg-\[\#f2f4f7\] { background-color: var(--dk-surface-2); }
+.dark .bg-slate-200,
+.dark .bg-gray-200,
+.dark .bg-slate-200\/60,
+.dark .bg-slate-200\/70 { background-color: var(--dk-surface-3); }
+.dark .bg-slate-300,
+.dark .bg-slate-300\/50 { background-color: var(--dk-surface-4); }
+/* 入力欄に bg-white などが付いている時は、面ではなく入力欄の色にする */
+.dark :is(input:not([type='checkbox']):not([type='radio']), select, textarea):is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100) { background-color: var(--dk-field); }
+
+.dark .hover\:bg-white:hover,
+.dark .hover\:bg-white\/90:hover,
+.dark .hover\:bg-white\/70:hover,
+.dark .hover\:bg-white\/60:hover,
+.dark .hover\:bg-slate-50:hover,
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-slate-200:hover,
+.dark .hover\:bg-slate-200\/60:hover,
+.dark .hover\:bg-gray-100:hover { background-color: var(--dk-hover); }
+
+/* ── 色つきの薄い面(注意・エラー・成功など) ───────────── */
+.dark .bg-red-50 { background-color: rgba(239, 68, 68, 0.14); }
+.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.22); }
+.dark .bg-rose-50 { background-color: rgba(244, 63, 94, 0.14); }
+.dark .bg-amber-50, .dark .bg-amber-50\/70 { background-color: rgba(245, 158, 11, 0.14); }
+.dark .bg-yellow-50 { background-color: rgba(234, 179, 8, 0.13); }
+.dark .bg-yellow-100 { background-color: rgba(234, 179, 8, 0.22); }
+.dark .bg-green-50 { background-color: rgba(34, 197, 94, 0.13); }
+.dark .bg-green-100 { background-color: rgba(34, 197, 94, 0.22); }
+.dark .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.14); }
+.dark .bg-blue-50 { background-color: rgba(59, 130, 246, 0.15); }
+.dark .bg-blue-100 { background-color: rgba(59, 130, 246, 0.24); }
+.dark .bg-sky-50 { background-color: rgba(14, 165, 233, 0.14); }
+.dark .bg-sky-100 { background-color: rgba(14, 165, 233, 0.22); }
+.dark .bg-sky-200 { background-color: rgba(14, 165, 233, 0.32); }
+.dark .hover\:bg-red-50:hover { background-color: rgba(239, 68, 68, 0.18); }
+.dark .hover\:bg-red-100:hover { background-color: rgba(239, 68, 68, 0.28); }
+.dark .hover\:bg-amber-100:hover { background-color: rgba(245, 158, 11, 0.24); }
+.dark .hover\:bg-yellow-100:hover { background-color: rgba(234, 179, 8, 0.26); }
+.dark .hover\:bg-green-200:hover { background-color: rgba(34, 197, 94, 0.32); }
+.dark .hover\:bg-sky-100:hover { background-color: rgba(14, 165, 233, 0.26); }
+
+/* ── 文字の色 ─────────────────────────────────────────── */
+.dark .text-slate-900,
+.dark .text-slate-800,
+.dark .text-gray-900,
+.dark .text-gray-800,
+.dark .text-slate-700,
+.dark .text-gray-700,
+.dark .text-black { color: var(--dk-text); }
+.dark .text-slate-600,
+.dark .text-gray-600 { color: var(--dk-text-2); }
+.dark .text-slate-500,
+.dark .text-gray-500 { color: var(--dk-text-3); }
+.dark .hover\:text-slate-900:hover,
+.dark .hover\:text-slate-800:hover,
+.dark .hover\:text-slate-700:hover { color: #ffffff; }
+.dark .hover\:text-slate-600:hover { color: var(--dk-text); }
+/* 明るい色の面(黄色のバッジなど)の上の濃い文字は、濃いままにする */
+.dark :is(.bg-yellow-300, .bg-yellow-400, .bg-amber-300, .bg-amber-400):is(.text-slate-900, .text-slate-800, .text-slate-700, .text-black) { color: #1e293b; }
+
+/* ブランドの色の文字 */
+.dark .text-\[\#0193be\],
+.dark .text-\[\#01607a\],
+.dark .text-\[\#017a9c\] { color: var(--dk-brand); }
+.dark .text-\[\#0193be\]\/80 { color: rgba(var(--dk-brand-rgb), 0.92); }
+.dark .text-\[\#0193be\]\/70 { color: rgba(var(--dk-brand-rgb), 0.86); }
+.dark .text-\[\#0193be\]\/60 { color: rgba(var(--dk-brand-rgb), 0.8); }
+.dark .text-\[\#0193be\]\/50 { color: rgba(var(--dk-brand-rgb), 0.72); }
+.dark .hover\:text-\[\#0193be\]:hover { color: var(--dk-brand); }
+.dark .text-\[\#118f82\] { color: var(--dk-teal); }
+.dark .text-\[\#118f82\]\/80 { color: rgba(var(--dk-teal-rgb), 0.92); }
+.dark .text-\[\#118f82\]\/60 { color: rgba(var(--dk-teal-rgb), 0.8); }
+.dark .hover\:text-\[\#118f82\]:hover { color: var(--dk-teal); }
+.dark .text-\[\#2d5a9e\] { color: var(--dk-navy); }
+.dark .text-\[\#2d5a9e\]\/80 { color: rgba(var(--dk-navy-rgb), 0.92); }
+.dark .text-\[\#2d5a9e\]\/60 { color: rgba(var(--dk-navy-rgb), 0.8); }
+.dark .hover\:text-\[\#2d5a9e\]:hover { color: var(--dk-navy); }
+
+/* 色つきの文字(濃い色は、暗い面では読みにくいので明るくする) */
+.dark .text-red-600, .dark .text-red-700 { color: #f87171; }
+.dark .hover\:text-red-600:hover { color: #fca5a5; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .text-amber-600, .dark .text-amber-600\/80, .dark .text-amber-700 { color: #fbbf24; }
+.dark .text-amber-800, .dark .text-amber-900 { color: #fcd34d; }
+.dark .text-yellow-600, .dark .text-yellow-700, .dark .text-yellow-800 { color: #facc15; }
+.dark .hover\:text-yellow-600:hover { color: #fde047; }
+.dark .text-green-600, .dark .text-green-700, .dark .text-green-800 { color: #4ade80; }
+.dark .text-emerald-600 { color: #34d399; }
+.dark .text-sky-600, .dark .text-sky-800 { color: #7dd3fc; }
+.dark .hover\:text-sky-700:hover { color: #bae6fd; }
+.dark .text-blue-500 { color: #7fb1ff; }
+
+/* ── 線の色 ───────────────────────────────────────────── */
+.dark .border-slate-100,
+.dark .border-slate-200,
+.dark .border-slate-200\/70,
+.dark .border-slate-200\/80,
+.dark .border-gray-200,
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--dk-border); }
+.dark .border-slate-300,
+.dark .border-slate-300\/70,
+.dark .border-gray-300,
+.dark .border-slate-400 { border-color: var(--dk-border-strong); }
+.dark :is(input:not([type='checkbox']):not([type='radio']), select, textarea):is(.border-slate-200, .border-slate-300, .border-gray-300) { border-color: var(--dk-field-border); }
+.dark .hover\:border-slate-300:hover { border-color: var(--dk-border-strong); }
+.dark .ring-slate-200, .dark .ring-slate-300 { --tw-ring-color: var(--dk-border-strong); }
+.dark .border-red-200 { border-color: rgba(248, 113, 113, 0.45); }
+.dark .border-red-300 { border-color: rgba(248, 113, 113, 0.6); }
+.dark .border-amber-200 { border-color: rgba(251, 191, 36, 0.4); }
+.dark .border-amber-300 { border-color: rgba(251, 191, 36, 0.55); }
+.dark .border-yellow-300 { border-color: rgba(250, 204, 21, 0.5); }
+.dark .border-rose-300 { border-color: rgba(251, 113, 133, 0.55); }
+.dark .border-sky-200 { border-color: rgba(56, 189, 248, 0.4); }
+.dark .border-sky-300 { border-color: rgba(56, 189, 248, 0.55); }
+
+/* ── 色のついたヘッダー(自分・回線前確・電気契確)は、ダークでは落ち着いた色にする ── */
+.dark .header-gradient-blue {
+  --grad-c1: #0b5f7e;
+  --grad-c2: #0a4f6c;
+  --grad-c3: #093f58;
+}
+.dark .header-gradient-teal {
+  --grad-c1: #0c655c;
+  --grad-c2: #0a544d;
+  --grad-c3: #08433e;
+}
+.dark .header-gradient-pink {
+  --grad-c1: #254a82;
+  --grad-c2: #1b3868;
+  --grad-c3: #13284c;
+}
+
+/* ── ポスト(ひとこと)のウィンドウ ─────────────────────── */
+.dark .cm-body { background: #1e1b2e; }
+.dark .cm-textarea { background: #16122a; border-color: rgba(168, 85, 247, 0.3); color: var(--dk-text); }
+.dark .cm-textarea::placeholder { color: var(--dk-placeholder); }
+.dark .cm-textarea:focus { background: #16122a; border-color: #a855f7; box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.22); }
+.dark .cm-counter { color: var(--dk-text-3); }
+.dark .cm-counter-near { color: #fbbf24; }
+.dark .cm-counter-over { color: #f87171; }
+.dark .cm-preview { background: linear-gradient(135deg, #2d1f4a 0%, #1e2a4a 100%); border-color: rgba(168, 85, 247, 0.3); }
+.dark .cm-footer { background: #1a1630; border-top-color: rgba(168, 85, 247, 0.18); }
+.dark .cm-btn-cancel { background: #2a2440; border-color: rgba(168, 85, 247, 0.25); color: var(--dk-text-2); }
+.dark .cm-btn-cancel:hover { background: #352d52; border-color: rgba(168, 85, 247, 0.45); }
+
+/* スイッチのつまみ・選択中の印は、白いままにする */
+.dark .rounded-full.bg-white.shadow,
+.dark .rounded-full.bg-white.w-1\.5 { background-color: #ffffff; }
+
+/* 蛍光ペンなど、明るい色を直接ぬった所の上の文字は、濃いままにする */
+.dark span[style*='background'].text-slate-800,
+.dark span[style*='background'].text-slate-900 { color: #1e293b; }

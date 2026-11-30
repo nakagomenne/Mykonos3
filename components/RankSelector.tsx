@@ -45,7 +45,7 @@ const RankSelector: React.FC<RankSelectorProps> = ({
   const isEmpty = !value;
 
   const selectedStyle = value
-    ? (RANK_STYLES[value as Rank] || { backgroundColor: '#f1f5f9', color: '#1e293b' })
+    ? (RANK_STYLES[value as Rank] || (isDarkMode ? { backgroundColor: '#2c3850', color: '#e6ebf2' } : { backgroundColor: '#f1f5f9', color: '#1e293b' }))
     : null;
 
   const handleButtonClick = () => {
@@ -117,7 +117,7 @@ const RankSelector: React.FC<RankSelectorProps> = ({
         >
           <ul className="p-1.5 space-y-1" role="listbox">
             {options.map(opt => {
-              const style = RANK_STYLES[opt] || { backgroundColor: '#f1f5f9', color: '#1e293b' };
+              const style = RANK_STYLES[opt] || (isDarkMode ? { backgroundColor: '#2c3850', color: '#e6ebf2' } : { backgroundColor: '#f1f5f9', color: '#1e293b' });
               return (
                 <li key={opt} role="option" aria-selected={value === opt}>
                   <button

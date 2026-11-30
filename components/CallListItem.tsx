@@ -512,7 +512,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
     return options;
   }, [isElecTheme, isPrecheckTheme, call.rank]);
 
-  const rankStyle = RANK_STYLES[call.rank] || { backgroundColor: '#f1f5f9', color: '#1e293b' };
+  const rankStyle = RANK_STYLES[call.rank] || (isDarkMode ? { backgroundColor: '#2c3850', color: '#e6ebf2' } : { backgroundColor: '#f1f5f9', color: '#1e293b' });
 
   const hasPrecheckPermission = currentUser.isLinePrechecker;
   const hasElecPermission = currentUser.isElecChecker;
@@ -778,7 +778,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
               >
                 <ul className="p-1 space-y-1" role="listbox">
                   {rankOptionsForDisplay.map(opt => {
-                    const style = RANK_STYLES[opt] || { backgroundColor: '#f1f5f9', color: '#1e293b' };
+                    const style = RANK_STYLES[opt] || (isDarkMode ? { backgroundColor: '#2c3850', color: '#e6ebf2' } : { backgroundColor: '#f1f5f9', color: '#1e293b' });
                     return (
                       <li key={opt} role="option" aria-selected={call.rank === opt}>
                         <button
