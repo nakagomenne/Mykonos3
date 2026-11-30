@@ -2237,7 +2237,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     <div className="fixed inset-0 z-[55] bg-black/60 flex items-stretch justify-center md:p-4" onClick={requestClose}>
       <div data-logo-spin={logoSpin ?? undefined} style={{ ['--mk-fold-spin' as any]: `${logoSpinAt.toFixed(2)}s`, ['--mk-fold-deg' as any]: logoSpinBig ? '1080deg' : '360deg', ['--mk-fold-dur' as any]: logoSpinBig ? '1s' : '0.6s' }} className={`${surface} w-full max-w-7xl md:rounded-xl shadow-2xl flex flex-col min-h-0 overflow-hidden`} onClick={e => e.stopPropagation()}>
         {/* ヘッダー */}
-        <div className="px-3 md:px-4 py-2.5 flex items-center gap-2 md:gap-3 text-white" style={{ backgroundColor: '#0193be' }}>
+        <div className="px-3 md:px-4 py-2.5 flex items-center gap-2 md:gap-3 text-white" style={{ backgroundColor: d ? '#0e5a78' : '#0193be', ['--mk-header-bg' as any]: d ? '#0e5a78' : '#0193be' }}>
           {step !== 'folders' && (
             <button
               className="md:hidden p-1 -ml-1"

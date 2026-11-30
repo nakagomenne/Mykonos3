@@ -513,8 +513,8 @@
   ──────────────────────────────────────────── */
   .mikonote-logo { position: relative; display: inline-block; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; }
   .mikonote-logo:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
-  @keyframes mikonote-char-hide { from { color: #ffffff; } to { color: #0193be; } }
-  @keyframes mikonote-char-show { from { color: #0193be; } to { color: #ffffff; } }
+  @keyframes mikonote-char-hide { from { color: #ffffff; } to { color: var(--mk-header-bg, #0193be); } }
+  @keyframes mikonote-char-show { from { color: var(--mk-header-bg, #0193be); } to { color: #ffffff; } }
   .mikonote-logo-run .mikonote-char {
     animation: mikonote-char-hide 0.35s ease forwards, mikonote-char-show 0.3s ease var(--mk-delay) forwards,
                mikonote-char-glint 0.5s ease-out var(--mk-glint) both;
