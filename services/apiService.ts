@@ -757,7 +757,7 @@ export async function saveProfilePicture(
   } catch (storageErr) {
     console.warn('Storage アップロード失敗、Base64フォールバック:', storageErr);
     // 大きい画像(動く GIF など)は、データベースにじかに入れない(メンバーの一覧が重くなり、全員の画面が遅くなるため)
-    if (base64DataUrl.length > 700 * 1024) {
+    if (base64DataUrl.length > 700 * 1024) {   // もとの画像で約0.5MBより大きいもの
       throw new Error('画像を保存できませんでした。時間をおいてもう一度お試しください。くり返す場合は、もっと小さい画像にしてください。');
     }
     // Storage が使えない場合（バケット未作成など）はBase64で保存
