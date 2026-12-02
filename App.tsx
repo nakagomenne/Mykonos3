@@ -460,7 +460,23 @@ const App: React.FC = () => {
       n.close();
     };
   }, []);
-  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared });
+  const handleNoteEditRequest = useCallback((note: Note, kind: 'request' | 'approved', from?: string) => {
+    // マイメニュー > 通知設定 の「ミコノートの通知」がオフなら出さない
+    if (notificationSettingsRef.current.noteAnnounceNotify === false) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const n = new Notification(kind === 'request' ? `共同編集の申請: ${note.title || '(無題)'}` : `共同編集が承認されました: ${note.title || '(無題)'}`, {
+      body: kind === 'request' ? `${from ?? ''} さんが、ノートの共同編集を申請しました。` : 'このノートを編集できるようになりました。',
+      tag: `note_edit_${kind}_${note.id}_${from ?? ''}`,
+      icon: '/favicon.ico',
+    });
+    n.onclick = () => {
+      window.focus();
+      setNotesInitialId(note.id);
+      setIsNotesOpen(true);
+      n.close();
+    };
+  }, []);
+  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared, onEditRequest: handleNoteEditRequest });
 
   // ── ノートリンク(ミコポス・案件の備考・コメントなどに貼った、ノートへのリンク) ──
   /** ノートの一覧を1回は読み込み終えたか */
@@ -3548,13 +3564,13 @@ const App: React.FC = () => {
             <button
               onClick={() => { setNotesInitialId(null); setIsNotesOpen(true); }}
               className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass}`}
-              title={notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
+              title={notesApi.pendingEditRequests.length > 0 ? `ノート(共同編集の申請が${notesApi.pendingEditRequests.length}件あります)` : notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
             >
               <NotebookIcon className="w-6 h-6" />
-              {/* 数字 = まだ確認していないアナウンス + 自分あてに共有されて、まだ開いていないノート */}
-              {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount > 0 && (
+              {/* 数字 = まだ確認していないアナウンス + 自分あてに共有されて、まだ開いていないノート + 自分が承認できる共同編集の申請 */}
+              {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length > 0 && (
                 <span data-notes-badge className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0193be] px-1 text-xs font-semibold text-white ring-2 ring-white animate-badge-pop">
-                  {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount > 9 ? '9+' : notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount}
+                  {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length > 9 ? '9+' : notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length}
                 </span>
               )}
             </button>

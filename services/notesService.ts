@@ -233,6 +233,7 @@ export function rowToNote(row: any): Note {
     updatedAt:       row.updated_at,
     updatedBy:       row.updated_by ?? null,
     allowEdit:       row.allow_edit ?? false,
+    editors:         Array.isArray(row.editors) ? row.editors : [],
     sharedAt:        row.shared_at ?? null,
     announceImportant: row.announce_important ?? false,
     announceDue:     row.announce_due ?? null,
@@ -241,10 +242,82 @@ export function rowToNote(row: any): Note {
   };
 }
 
-/** viewer がこのノートの本文を編集できるか(オーナー、または共同編集がオンで見られる人) */
+/** viewer がこのノートの本文を編集できるか(オーナー、共同編集がオンで見られる人、または申請を承認された人) */
 export function canEditNote(note: Note, viewer: Viewer): boolean {
   if (note.owner === viewer.name) return true;
-  return note.allowEdit && canView(note, viewer);
+  return (note.allowEdit || note.editors.includes(viewer.name)) && canView(note, viewer);
+}
+
+// ────────────────────────────────────────────────────────────
+// 共同編集の申請(見るだけの人が申請し、作った人か、すでに編集できる人が承認する)
+// ────────────────────────────────────────────────────────────
+
+export interface NoteEditRequest {
+  noteId: string;
+  userName: string;
+  createdAt: string;
+}
+export const rowToEditRequest = (row: any): NoteEditRequest => ({ noteId: row.note_id, userName: row.user_name, createdAt: row.created_at });
+
+const EDIT_REQUEST_SQL_HINT = 'データベースの更新が必要です(supabase/migrations/20261210_add_note_edit_requests.sql を実行してください)';
+const isEditRequestSqlMissing = (error: any) => isMissingTableError(error) || /editors|note_edit_requests/.test(String(error?.message ?? ''));
+
+/** 申請の一覧。申請の仕組みがまだ無い(SQL 未実行)ときは null(このときは、申請のボタンを出さない) */
+export async function fetchNoteEditRequests(): Promise<NoteEditRequest[] | null> {
+  const [reqs, col] = await Promise.all([
+    supabase.from('note_edit_requests').select('*').order('created_at', { ascending: true }).limit(2000),
+    supabase.from('notes').select('id,editors').limit(1),
+  ]);
+  if (reqs.error || col.error) {
+    if (isEditRequestSqlMissing(reqs.error) || isEditRequestSqlMissing(col.error)) return null;
+    fail('共同編集の申請の取得に失敗しました', reqs.error ?? col.error);
+  }
+  return (reqs.data ?? []).map(rowToEditRequest);
+}
+
+export async function requestNoteEdit(noteId: string, userName: string): Promise<NoteEditRequest> {
+  const { data, error } = await supabase
+    .from('note_edit_requests').upsert({ note_id: noteId, user_name: userName }).select('*').single();
+  if (error) {
+    if (isEditRequestSqlMissing(error)) throw new Error(`共同編集を申請できませんでした: ${EDIT_REQUEST_SQL_HINT}`);
+    fail('共同編集の申請に失敗しました', error);
+  }
+  return rowToEditRequest(data);
+}
+
+/** 申請を消す(本人の取り消し・見送り・承認のあと) */
+export async function deleteNoteEditRequest(noteId: string, userName: string): Promise<void> {
+  const { error } = await supabase.from('note_edit_requests').delete().eq('note_id', noteId).eq('user_name', userName);
+  if (error) fail('共同編集の申請の取り消しに失敗しました', error);
+}
+
+/**
+ * 人ごとの共同編集者を、足す / 外す。
+ * いまの一覧を取り直してから書くので、同時に別の人を承認しても消し合わない。
+ * 更新日時・更新者は変えない(本文を直したわけではないので)
+ */
+export async function setNoteEditor(noteId: string, userName: string, on: boolean): Promise<string[]> {
+  const cur = await supabase.from('notes').select('editors').eq('id', noteId).single();
+  if (cur.error) {
+    if (isEditRequestSqlMissing(cur.error)) throw new Error(`共同編集者を変えられませんでした: ${EDIT_REQUEST_SQL_HINT}`);
+    fail('共同編集者の取得に失敗しました', cur.error);
+  }
+  const before: string[] = Array.isArray(cur.data?.editors) ? cur.data.editors : [];
+  const next = on ? (before.includes(userName) ? before : [...before, userName]) : before.filter(x => x !== userName);
+  const { error } = await supabase.from('notes').update({ editors: next }).eq('id', noteId);
+  if (error) fail('共同編集者の保存に失敗しました', error);
+  return next;
+}
+
+export function subscribeToNoteEditRequests(
+  onChange: (event: 'INSERT' | 'UPDATE' | 'DELETE', row: any) => void
+): () => void {
+  const channel = supabase
+    .channel(`mykonos_note_edit_requests_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'note_edit_requests' },
+      (p: any) => onChange(p.eventType, p.eventType === 'DELETE' ? p.old : p.new))
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
 }
 
 export function rowToFolderPublic(row: any): NoteFolder { return rowToFolder(row); }

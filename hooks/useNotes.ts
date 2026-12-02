@@ -22,11 +22,17 @@ interface UseNotesOptions {
   onComment?: (note: Note, comment: svc.NoteComment) => void;
   /** 他の人が、自分あてにノートを共有したときに呼ばれる(プッシュ通知用。アナウンスつきの共有は onAnnounce で知らせる) */
   onShared?: (note: Note) => void;
+  /**
+   * 共同編集の申請まわりの出来事(プッシュ通知用)
+   *   request  自分が承認できるノートに、申請が入った(from = 申請した人)
+   *   approved 自分の申請が承認された
+   */
+  onEditRequest?: (note: Note, kind: 'request' | 'approved', from?: string) => void;
 }
 
 const SAVE_DEBOUNCE_MS = 900;
 
-export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNotesOptions) {
+export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditRequest }: UseNotesOptions) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const [reads, setReads] = useState<NoteRead[]>([]);
@@ -56,6 +62,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
   useEffect(() => { notesRef.current = notes; }, [notes]);
   const readsRef = useRef<NoteRead[]>([]);
   useEffect(() => { readsRef.current = reads; }, [reads]);
+  const onEditRequestRef = useRef(onEditRequest);
+  useEffect(() => { onEditRequestRef.current = onEditRequest; }, [onEditRequest]);
   const onAnnounceRef = useRef(onAnnounce);
   useEffect(() => { onAnnounceRef.current = onAnnounce; }, [onAnnounce]);
   const onCommentRef = useRef(onComment);
@@ -150,6 +158,10 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
         if (!svc.canView(note, v)) {
           setNotes(p => p.filter(n => n.id !== note.id));
           return;
+        }
+        // 自分の申請が承認されたのを検知(それまで入っていなかった「編集できる人」に、自分が入ったとき)
+        if (prev && note.owner !== v.name && !prev.editors.includes(v.name) && note.editors.includes(v.name)) {
+          onEditRequestRef.current?.(note, 'approved');
         }
         // 他の人のアナウンスを検知(再アナウンスは announced_at が変わる)
         if (
@@ -600,7 +612,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     const watching = new Set<string>();
     for (const n of notes) {
       if (n.owner === meName || n.updatedBy === meName || commented.has(n.id) || editedNoteIds.has(n.id)
-        || (n.allowEdit && !!viewer && svc.isSharedToPerson(n, viewer))) watching.add(n.id);
+        || (n.allowEdit && !!viewer && svc.isSharedToPerson(n, viewer)) || n.editors.includes(meName)) watching.add(n.id);
     }
     const unseen: Record<string, number> = {};
     if (commentSeenAvailable && commentSeenLoaded) {
@@ -754,7 +766,78 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     return newShares.filter(n => !announced.has(n.id)).length;
   }, [newShares, unreadAnnouncements]);
 
+  // ── 共同編集の申請 ─────────────────────────────────────
+  const [editRequests, setEditRequests] = useState<svc.NoteEditRequest[]>([]);
+  /** 申請の仕組みがあるか(SQL 未実行なら false。このときは、申請のボタンを出さない) */
+  const [editRequestsAvailable, setEditRequestsAvailable] = useState(false);
+  const loadEditRequests = useCallback(async () => {
+    try {
+      const list = await svc.fetchNoteEditRequests();
+      setEditRequestsAvailable(list !== null);
+      setEditRequests(list ?? []);
+    } catch { /* 通信の失敗などは、前の内容を残して次の機会に取り直す */ }
+  }, []);
+  useEffect(() => {
+    if (!viewer || unavailable) { setEditRequests([]); setEditRequestsAvailable(false); return; }
+    void loadEditRequests();
+  }, [viewer?.name, unavailable, loadEditRequests]);
+  useEffect(() => {
+    if (!viewer || unavailable || !editRequestsAvailable) return;
+    let timer: number | undefined;
+    const unsubscribe = svc.subscribeToNoteEditRequests((event, row) => {
+      try {
+        const v = viewerRef.current;
+        if (event === 'INSERT' && row && v) {
+          const req = svc.rowToEditRequest(row);
+          const note = notesRef.current.find(n => n.id === req.noteId);
+          if (note && req.userName !== v.name && svc.canEditNote(note, v)) onEditRequestRef.current?.(note, 'request', req.userName);
+        }
+      } catch { /* 通知に失敗しても、一覧の更新は続ける */ }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { void loadEditRequests(); }, 250);
+    });
+    return () => { window.clearTimeout(timer); unsubscribe(); };
+  }, [viewer?.name, unavailable, editRequestsAvailable, loadEditRequests]);
+
+  /** 自分が承認できる申請(自分が作った・編集できるノートに、ほかの人から入っている申請) */
+  const pendingEditRequests = useMemo(() => {
+    if (!viewer) return [] as svc.NoteEditRequest[];
+    const byId = new Map(notes.map(n => [n.id, n] as const));
+    return editRequests.filter(r => {
+      const n = byId.get(r.noteId);
+      // すでに編集できる人の申請(承認の直後など)は、数えない
+      return !!n && r.userName !== viewer.name && svc.canEditNote(n, viewer) && !n.editors.includes(r.userName) && !n.allowEdit;
+    });
+  }, [editRequests, notes, viewer]);
+  /** 自分が申請中のノート */
+  const myEditRequestIds = useMemo(
+    () => new Set(editRequests.filter(r => r.userName === meName).map(r => r.noteId)),
+    [editRequests, meName]
+  );
+
+  const requestEdit = useCallback(async (noteId: string) => {
+    const v = viewerRef.current;
+    if (!v) return;
+    const r = await svc.requestNoteEdit(noteId, v.name);
+    setEditRequests(prev => [...prev.filter(x => !(x.noteId === noteId && x.userName === v.name)), r]);
+  }, []);
+  /** 申請を消す(本人の取り消し・見送り) */
+  const dropEditRequest = useCallback(async (noteId: string, userName: string) => {
+    await svc.deleteNoteEditRequest(noteId, userName);
+    setEditRequests(prev => prev.filter(x => !(x.noteId === noteId && x.userName === userName)));
+  }, []);
+  /** 人ごとの共同編集者を足す / 外す(足すときは、その人の申請も片付ける) */
+  const setEditor = useCallback(async (noteId: string, userName: string, on: boolean) => {
+    const editors = await svc.setNoteEditor(noteId, userName, on);
+    setNotes(prev => prev.map(n => (n.id === noteId ? { ...n, editors } : n)));
+    if (on) {
+      try { await svc.deleteNoteEditRequest(noteId, userName); } catch { /* 申請が残っても、編集できる人の申請は数えない */ }
+      setEditRequests(prev => prev.filter(x => !(x.noteId === noteId && x.userName === userName)));
+    }
+  }, []);
+
   return {
+    editRequestsAvailable, pendingEditRequests, myEditRequestIds, requestEdit, dropEditRequest, setEditor,
     notes, folders, reads, loading, unavailable, error, saveState,
     myReadIds, myHiddenIds, unreadAnnouncements, readsLoaded,
     newShares, newShareIds, newShareBadgeCount, markShareSeen,

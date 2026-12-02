@@ -859,7 +859,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   }, [selectedId, selectedIsNewShare, api.markShareSeen]);
   const isOwner = !!selected && selected.owner === me.name;
   /** 本文を編集できるか(オーナー、または共同編集がオンのノート) */
-  const canEdit = !!selected && (isOwner || selected.allowEdit);
+  const canEdit = !!selected && (isOwner || selected.allowEdit || selected.editors.includes(me.name));
   const isEditing = !!selected && canEdit && editingId === selected.id;
   /** 開いているノートの目次(編集中は、書いている途中の本文から拾う) */
   const selectedOutlineBody = selected ? (isEditing && editDraft && editDraft.id === selected.id ? editDraft.body : selected.body) : '';
@@ -1023,7 +1023,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setSettingsOpen(false);
     setTagInput(b.tagInput ?? '');
     const folderOk = (id: string | null) => (id && (myFolders.some(f => f.id === id) || contribIds.has(id)) ? id : null);
-    const target = b.kind === 'edit' ? notes.find(n => n.id === b.draft.id && (n.owner === me.name || n.allowEdit)) : undefined;
+    const target = b.kind === 'edit' ? notes.find(n => n.id === b.draft.id && (n.owner === me.name || n.allowEdit || n.editors.includes(me.name))) : undefined;
     if (b.kind === 'edit' && target) {
       setDraft(null);
       setView({ kind: 'mine' });
@@ -1433,6 +1433,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {(api.commentInfo.unseen[n.id] ?? 0) > 0 && (
             <span data-comment-dot className="self-center flex-shrink-0 w-2 h-2 rounded-full bg-[#0193be]" title={`まだ見ていないコメントが${api.commentInfo.unseen[n.id]}件あります`} aria-label="まだ見ていないコメントがあります" />
           )}
+          {(() => {
+            const k = api.pendingEditRequests.filter(r => r.noteId === n.id).length;
+            return k > 0 && (
+              <span data-edit-request-count className="bg-violet-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title={`共同編集の申請が${k}件入っています(ノートを開くと承認できます)`}>申請 {k}</span>
+            );
+          })()}
           {api.newShareIds.has(n.id) && (
             <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
           )}
@@ -1905,6 +1911,33 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             )}
           </div>
         )}
+        {api.pendingEditRequests.filter(r => r.noteId === n.id).map(r => (
+          <div
+            key={r.userName}
+            data-note-edit-request-banner={r.userName}
+            className={`px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-l-4 ${d ? 'bg-violet-900/30 border-violet-500/60 border-l-violet-400' : 'bg-violet-50 border-violet-200 border-l-violet-500'}`}
+          >
+            <span className="text-sm flex-1 min-w-[200px]">
+              <span className="bg-violet-600 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 mr-2 align-middle">申請</span>
+              <b>{r.userName}</b> さんが、このノートの共同編集を申請しています
+              <span className={`ml-2 text-xs ${muted}`}>{fmtDateTime(r.createdAt)}</span>
+            </span>
+            <button
+              data-note-edit-approve
+              onClick={() => run(() => api.setEditor(n.id, r.userName, true))}
+              disabled={busy}
+              title={`${r.userName} さんが、このノートのタイトルと本文を編集できるようになります`}
+              className="px-3 py-1.5 rounded-md text-sm font-bold text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-50"
+            >承認する</button>
+            <button
+              data-note-edit-reject
+              onClick={() => run(() => api.dropEditRequest(n.id, r.userName))}
+              disabled={busy}
+              title="申請を取り下げます(相手は、もう一度申請できます)"
+              className={`px-3 py-1.5 rounded-md text-sm font-bold border ${border} ${hoverRow} disabled:opacity-50`}
+            >見送る</button>
+          </div>
+        ))}
         {n.isAnnouncement && isAdmin && !isOwner && (
           <div className={`px-4 py-2.5 border-b ${border}`}>
             <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} />
@@ -2086,6 +2119,24 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       <span className={`text-xs ${muted}`}>オンにすると、このノートを見られる人もタイトルと本文を編集でき、アナウンスも出せます(公開範囲・削除は作った人だけ)</span>
                     </label>
                   )}
+                  {n.visibility !== 'private' && n.editors.length > 0 && (
+                    <div data-note-editors className="flex flex-wrap items-center gap-1.5">
+                      <span className={`text-xs ${muted}`}>申請を承認されて、編集できる人:</span>
+                      {n.editors.map(name => (
+                        <span key={name} className={`${chip} ${border}`}>
+                          {name}
+                          <button
+                            data-note-editor-remove={name}
+                            onClick={() => run(() => api.setEditor(n.id, name, false))}
+                            disabled={busy}
+                            title={`${name} さんを、編集できる人から外します`}
+                            aria-label={`${name} さんを、編集できる人から外す`}
+                            className="ml-0.5 font-bold opacity-60 hover:opacity-100 disabled:opacity-30"
+                          >×</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </NoteAccordion>
             </div>
@@ -2093,7 +2144,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <div className={`px-4 py-2 border-b ${border} ${surface2}`}>
             <div className="flex flex-wrap gap-1.5 items-center">
               <span className={`${chip} ${border}`}><VisibilityIcon visibility={n.visibility} /> {VISIBILITY_LABELS[n.visibility]}{n.visibility === 'members' ? `(${sharedLabel(n.sharedWith)})` : ''}</span>
-              {n.allowEdit && n.visibility !== 'private' && <span className={`${chip} ${border}`}><NoteIcon name="users" /> 共同編集</span>}
+              {canEdit && n.visibility !== 'private' && <span className={`${chip} ${border}`}><NoteIcon name="users" /> 共同編集</span>}
               {/* 共同編集できる人は、アナウンスも出せる */}
               {canEdit && n.visibility !== 'private' && (
                 <button
@@ -2144,6 +2195,25 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               )}
               {n.tags.map(t => <span key={t} className={tagCls}>#{t}</span>)}
               {!canEdit && <span className={`text-xs ${muted}`}>読み取り専用です</span>}
+              {!canEdit && n.visibility !== 'private' && api.editRequestsAvailable && (
+                api.myEditRequestIds.has(n.id) ? (
+                  <button
+                    data-note-edit-request="pending"
+                    onClick={() => run(() => api.dropEditRequest(n.id, me.name))}
+                    disabled={busy}
+                    title="共同編集を申請中です。押すと、申請を取り消します"
+                    className={`${chip} ${d ? 'border-violet-500/60 bg-violet-900/30 text-violet-200' : 'border-violet-300 bg-violet-50 text-violet-700'} disabled:opacity-50`}
+                  ><NoteIcon name="users" /> <span className="font-bold">共同編集を申請中</span><span className="opacity-70">(取り消す)</span></button>
+                ) : (
+                  <button
+                    data-note-edit-request="new"
+                    onClick={() => run(() => api.requestEdit(n.id))}
+                    disabled={busy}
+                    title={`このノートを編集できるように、${n.owner} さんたち(作った人と、すでに編集できる人)に申請します`}
+                    className={`${chip} ${chipIdle} disabled:opacity-50`}
+                  ><NoteIcon name="users" /> 共同編集を申請</button>
+                )
+              )}
               {!isEditing && linkChip(n, `${chip} ${chipIdle}`)}
             </div>
               {canEdit && n.visibility !== 'private' && (
@@ -2315,6 +2385,32 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           </div>
         </div>
 
+        {api.pendingEditRequests.length > 0 && !unavailable && (() => {
+          const ids = Array.from(new Set(api.pendingEditRequests.map(r => r.noteId)));
+          return (
+            <div data-edit-request-bar className="px-4 py-2 text-sm bg-violet-600 text-white flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="font-bold whitespace-nowrap"><NoteIcon name="users" /> 共同編集の申請が {api.pendingEditRequests.length} 件あります</span>
+              {ids.slice(0, 4).map(id => {
+                const note = notes.find(x => x.id === id);
+                if (!note) return null;
+                const names = api.pendingEditRequests.filter(r => r.noteId === id).map(r => r.userName);
+                return (
+                  <button
+                    key={id}
+                    data-edit-request-open={id}
+                    onClick={() => guard(() => { endEdit(); setSelectedId(id); foldPanes(); setStep('note'); })}
+                    title="このノートを開いて、承認するか決めます"
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap ${selectedId === id ? 'bg-white text-violet-700' : 'bg-white/20 hover:bg-white/30'}`}
+                  >
+                    <span className="truncate max-w-[12rem]">{note.title || '(無題)'}</span>
+                    <span className="font-normal opacity-80">{names.length === 1 ? names[0] : `${names.length}人`}</span>
+                  </button>
+                );
+              })}
+              {ids.length > 4 && <span className="text-xs opacity-80">ほか {ids.length - 4} 件</span>}
+            </div>
+          );
+        })()}
         {shownError && !unavailable && (
           <div className="px-4 py-2 text-sm bg-red-50 text-red-700 border-b border-red-200 flex items-center gap-2">
             <span className="flex-1"><NoteIcon name="warning" /> {shownError}</span>
@@ -2324,7 +2420,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
         {recovered && !unavailable && (() => {
           const b = recovered;
-          const target = b.kind === 'edit' ? notes.find(n => n.id === b.draft.id && (n.owner === me.name || n.allowEdit)) : undefined;
+          const target = b.kind === 'edit' ? notes.find(n => n.id === b.draft.id && (n.owner === me.name || n.allowEdit || n.editors.includes(me.name))) : undefined;
           const changedSince = !!target && b.kind === 'edit' && target.updatedAt !== b.baseUpdatedAt;
           const stillLoading = loading && notes.length === 0;
           return (
