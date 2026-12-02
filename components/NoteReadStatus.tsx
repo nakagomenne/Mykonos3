@@ -9,11 +9,13 @@ interface NoteReadStatusProps {
   users: User[];
   reads: NoteRead[];
   isDarkMode?: boolean;
+  /** 最初から、だれが確認済み・未確認かの一覧を開いておく */
+  defaultOpen?: boolean;
 }
 
 /** アナウンスノートの「誰が確認済み/未確認か」(オーナーと管理者に表示) */
-const NoteReadStatus: React.FC<NoteReadStatusProps> = ({ note, users, reads, isDarkMode = false }) => {
-  const [open, setOpen] = useState(false);
+const NoteReadStatus: React.FC<NoteReadStatusProps> = ({ note, users, reads, isDarkMode = false, defaultOpen = false }) => {
+  const [open, setOpen] = useState(defaultOpen);
   const recipients = getRecipients(note, users);
   const readMap = new Map(reads.filter(r => r.noteId === note.id).map(r => [r.userName, r.readAt]));
   const done = recipients.filter(n => readMap.has(n));

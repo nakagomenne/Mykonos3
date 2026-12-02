@@ -2070,7 +2070,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     )}
                   </div>
                   {n.isAnnouncement && (
-                    <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} />
+                    <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} defaultOpen />
                   )}
                   {/* 共同編集 */}
                   {n.visibility !== 'private' && (
