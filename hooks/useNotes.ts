@@ -154,7 +154,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
         // 他の人のアナウンスを検知(再アナウンスは announced_at が変わる)
         if (
           note.isAnnouncement && note.owner !== v.name && note.announcedAt &&
-          note.announcedAt !== prev?.announcedAt
+          note.announcedAt !== prev?.announcedAt &&
+          note.updatedBy !== v.name   // 自分が(共同編集者として)出したアナウンスは、自分には知らせない
         ) {
           onAnnounceRef.current?.(note);
         }
@@ -295,6 +296,13 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared }: UseNote
     const updated = await svc.announceNote(id, v.name, opts);
     setReads(prev => prev.filter(r => r.noteId !== id));
     setNotes(prev => prev.map(n => (n.id === id ? { ...updated, body: n.body } : n)));
+    // 共同編集者がアナウンスしたときは、出した本人を「確認済み」にしておく(自分で出したお知らせを、自分で確認し直さなくてよいように)
+    if (updated.owner !== v.name) {
+      try {
+        const r = await svc.markNoteRead(id, v.name);
+        setReads(prev => [...prev.filter(x => !(x.noteId === id && x.userName === v.name)), r]);
+      } catch { /* 記録できなくても、アナウンスは出ている(あとで「確認しました」を押せる) */ }
+    }
   }, [flush]);
 
   const unannounce = useCallback(async (id: string) => {

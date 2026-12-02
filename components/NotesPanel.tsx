@@ -2083,7 +2083,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                         className="w-4 h-4 accent-[#0193be]"
                       />
                       <span className="text-sm"><NoteIcon name="users" /> <b>共同編集</b></span>
-                      <span className={`text-xs ${muted}`}>オンにすると、このノートを見られる人もタイトルと本文を編集できます(公開範囲・削除・アナウンスは作った人だけ)</span>
+                      <span className={`text-xs ${muted}`}>オンにすると、このノートを見られる人もタイトルと本文を編集でき、アナウンスも出せます(公開範囲・削除は作った人だけ)</span>
                     </label>
                   )}
                 </div>
@@ -2094,6 +2094,22 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <div className="flex flex-wrap gap-1.5 items-center">
               <span className={`${chip} ${border}`}><VisibilityIcon visibility={n.visibility} /> {VISIBILITY_LABELS[n.visibility]}{n.visibility === 'members' ? `(${sharedLabel(n.sharedWith)})` : ''}</span>
               {n.allowEdit && n.visibility !== 'private' && <span className={`${chip} ${border}`}><NoteIcon name="users" /> 共同編集</span>}
+              {/* 共同編集できる人は、アナウンスも出せる */}
+              {canEdit && n.visibility !== 'private' && (
+                <button
+                  data-note-coedit-announce-chip
+                  onClick={() => { setFolderOpen(false); setMoreOpen(o => !o); }}
+                  title="このノートをアナウンスしたり、だれが確認したかを見たりできます"
+                  aria-expanded={moreOpen}
+                  className={`${chip} ${moreOpen ? chipOn : n.isAnnouncement ? (d ? 'border-amber-600 bg-amber-900/20 text-amber-400' : 'border-amber-300 bg-amber-50 text-amber-700') : chipIdle}`}
+                >
+                  <NoteIcon name="megaphone" />
+                  {n.isAnnouncement
+                    ? <><span className="font-bold">アナウンス中 {readCount}/{recipients.length}人</span><AnnounceBadges note={n} done={readCount >= recipients.length} /></>
+                    : <span>アナウンス</span>}
+                  <AccordionArrow open={moreOpen} size={9} />
+                </button>
+              )}
               {n.expiresOn && (
                 <span data-note-expiry-info className={`${chip} ${d ? 'border-rose-600 bg-rose-900/20 text-rose-300' : 'border-rose-300 bg-rose-50 text-rose-700'}`} title="作った人が決めた日を過ぎると、このノートは自動で削除されます。自分のフォルダに入れておくと、削除されたときにコピーが残ります">
                   <NoteIcon name="clock" /> {formatAnnounceDue(n.expiresOn)} を過ぎると自動で削除されます
@@ -2130,6 +2146,36 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               {!canEdit && <span className={`text-xs ${muted}`}>読み取り専用です</span>}
               {!isEditing && linkChip(n, `${chip} ${chipIdle}`)}
             </div>
+              {canEdit && n.visibility !== 'private' && (
+                <NoteAccordion open={moreOpen} gap={8}>
+                  <div data-note-coedit-announce className={`rounded-lg border ${border} ${d ? 'bg-[#1a2234]' : 'bg-white'} p-3 space-y-3`}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      {n.isAnnouncement ? (
+                        <>
+                          <span className="text-sm font-bold text-amber-600 flex-1 min-w-[200px]"><NoteIcon name="megaphone" /> アナウンス中<span className={`ml-2 text-xs font-normal ${muted}`}>{n.announcedAt ? fmtDateTime(n.announcedAt) : ''}</span></span>
+                          <button onClick={() => setAnnounceTarget(n)} disabled={editDirty} className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`} title={editDirty ? '先に「保存」してください' : '内容を直したときなど、全員にもう一度確認してもらいます(確認状況はリセットされます)'}>再アナウンスする</button>
+                          <button
+                            onClick={() => run(async () => { await api.remindUnread(n.id); setRemindedId(n.id); })}
+                            disabled={busy || readCount >= recipients.length || remindedId === n.id}
+                            className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`}
+                            title="まだ確認していない人にだけ、もう一度通知します(確認済みの人には届かず、確認状況もそのままです)"
+                          >{remindedId === n.id ? '再通知しました' : '未確認の人に再通知'}</button>
+                          <button onClick={() => run(() => api.unannounce(n.id))} disabled={editDirty} className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`}>アナウンスをやめる</button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-sm flex-1 min-w-[200px]"><NoteIcon name="megaphone" /> <b>アナウンス</b><span className={`ml-2 text-xs ${muted}`}>通知を送り、誰が読んだかを確認できます({n.owner} さんのノートを、共同編集者としてアナウンスします)</span></span>
+                          <button onClick={() => setAnnounceTarget(n)} disabled={editDirty} title={editDirty ? '先に「保存」してください' : undefined} className="text-sm px-4 py-1.5 rounded-md font-bold text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50"><NoteIcon name="megaphone" /> アナウンスする</button>
+                        </>
+                      )}
+                    </div>
+                    {/* 管理者には、上に確認状況の欄が出ているので、ここでは重ねて出さない */}
+                    {n.isAnnouncement && !isAdmin && (
+                      <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} defaultOpen />
+                    )}
+                  </div>
+                </NoteAccordion>
+              )}
               {api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
                 <NoteAccordion open={folderOpen} gap={8}>
                   {folderChoices(folderOf(n), '自分のフォルダに入れない',
@@ -2739,7 +2785,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       >
         {announceTarget && (
           <>
-            <p>「{announceTarget.title || '(無題)'}」を、閲覧できる {getRecipients({ ...announceTarget, announcedAt: null }, users).length} 名にアナウンスします。</p>
+            <p>「{announceTarget.title || '(無題)'}」を、閲覧できる {getRecipients({ ...announceTarget, announcedAt: null }, users).filter(name => name !== me.name).length} 名にアナウンスします。</p>
             <p className="mt-2 text-sm">対象の方にはプッシュ通知(通知を許可している場合)とヘッダーのバッジでお知らせし、「確認しました」の状況を確認できます。</p>
             {announceTarget.isAnnouncement && <p className="mt-2 text-sm text-amber-600">再アナウンスすると、これまでの確認状況はリセットされます。</p>}
             <div className="mt-3">
