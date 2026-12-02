@@ -203,15 +203,15 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           // Rule 2: Urgent / Overdue Today
           if (isUrgent || isOverdue) {
               finalLiStyle = isDarkMode
-                ? { backgroundColor: '#4a1a28', color: '#f793a4' }
+                ? { backgroundColor: '#5c1f42', color: '#ffa6cb' }
                 : { backgroundColor: '#f793a4', color: 'white' };
-              finalDateTimeStyle = { color: isDarkMode ? '#f793a4' : 'white' };
+              finalDateTimeStyle = { color: isDarkMode ? '#ffa6cb' : 'white' };
               finalAbsenceCounterClass = isDarkMode ? 'text-pink-300' : 'text-white';
           }
           // Rule 3: Within one hour from now
           else if (isWithinAnHour) {
               finalLiStyle = isDarkMode
-                ? { backgroundColor: '#2d1a1e' }
+                ? { backgroundColor: '#3d1b30' }
                 : { backgroundColor: '#ffe0e0' };
           }
           // Rule 4: Today's non-urgent/non-overdue calls
@@ -220,7 +220,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
                 ? { backgroundColor: '#151b28' }
                 : { backgroundColor: '#ffffff' };
               finalDateTimeStyle = isDarkMode
-                ? { backgroundColor: '#2d1a1e' }
+                ? { backgroundColor: '#3d1b30' }
                 : { backgroundColor: '#ffe0e0' };
           }
       }
