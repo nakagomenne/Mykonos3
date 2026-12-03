@@ -442,12 +442,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [expiryOpen, setExpiryOpen] = useState(false);
   /** 一覧の「絞り込み」の欄を開いているか(ふだんは閉じておき、押したときだけ出す) */
   const [filterOpen, setFilterOpen] = useState(false);
-  /** まとめて削除するための「選択」モード(一覧の上の「選択」) */
+  /** 選択モードで、まとめて移動し終えたときの知らせ(「3件を「フォルダ」に移動しました」) */
+  const [bulkMsg, setBulkMsg] = useState('');
+  /** まとめて移動・削除するための「選択」モード(一覧の上の「選択」) */
   const [selectMode, setSelectMode] = useState(false);
   /** 選択モードで選んだノート(自分が作ったノートだけ) */
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  const togglePick = (id: string) => setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const togglePick = (id: string) => { setBulkMsg(''); setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; }); };
   // 見ている場所や検索語を変えたら、選択は外す(画面に出ていないノートを、気づかずに消さないように)
   useEffect(() => { setPicked(new Set()); }, [view, search]);
   /** 「未確認の人に再通知」を送り終えたノートのID(ボタンの表示を「送りました」にする) */
@@ -1082,6 +1084,22 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setStep('note');
   });
 
+  /** 選んだノートを、まとめて自分のフォルダへ移す(folderId が null なら「フォルダなし」に戻す) */
+  const handleBulkMove = (folderId: string | null) => run(async () => {
+    const list = notes.filter(n => picked.has(n.id) && n.owner === me.name);
+    const targets = list.filter(n => (n.folderId ?? null) !== folderId);
+    let failed = 0;
+    for (const n of targets) {
+      try { await api.saveNote(n.id, { folderId }); } catch { failed += 1; }
+    }
+    // 編集中のノートも移したときは、書きかけの側のフォルダもそろえる(あとの「保存」で元に戻らないように)
+    setEditDraft(cur => (cur && targets.some(n => n.id === cur.id) ? { ...cur, folderId } : cur));
+    setPicked(new Set());
+    const name = folderId ? (folders.find(f => f.id === folderId)?.name ?? 'フォルダ') : 'フォルダなし';
+    if (failed > 0) throw new Error(`${targets.length - failed}件を移動しました。${failed}件は移動できませんでした(もう一度お試しください)`);
+    setBulkMsg(`${list.length}件を「${name}」に移動しました`);
+  });
+
   /** 選んだノートをまとめて削除する */
   const handleBulkDelete = () => run(async () => {
     const ids = notes.filter(n => picked.has(n.id) && n.owner === me.name).map(n => n.id);
@@ -1449,7 +1467,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         aria-pressed={selectMode && mine ? picked.has(n.id) : undefined}
         className={`w-full text-left pl-[9px] pr-3 py-2.5 border-b ${border} border-l-[3px] transition ${
           selectMode
-            ? (picked.has(n.id) ? `${d ? 'bg-red-500/20' : 'bg-red-50'} border-l-red-500` : `border-l-transparent ${mine ? hoverRow : 'opacity-45 cursor-not-allowed'}`)
+            ? (picked.has(n.id) ? `${d ? 'bg-[#0193be]/25' : 'bg-[#0193be]/10'} border-l-[#0193be]` : `border-l-transparent ${mine ? hoverRow : 'opacity-45 cursor-not-allowed'}`)
             : active ? `${d ? 'bg-[#0193be]/25' : 'bg-[#0193be]/10'} border-l-[#0193be]` : `border-l-transparent ${hoverRow}`}`}
       >
         {/* 1行目: タイトル(濃く) と 日付(右端に薄く)。見出しのあるノートは、右上の▼のぶんだけ右を空ける */}
@@ -1458,10 +1476,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <span
               data-note-pick={mine ? (picked.has(n.id) ? 'on' : 'off') : 'disabled'}
               aria-hidden="true"
-              title={mine ? undefined : 'ほかの人が作ったノートは、削除できません'}
+              title={mine ? undefined : 'ほかの人が作ったノートは、選べません'}
               className={`self-center flex-shrink-0 inline-flex items-center justify-center w-4 h-4 rounded border text-[11px] leading-none font-bold ${
                 !mine ? (d ? 'border-slate-600 bg-slate-700/60' : 'border-slate-300 bg-slate-200')
-                  : picked.has(n.id) ? 'border-red-500 bg-red-500 text-white' : (d ? 'border-slate-400 bg-transparent' : 'border-slate-400 bg-white')}`}
+                  : picked.has(n.id) ? 'border-[#0193be] bg-[#0193be] text-white' : (d ? 'border-slate-400 bg-transparent' : 'border-slate-400 bg-white')}`}
             >{mine && picked.has(n.id) ? '✓' : ''}</span>
           )}
           {n.pinned && <span className="text-amber-500 text-xs">★</span>}
@@ -2635,13 +2653,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   data-select-toggle
                   onClick={() => {
                     setPicked(new Set());
+                    setBulkMsg('');
                     if (!selectMode && reorderMode) { setReorderMode(false); setDragItem(null); setDropAt(null); }
                     setSelectMode(on => !on);
                   }}
                   aria-pressed={selectMode}
-                  title={selectMode ? '選択を終わります' : '自分のノートを選んで、まとめて削除できます'}
+                  title={selectMode ? '選択を終わります' : '自分のノートを選んで、まとめてフォルダに移動したり、削除したりできます'}
                   className={`ml-auto inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
-                    selectMode ? 'border-red-500 bg-red-500 text-white font-bold' : `${border} ${muted} ${hoverRow}`}`}
+                    selectMode ? 'border-[#0193be] bg-[#0193be] text-white font-bold' : `${border} ${muted} ${hoverRow}`}`}
                 >{selectMode ? '選択を終わる' : '選択'}</button>
                 <button
                   data-reorder-toggle
@@ -2666,8 +2685,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   const mineVisible = visibleNotes.filter(n => n.owner === me.name);
                   const allPicked = mineVisible.length > 0 && mineVisible.every(n => picked.has(n.id));
                   return (
-                    <div data-select-bar className={`px-3 py-1.5 border-b ${border} text-xs leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1.5 ${d ? 'bg-red-500/15 text-red-100' : 'bg-red-50 text-red-800'}`}>
-                      <span className="flex-1 min-w-[9rem]">削除したい<b>自分のノート</b>を押して選びます{mineVisible.length === 0 ? '(この一覧には、自分のノートがありません)' : ''}</span>
+                    <div data-select-bar className={`px-3 py-1.5 border-b ${border} text-xs leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1.5 ${d ? 'bg-[#0193be]/20 text-sky-200' : 'bg-[#0193be]/10 text-[#01607a]'}`}>
+                      <span className="flex-1 min-w-[9rem]">{bulkMsg
+                        ? <b data-select-msg>✓ {bulkMsg}</b>
+                        : <>移動・削除したい<b>自分のノート</b>を押して選びます{mineVisible.length === 0 ? '(この一覧には、自分のノートがありません)' : ''}</>}</span>
                       <button
                         data-select-all
                         onClick={() => setPicked(prev => {
@@ -2678,6 +2699,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                         disabled={mineVisible.length === 0}
                         className={`px-2 py-1 rounded-md border ${border} ${d ? 'bg-[#1a2234]' : 'bg-white'} ${hoverRow} disabled:opacity-40 whitespace-nowrap`}
                       >{allPicked ? 'すべて外す' : 'すべて選ぶ'}</button>
+                      <select
+                        data-select-move
+                        value=""
+                        disabled={busy || picked.size === 0}
+                        onChange={e => { const v = e.target.value; if (!v) return; void handleBulkMove(v === '__none__' ? null : v); }}
+                        aria-label="選んだノートを、フォルダへ移動"
+                        title={picked.size === 0 ? '先に、移動したいノートを選びます' : '選んだノートを、自分のフォルダへまとめて移動します'}
+                        className={`${inputCls} !w-auto !py-1 !text-xs max-w-[11rem] disabled:opacity-40`}
+                      >
+                        <option value="">{picked.size}件をフォルダへ移動…</option>
+                        <option value="__none__">フォルダなし</option>
+                        {flatFolders.map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{depth > 0 ? '　└ ' : ''}{folder.name}</option>)}
+                      </select>
                       <button
                         data-select-delete
                         onClick={() => { setLocalError(null); setBulkDeleteOpen(true); }}
