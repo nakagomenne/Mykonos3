@@ -184,6 +184,15 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
         setNotes(p => (p.some(n => n.id === note.id)
           ? p.map(n => (n.id === note.id ? note : n))
           : [note, ...p]));
+        // 知らせに本文が入っておらず、手元にも無いとき(長いノートを、あとから共有されたとき)は、本文を取り直す。
+        // そのままにすると、本文が空のノートとして出てしまう
+        if (row.body === undefined && !prev) {
+          const id = note.id;
+          void svc.fetchNoteBody(id).then(got => {
+            if (!got) return;
+            setNotes(p => p.map(n => (n.id === id && !n.body ? { ...n, body: got.body, sourceSnapshot: n.sourceSnapshot ?? got.sourceSnapshot } : n)));
+          }).catch(() => { /* 取り直せなくても、読み込み直せば出る */ });
+        }
       },
       onFolder: () => {
         window.clearTimeout(folderTimer);

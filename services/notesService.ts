@@ -637,6 +637,18 @@ export async function sweepExpiredNotes(): Promise<void> {
   try { await supabase.from('notes').delete().lt('expires_on', todayJst()); } catch { /* 次回に回す */ }
 }
 
+/**
+ * ノート1件の本文だけを取り直す。
+ * Realtime の知らせには、そのとき変えていない大きな本文が入らないことがあるため、
+ * 手元に本文が無いとき(初めて共有されたノートなど)に使う
+ */
+export async function fetchNoteBody(id: string): Promise<{ body: string; sourceSnapshot: Note['sourceSnapshot'] } | null> {
+  const { data, error } = await supabase.from('notes').select('*').eq('id', id).single();
+  if (error || !data) return null;
+  const n = rowToNote(data);
+  return { body: n.body, sourceSnapshot: n.sourceSnapshot };
+}
+
 export async function deleteNote(id: string): Promise<void> {
   const { error } = await supabase.from('notes').delete().eq('id', id);
   if (error) fail('ノートの削除に失敗しました', error);

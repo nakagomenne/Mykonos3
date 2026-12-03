@@ -442,6 +442,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [expiryOpen, setExpiryOpen] = useState(false);
   /** 一覧の「絞り込み」の欄を開いているか(ふだんは閉じておき、押したときだけ出す) */
   const [filterOpen, setFilterOpen] = useState(false);
+  /** まとめて削除するための「選択」モード(一覧の上の「選択」) */
+  const [selectMode, setSelectMode] = useState(false);
+  /** 選択モードで選んだノート(自分が作ったノートだけ) */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const togglePick = (id: string) => setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  // 見ている場所や検索語を変えたら、選択は外す(画面に出ていないノートを、気づかずに消さないように)
+  useEffect(() => { setPicked(new Set()); }, [view, search]);
   /** 「未確認の人に再通知」を送り終えたノートのID(ボタンの表示を「送りました」にする) */
   const [remindedId, setRemindedId] = useState<string | null>(null);
   /** 上のバーの「⋯」(削除など)を開いているか */
@@ -1074,6 +1082,20 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setStep('note');
   });
 
+  /** 選んだノートをまとめて削除する */
+  const handleBulkDelete = () => run(async () => {
+    const ids = notes.filter(n => picked.has(n.id) && n.owner === me.name).map(n => n.id);
+    setBulkDeleteOpen(false);
+    if (selectedId && ids.includes(selectedId)) { endEdit(); setSelectedId(null); setStep('list'); }
+    let failed = 0;
+    for (const id of ids) {
+      try { await api.removeNote(id); } catch { failed += 1; }
+    }
+    setPicked(new Set());
+    if (failed > 0) throw new Error(`${ids.length - failed}件を削除しました。${failed}件は削除できませんでした(もう一度お試しください)`);
+    setSelectMode(false);
+  });
+
   const handleDeleteNote = () => deleteNoteTarget && run(async () => {
     await api.removeNote(deleteNoteTarget.id);
     setDeleteNoteTarget(null);
@@ -1420,14 +1442,28 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         aria-expanded={showing ? outlineOpen : undefined}
         title={showing ? (outlineOpen ? 'もう一度押すと、目次を閉じます' : 'もう一度押すと、目次(見出しの一覧)を開きます') : undefined}
         onClick={() => {
+          if (selectMode) { if (mine) togglePick(n.id); return; }
           if (showing && step === 'note') { setOutlineOpenId(cur => (cur === n.id ? null : n.id)); return; }
           guard(() => { endEdit(); setSelectedId(n.id); foldPanes(); setStep('note'); });
         }}
+        aria-pressed={selectMode && mine ? picked.has(n.id) : undefined}
         className={`w-full text-left pl-[9px] pr-3 py-2.5 border-b ${border} border-l-[3px] transition ${
-          active ? `${d ? 'bg-[#0193be]/25' : 'bg-[#0193be]/10'} border-l-[#0193be]` : `border-l-transparent ${hoverRow}`}`}
+          selectMode
+            ? (picked.has(n.id) ? `${d ? 'bg-red-500/20' : 'bg-red-50'} border-l-red-500` : `border-l-transparent ${mine ? hoverRow : 'opacity-45 cursor-not-allowed'}`)
+            : active ? `${d ? 'bg-[#0193be]/25' : 'bg-[#0193be]/10'} border-l-[#0193be]` : `border-l-transparent ${hoverRow}`}`}
       >
         {/* 1行目: タイトル(濃く) と 日付(右端に薄く)。見出しのあるノートは、右上の▼のぶんだけ右を空ける */}
         <div className={`flex items-baseline gap-1.5 ${hasOutline ? 'md:pr-6' : ''}`}>
+          {selectMode && (
+            <span
+              data-note-pick={mine ? (picked.has(n.id) ? 'on' : 'off') : 'disabled'}
+              aria-hidden="true"
+              title={mine ? undefined : 'ほかの人が作ったノートは、削除できません'}
+              className={`self-center flex-shrink-0 inline-flex items-center justify-center w-4 h-4 rounded border text-[11px] leading-none font-bold ${
+                !mine ? (d ? 'border-slate-600 bg-slate-700/60' : 'border-slate-300 bg-slate-200')
+                  : picked.has(n.id) ? 'border-red-500 bg-red-500 text-white' : (d ? 'border-slate-400 bg-transparent' : 'border-slate-400 bg-white')}`}
+            >{mine && picked.has(n.id) ? '✓' : ''}</span>
+          )}
           {n.pinned && <span className="text-amber-500 text-xs">★</span>}
           <span className={`truncate flex-1 text-sm font-semibold ${n.title ? '' : muted}`}>{n.title || '(無題)'}</span>
           {(api.commentInfo.unseen[n.id] ?? 0) > 0 && (
@@ -2596,11 +2632,23 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   </label>
                 )}
                 <button
+                  data-select-toggle
+                  onClick={() => {
+                    setPicked(new Set());
+                    if (!selectMode && reorderMode) { setReorderMode(false); setDragItem(null); setDropAt(null); }
+                    setSelectMode(on => !on);
+                  }}
+                  aria-pressed={selectMode}
+                  title={selectMode ? '選択を終わります' : '自分のノートを選んで、まとめて削除できます'}
+                  className={`ml-auto inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
+                    selectMode ? 'border-red-500 bg-red-500 text-white font-bold' : `${border} ${muted} ${hoverRow}`}`}
+                >{selectMode ? '選択を終わる' : '選択'}</button>
+                <button
                   data-reorder-toggle
-                  onClick={toggleReorder}
+                  onClick={() => { if (!reorderMode && selectMode) { setSelectMode(false); setPicked(new Set()); } toggleReorder(); }}
                   aria-pressed={reorderMode}
                   title={reorderMode ? 'ノートの並び替えを終わります' : 'ノートを、ドラッグして好きな順に並べ替えます(自分の画面だけの並びです)'}
-                  className={`ml-auto inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
+                  className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
                     reorderMode ? 'border-[#0193be] bg-[#0193be] text-white font-bold' : `${border} ${muted} ${hoverRow}`}`}
                 >{reorderMode ? '並び替えを終わる' : '並び替え'}</button>
                 <select
@@ -2613,6 +2661,33 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   {(Object.keys(SORT_LABELS) as SortKey[]).map(k => <option key={k} value={k} className={d ? 'bg-slate-800 text-slate-100' : 'bg-white text-slate-800'}>{SORT_LABELS[k]}</option>)}
                 </select>
               </div>
+              <NoteAccordion open={selectMode}>
+                {(() => {
+                  const mineVisible = visibleNotes.filter(n => n.owner === me.name);
+                  const allPicked = mineVisible.length > 0 && mineVisible.every(n => picked.has(n.id));
+                  return (
+                    <div data-select-bar className={`px-3 py-1.5 border-b ${border} text-xs leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-1.5 ${d ? 'bg-red-500/15 text-red-100' : 'bg-red-50 text-red-800'}`}>
+                      <span className="flex-1 min-w-[9rem]">削除したい<b>自分のノート</b>を押して選びます{mineVisible.length === 0 ? '(この一覧には、自分のノートがありません)' : ''}</span>
+                      <button
+                        data-select-all
+                        onClick={() => setPicked(prev => {
+                          const next = new Set(prev);
+                          if (allPicked) mineVisible.forEach(n => next.delete(n.id)); else mineVisible.forEach(n => next.add(n.id));
+                          return next;
+                        })}
+                        disabled={mineVisible.length === 0}
+                        className={`px-2 py-1 rounded-md border ${border} ${d ? 'bg-[#1a2234]' : 'bg-white'} ${hoverRow} disabled:opacity-40 whitespace-nowrap`}
+                      >{allPicked ? 'すべて外す' : 'すべて選ぶ'}</button>
+                      <button
+                        data-select-delete
+                        onClick={() => { setLocalError(null); setBulkDeleteOpen(true); }}
+                        disabled={busy || picked.size === 0}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-40 whitespace-nowrap"
+                      ><TrashIcon className="w-3.5 h-3.5" />{picked.size}件を削除</button>
+                    </div>
+                  );
+                })()}
+              </NoteAccordion>
               <NoteAccordion open={reorderMode}>
                 <div data-reorder-hint className={`px-3 py-1.5 border-b ${border} text-xs leading-relaxed ${d ? 'bg-[#0193be]/20 text-sky-200' : 'bg-[#0193be]/10 text-[#01607a]'}`}>
                   ノートをドラッグして並べ替えられます。あなたの画面だけの並びです。
@@ -2858,6 +2933,35 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       >
         <p>フォルダ「{deleteFolderTarget?.name}」を削除します。</p>
         <p className="mt-2 text-sm">中のノートは削除されず「未整理」に移動します。サブフォルダがある場合は、サブフォルダも削除されます。</p>
+      </ConfirmationModal>
+
+      <ConfirmationModal
+        isOpen={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        onConfirm={handleBulkDelete}
+        title={`${picked.size}件のノートを削除`}
+        titleClassName="text-red-600"
+        confirmLabel={`${picked.size}件を削除する`}
+      >
+        {(() => {
+          const list = notes.filter(n => picked.has(n.id) && n.owner === me.name);
+          const sharedCount = list.filter(n => n.visibility !== 'private').length;
+          const announceCount = list.filter(n => n.isAnnouncement).length;
+          return (
+            <>
+              <p>選んだ {list.length} 件のノートを削除します。<b>削除したノートは、元に戻せません。</b></p>
+              <ul data-bulk-delete-list className="mt-2 text-sm list-disc pl-5 space-y-0.5">
+                {list.slice(0, 6).map(n => <li key={n.id} className="truncate">{n.title || '(無題)'}</li>)}
+                {list.length > 6 && <li className="list-none -ml-5">ほか {list.length - 6} 件</li>}
+              </ul>
+              {sharedCount > 0 && (
+                <p className="mt-2 text-sm text-amber-600">
+                  共有しているノートが {sharedCount} 件{announceCount > 0 ? `(うちアナウンス中 ${announceCount} 件)` : ''}含まれています。ほかの人からも見えなくなります。ほかの人が自分のフォルダに入れていた場合は、その人のところにコピーが残ります。
+                </p>
+              )}
+            </>
+          );
+        })()}
       </ConfirmationModal>
 
       <NoteConfirmDialog
