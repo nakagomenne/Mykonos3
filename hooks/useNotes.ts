@@ -702,6 +702,30 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     try { await svc.markNoteShareSeen(noteId, name); } catch { /* 記録できなくても、表示は続ける */ }
   }, []);
 
+  // ── 「後で確認」(共有されたノートに自分で付ける印。解除するまで、まだ開いていないノートと同じ扱い) ──
+  const [laterIdsRaw, setLaterIdsRaw] = useState<Set<string>>(new Set());
+  /** 「後で確認」を覚えるテーブルがあるか(SQL 未実行なら false。このときはボタンを出さない) */
+  const [laterAvailable, setLaterAvailable] = useState(false);
+  useEffect(() => {
+    if (!viewer || unavailable) { setLaterIdsRaw(new Set()); setLaterAvailable(false); return; }
+    let stopped = false;
+    svc.fetchNoteCheckLater(viewer.name)
+      .then(set => { if (stopped) return; setLaterAvailable(set !== null); setLaterIdsRaw(set ?? new Set()); })
+      .catch(() => {});
+    return () => { stopped = true; };
+  }, [viewer, unavailable]);
+  /** 「後で確認」を付けているノート(いま見られる、ほかの人のノートだけ) */
+  const laterIds = useMemo(
+    () => new Set(notes.filter(n => laterIdsRaw.has(n.id) && n.owner !== meName).map(n => n.id)),
+    [notes, laterIdsRaw, meName]
+  );
+  const setLater = useCallback(async (noteId: string, on: boolean) => {
+    const name = viewerRef.current?.name;
+    if (!name) return;
+    await svc.setNoteCheckLater(noteId, name, on);
+    setLaterIdsRaw(prev => { const next = new Set(prev); if (on) next.add(noteId); else next.delete(noteId); return next; });
+  }, []);
+
   // ── コメントの通知 ─────────────────────────────────────
   useEffect(() => {
     if (!viewer || unavailable) return;
@@ -772,8 +796,13 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   /** ヘッダーの数字に足す件数(未確認のアナウンスとして、すでに数えているノートは除く) */
   const newShareBadgeCount = useMemo(() => {
     const announced = new Set(unreadAnnouncements.map(n => n.id));
-    return newShares.filter(n => !announced.has(n.id)).length;
-  }, [newShares, unreadAnnouncements]);
+    // まだ開いていない共有ノート + 「後で確認」を付けているノート(同じノートは1件と数える)
+    const ids = new Set(newShares.map(n => n.id));
+    laterIds.forEach(id => ids.add(id));
+    let count = 0;
+    ids.forEach(id => { if (!announced.has(id)) count += 1; });
+    return count;
+  }, [newShares, laterIds, unreadAnnouncements]);
 
   // ── 共同編集の申請 ─────────────────────────────────────
   const [editRequests, setEditRequests] = useState<svc.NoteEditRequest[]>([]);
@@ -850,6 +879,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     notes, folders, reads, loading, unavailable, error, saveState,
     myReadIds, myHiddenIds, unreadAnnouncements, readsLoaded,
     newShares, newShareIds, newShareBadgeCount, markShareSeen,
+    laterIds, laterAvailable, setLater,
     reload: load, flushAll, clearError: () => setError(null),
     editNote, saveNote, addNote, removeNote, copyToMine, announce, unannounce, remindUnread, markRead, hideAnnouncement, unhideAnnouncement,
     addFolder, renameFolder, setFolderVisibility, setNotesVisibilityInFolder, removeFolder,

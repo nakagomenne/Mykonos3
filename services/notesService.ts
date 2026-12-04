@@ -1219,6 +1219,27 @@ export async function markNoteShareSeen(noteId: string, userName: string): Promi
   if (error && !isMissingTableError(error)) throw new Error(`共有ノートの確認状況を保存できませんでした: ${error?.message ?? error}`);
 }
 
+/**
+ * 自分が「後で確認」を付けているノートのID。
+ * 覚えるテーブル(note_check_later)がまだ無いときは null(このときは「後で確認」のボタンを出さない)
+ */
+export async function fetchNoteCheckLater(userName: string): Promise<Set<string> | null> {
+  const { data, error } = await supabase.from('note_check_later').select('note_id').eq('user_name', userName).limit(5000);
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    throw new Error(`「後で確認」の取得に失敗しました: ${error?.message ?? error}`);
+  }
+  return new Set((data ?? []).map((r: any) => r.note_id).filter(Boolean));
+}
+
+/** ノートに「後で確認」を付ける / 解除する */
+export async function setNoteCheckLater(noteId: string, userName: string, on: boolean): Promise<void> {
+  const { error } = on
+    ? await supabase.from('note_check_later').upsert({ note_id: noteId, user_name: userName }, { onConflict: 'note_id,user_name' })
+    : await supabase.from('note_check_later').delete().eq('note_id', noteId).eq('user_name', userName);
+  if (error) throw new Error(`「後で確認」を${on ? '付けられ' : '解除でき'}ませんでした: ${error?.message ?? error}`);
+}
+
 /** このノートのコメントを「ここまで見た」と記録する */
 export async function markNoteCommentsSeen(noteId: string, userName: string, seenAt: string): Promise<void> {
   const { error } = await supabase
