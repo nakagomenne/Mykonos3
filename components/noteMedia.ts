@@ -113,6 +113,107 @@ export const NoteAudio = Node.create({
     ];
   },
 
+  /**
+   * 画面に出す形。保存される HTML(renderHTML)と同じ並びに、編集中だけ「名前を変える」ボタンを足す。
+   *  - ボタン(または名前のダブルクリック)で、名前がその場で入力欄に変わる
+   *  - Enter か、欄の外を押すと確定。Esc でやめる。空にしたときは、元の名前のまま
+   *  - 変わるのはノートに出す名前だけ(置いてある音声ファイルそのものは変えない)
+   */
+  addNodeView() {
+    return ({ node, editor, getPos }) => {
+      let current = node;
+      let input: HTMLInputElement | null = null;
+
+      const dom = document.createElement('div');
+      dom.className = 'note-audio';
+      dom.setAttribute('data-note-audio', '');
+      const head = document.createElement('div');
+      head.className = 'note-audio-head';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'note-audio-name';
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'note-audio-rename';
+      renameBtn.title = '音声の名前を変えます';
+      renameBtn.setAttribute('aria-label', '音声の名前を変える');
+      renameBtn.contentEditable = 'false';
+      renameBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg><span>名前を変える</span>';
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'metadata';
+      head.append(nameEl, renameBtn);
+      dom.append(head, audio);
+
+      const paint = () => {
+        const { src, name } = current.attrs as { src: string | null; name: string };
+        dom.setAttribute('data-name', name);
+        nameEl.textContent = name || '音声';
+        const safe = isSafeMediaUrl(src) ? (src as string) : '';
+        // 同じ音声のときは入れ直さない(再生中に、頭に戻ってしまうため)
+        if (audio.getAttribute('src') !== safe) audio.setAttribute('src', safe);
+      };
+      paint();
+
+      const finish = (save: boolean) => {
+        if (!input) return;
+        const el = input;
+        input = null;
+        const next = el.value.trim().slice(0, 120);
+        el.remove();
+        nameEl.style.display = '';
+        renameBtn.style.display = '';
+        if (!save || !next || next === current.attrs.name || !editor.isEditable) return;
+        const pos = typeof getPos === 'function' ? getPos() : undefined;
+        if (typeof pos !== 'number') return;
+        editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, name: next }));
+      };
+      const start = () => {
+        if (input || !editor.isEditable) return;
+        const el = document.createElement('input');
+        el.type = 'text';
+        el.className = 'note-audio-name-input';
+        el.value = (current.attrs.name as string) || '';
+        el.maxLength = 120;
+        el.placeholder = '音声の名前';
+        el.setAttribute('aria-label', '音声の名前');
+        el.addEventListener('keydown', e => {
+          if (e.isComposing) return; // 日本語の変換を確定する Enter では、確定しない
+          if (e.key === 'Enter') { e.preventDefault(); finish(true); editor.commands.focus(); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); editor.commands.focus(); }
+        });
+        el.addEventListener('blur', () => finish(true));
+        input = el;
+        nameEl.style.display = 'none';
+        renameBtn.style.display = 'none';
+        head.prepend(el);
+        el.focus();
+        // 拡張子(.mp3 など)の手前までを選んでおく(名前だけをすぐ打ち直せるように)
+        const dot = el.value.lastIndexOf('.');
+        el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
+      };
+      renameBtn.addEventListener('mousedown', e => e.preventDefault());
+      renameBtn.addEventListener('click', e => { e.preventDefault(); start(); });
+      nameEl.addEventListener('dblclick', e => { if (editor.isEditable) { e.preventDefault(); start(); } });
+
+      return {
+        dom,
+        update: updated => {
+          if (updated.type !== current.type) return false;
+          current = updated;
+          paint();
+          return true;
+        },
+        // 名前の入力欄とボタンの操作は、本文の編集(選択・ドラッグ・キー操作)に渡さない
+        stopEvent: event => {
+          const t = event.target as globalThis.Node | null;
+          return !!t && ((!!input && input.contains(t)) || renameBtn.contains(t));
+        },
+        ignoreMutation: () => true,
+        destroy: () => { input = null; },
+      };
+    };
+  },
+
   addCommands() {
     return {
       setNoteAudio: attrs => ({ commands }) => commands.insertContent({ type: this.name, attrs }),

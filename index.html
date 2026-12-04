@@ -85,6 +85,16 @@
   .note-prose .note-audio-name { font-size: 0.85em; font-weight: 600; margin-bottom: 4px; word-break: break-all; }
   .note-prose .note-audio-name::before { content: "♪ "; color: #0193be; }
   .note-prose .note-audio audio { display: block; width: 100%; height: 40px; }
+  /* 音声の名前を変える(編集中だけ、名前の右にボタンを出す) */
+  .note-prose .note-audio-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+  .note-prose .note-audio-head .note-audio-name { flex: 1; min-width: 0; margin-bottom: 0; }
+  .note-prose .note-audio-rename { display: none; flex-shrink: 0; align-items: center; gap: 3px; font-size: 0.75em; line-height: 1.4; padding: 1px 7px; border-radius: 6px; border: 1px solid rgba(100,116,139,0.45); color: #0193be; background: transparent; cursor: pointer; white-space: nowrap; }
+  .note-prose .note-audio-rename:hover { background: rgba(1,147,190,0.12); }
+  .note-prose[contenteditable="true"] .note-audio-rename { display: inline-flex; }
+  .note-prose[contenteditable="true"] .note-audio-name { cursor: text; }
+  .note-prose .note-audio-name-input { flex: 1; min-width: 0; font-size: 0.85em; font-weight: 600; padding: 2px 6px; border-radius: 6px; border: 1px solid #0193be; outline: none; }
+  .note-prose .note-audio-name-input:focus { box-shadow: 0 0 0 2px rgba(1,147,190,0.3); }
+  .dark .note-prose .note-audio-rename { color: #4cc4ea; }
   .note-prose .note-video { margin: 0.5em 0; max-width: 640px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #0f172a; }
   .note-prose .note-video iframe { display: block; width: 100%; height: 100%; border: 0; }
   .note-prose .note-audio.ProseMirror-selectednode, .note-prose .note-video.ProseMirror-selectednode { outline: 3px solid #0193be; }
