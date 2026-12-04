@@ -13,7 +13,7 @@ export type NoteIconName =
   | 'megaphone' | 'book' | 'book-open' | 'help'
   | 'paperclip' | 'pencil' | 'check-circle' | 'warning'
   | 'wrench' | 'image' | 'clock' | 'settings' | 'link'
-  | 'chevron-right' | 'chevron-left' | 'undo' | 'redo' | 'check-square' | 'quote' | 'table';
+  | 'chevron-right' | 'chevron-left' | 'undo' | 'redo' | 'check-square' | 'quote' | 'table' | 'filter' | 'sort-desc';
 
 const PATHS: Record<NoteIconName, React.ReactNode> = {
   lock: <><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>,
@@ -48,6 +48,8 @@ const PATHS: Record<NoteIconName, React.ReactNode> = {
   redo: <><path d="M21 7v6h-6" /><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" /></>,
   'check-square': <><path d="m9 11 3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></>,
   quote: <><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.76-2-2-2H4c-1.25 0-2 .75-2 1.97V11c0 1.25.75 2 2 2h4" /><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.76-2-2-2h-4c-1.25 0-2 .75-2 1.97V11c0 1.25.75 2 2 2h4" /></>,
+  filter: <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />,
+  'sort-desc': <><path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="M11 4h10" /><path d="M11 8h7" /><path d="M11 12h4" /></>,
   table: <><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M3 9h18" /><path d="M3 15h18" /><path d="M9 3v18" /><path d="M15 3v18" /></>,
 };
 

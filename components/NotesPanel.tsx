@@ -2629,10 +2629,18 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <button
                     onClick={() => setFilterOpen(o => !o)}
                     aria-expanded={filterOpen}
-                    title="作った人やタグで絞り込みます"
-                    className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
-                      (activeOwner || activeTag) ? 'border-[#0193be] text-[#0193be] font-bold' : `${border} ${muted} ${hoverRow}`}`}
-                  >絞り込み{(activeOwner || activeTag) ? `(${(activeOwner ? 1 : 0) + (activeTag ? 1 : 0)})` : ''} <AccordionArrow open={filterOpen} size={9} /></button>
+                    data-filter-toggle
+                    title={(activeOwner || activeTag) ? `絞り込み中(${(activeOwner ? 1 : 0) + (activeTag ? 1 : 0)}件の条件)。押すと、条件を開け閉めします` : '絞り込み(作った人やタグで絞り込みます)'}
+                    aria-label="絞り込み"
+                    className={`relative inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${
+                      (activeOwner || activeTag) ? 'border-[#0193be] bg-[#0193be] text-white'
+                        : filterOpen ? `border-[#0193be] ${d ? 'text-[#4cc4ea]' : 'text-[#0193be]'}` : `${border} ${muted} ${hoverRow}`}`}
+                  >
+                    <NoteIcon name="filter" />
+                    {(activeOwner || activeTag) && (
+                      <span data-filter-count className={`absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-white text-[#0193be] border border-[#0193be] text-[10px] leading-[12px] font-bold text-center`}>{(activeOwner ? 1 : 0) + (activeTag ? 1 : 0)}</span>
+                    )}
+                  </button>
                 )}
                 {(view.kind === 'announce' || view.kind === 'shared') && !search.trim() && (
                   <label
@@ -2658,27 +2666,36 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     setSelectMode(on => !on);
                   }}
                   aria-pressed={selectMode}
-                  title={selectMode ? '選択を終わります' : '自分のノートを選んで、まとめてフォルダに移動したり、削除したりできます'}
-                  className={`ml-auto inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
-                    selectMode ? 'border-[#0193be] bg-[#0193be] text-white font-bold' : `${border} ${muted} ${hoverRow}`}`}
-                >{selectMode ? '選択を終わる' : '選択'}</button>
+                  title={selectMode ? '選択を終わります' : '選択(自分のノートを選んで、まとめてフォルダに移動したり、削除したりできます)'}
+                  aria-label={selectMode ? '選択を終わる' : '選択'}
+                  className={`ml-auto inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${
+                    selectMode ? 'border-[#0193be] bg-[#0193be] text-white' : `${border} ${muted} ${hoverRow}`}`}
+                ><NoteIcon name="check-square" /></button>
                 <button
                   data-reorder-toggle
                   onClick={() => { if (!reorderMode && selectMode) { setSelectMode(false); setPicked(new Set()); } toggleReorder(); }}
                   aria-pressed={reorderMode}
-                  title={reorderMode ? 'ノートの並び替えを終わります' : 'ノートを、ドラッグして好きな順に並べ替えます(自分の画面だけの並びです)'}
-                  className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-md border whitespace-nowrap transition ${
-                    reorderMode ? 'border-[#0193be] bg-[#0193be] text-white font-bold' : `${border} ${muted} ${hoverRow}`}`}
-                >{reorderMode ? '並び替えを終わる' : '並び替え'}</button>
-                <select
-                  value={sortKey}
-                  onChange={e => { const k = e.target.value as SortKey; changeSort(k); if (k !== 'manual') { setReorderMode(false); setDragItem(null); setDropAt(null); } }}
-                  aria-label="並び順"
-                  title="並び順(ピン留めしたノートは常に上に出ます)"
-                  className={`text-xs bg-transparent border-0 rounded-md px-1 py-1 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0193be] ${muted}`}
+                  title={reorderMode ? 'ノートの並び替えを終わります' : '並び替え(ノートを、ドラッグして好きな順に並べ替えます。自分の画面だけの並びです)'}
+                  aria-label={reorderMode ? '並び替えを終わる' : '並び替え'}
+                  className={`inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${
+                    reorderMode ? 'border-[#0193be] bg-[#0193be] text-white' : `${border} ${muted} ${hoverRow}`}`}
+                ><NoteIcon name="reorder" /></button>
+                <span
+                  data-sort-button
+                  title={`並び順: ${SORT_LABELS[sortKey]}(ピン留めしたノートは常に上に出ます)`}
+                  className={`relative inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${border} ${muted} ${hoverRow} focus-within:ring-2 focus-within:ring-[#0193be]`}
                 >
-                  {(Object.keys(SORT_LABELS) as SortKey[]).map(k => <option key={k} value={k} className={d ? 'bg-slate-800 text-slate-100' : 'bg-white text-slate-800'}>{SORT_LABELS[k]}</option>)}
-                </select>
+                  <NoteIcon name="sort-desc" />
+                  <select
+                    data-sort-select
+                    value={sortKey}
+                    onChange={e => { const k = e.target.value as SortKey; changeSort(k); if (k !== 'manual') { setReorderMode(false); setDragItem(null); setDropAt(null); } }}
+                    aria-label={`並び順(今は ${SORT_LABELS[sortKey]})`}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-sm"
+                  >
+                    {(Object.keys(SORT_LABELS) as SortKey[]).map(k => <option key={k} value={k} className={d ? 'bg-slate-800 text-slate-100' : 'bg-white text-slate-800'}>{SORT_LABELS[k]}</option>)}
+                  </select>
+                </span>
               </div>
               <NoteAccordion open={selectMode}>
                 {(() => {
