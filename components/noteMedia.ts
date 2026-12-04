@@ -191,6 +191,17 @@ export const NoteAudio = Node.create({
         const dot = el.value.lastIndexOf('.');
         el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
       };
+      // 音声のかたまりは、全体が「つかんで動かせる」設定になっている(本文の中で並べ替えるため)。
+      // そのままだと、再生位置のスライダーをドラッグしたときに、かたまりごと動かす操作に取られて飛ばせない。
+      // 再生バーの上にいるあいだ・押しているあいだは「つかんで動かせる」を外し、離れたら戻す
+      // (かたまりを動かすときは、名前のあたりをつかむ)
+      const setDraggable = (on: boolean) => { if (dom.draggable !== on) dom.draggable = on; };
+      audio.addEventListener('pointerenter', () => setDraggable(false));
+      audio.addEventListener('pointerleave', e => { if (!(e as PointerEvent).buttons) setDraggable(true); });
+      dom.addEventListener('pointerdown', e => setDraggable(!audio.contains(e.target as globalThis.Node)), true);
+      audio.addEventListener('pointerup', e => { if (!audio.matches(':hover')) setDraggable(true); void e; });
+      // 念のため: 再生バーからは、かたまりのドラッグを始めさせない
+      dom.addEventListener('dragstart', e => { if (audio.contains(e.target as globalThis.Node)) e.preventDefault(); });
       renameBtn.addEventListener('mousedown', e => e.preventDefault());
       renameBtn.addEventListener('click', e => { e.preventDefault(); start(); });
       nameEl.addEventListener('dblclick', e => { if (editor.isEditable) { e.preventDefault(); start(); } });
@@ -203,10 +214,12 @@ export const NoteAudio = Node.create({
           paint();
           return true;
         },
-        // 名前の入力欄とボタンの操作は、本文の編集(選択・ドラッグ・キー操作)に渡さない
+        // 名前の入力欄とボタンの操作は、本文の編集(選択・ドラッグ・キー操作)に渡さない。
+        // 再生バーの操作も渡さない: 渡すと、押した瞬間に音声のかたまりごと「つかんで動かす」状態になり、
+        // 再生位置のスライダーをドラッグしても動かせなくなる(かたまりを動かすときは、名前のあたりをつかむ)
         stopEvent: event => {
           const t = event.target as globalThis.Node | null;
-          return !!t && ((!!input && input.contains(t)) || renameBtn.contains(t));
+          return !!t && ((!!input && input.contains(t)) || renameBtn.contains(t) || audio.contains(t));
         },
         ignoreMutation: () => true,
         destroy: () => { input = null; },
