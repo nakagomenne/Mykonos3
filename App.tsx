@@ -549,7 +549,43 @@ const App: React.FC = () => {
     if (notesApi.unreadAnnouncements.length === 0) setOpenDialogDone(true);
   }, [notesApi.readsLoaded, notesApi.unreadAnnouncements]);
   const hasImportantToShow = importantUnread.length > 0 && importantKey !== importantDismissedKey;
-  const showAnnounceDialog = !isNotesOpen && unreadForDialog.length > 0 && (hasImportantToShow || !openDialogDone);
+
+  // ── 非稼働日の入れ忘れ ─────────────────────────────────
+  // 今月の非稼働日が1日も入っていない、または 28日以降なのに来月の非稼働日が1日も入っていないとき:
+  //   ・その日はじめて Mykonos を開いたときに、そのまま設定できる画面を出す(アナウンスの画面より先)
+  //   ・自分の案件一覧の、カレンダーのボタンに赤い「!」を付ける(入れるまで付いたまま)
+  const scheduleMissing = useMemo(() => {
+    const me = currentUser ? users.find(u => u.name === currentUser.name) : undefined;
+    if (!me || me.isBot) return null;
+    const now = new Date();
+    const prefixOf = (dt: Date) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const days = me.nonWorkingDays || [];
+    const current = !days.some(x => x.startsWith(prefixOf(now)));
+    const next = now.getDate() >= 28 && !days.some(x => x.startsWith(prefixOf(new Date(now.getFullYear(), now.getMonth() + 1, 1))));
+    return current || next ? { current, next } : null;
+  }, [currentUser, users]);
+  /** 入れ忘れの画面に出している内容(出していないときは null) */
+  const [scheduleWarn, setScheduleWarn] = useState<{ current: boolean; next: boolean } | null>(null);
+  /** 開いたときの確認が済んだか(済むまでは、アナウンスの画面を待たせる) */
+  const [scheduleWarnChecked, setScheduleWarnChecked] = useState(false);
+  const scheduleWarnUserRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentUser) { scheduleWarnUserRef.current = null; setScheduleWarnChecked(false); setScheduleWarn(null); return; }
+    if (isLoading || users.length === 0 || scheduleWarnUserRef.current === currentUser.name) return;
+    scheduleWarnUserRef.current = currentUser.name;
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const storageKey = `mykonos_schedule_warn_${currentUser.name}`;
+    let shownToday = false;
+    try { shownToday = localStorage.getItem(storageKey) === todayKey; } catch { /* 覚えられなくても、出すことはできる */ }
+    if (scheduleMissing && !shownToday) {
+      try { localStorage.setItem(storageKey, todayKey); } catch { /* 同上 */ }
+      setScheduleWarn(scheduleMissing);
+    }
+    setScheduleWarnChecked(true);
+  }, [currentUser, isLoading, users, scheduleMissing]);
+
+  const showAnnounceDialog = !isNotesOpen && scheduleWarnChecked && !scheduleWarn && unreadForDialog.length > 0 && (hasImportantToShow || !openDialogDone);
   const closeAnnounceDialog = () => { setImportantDismissedKey(importantKey); setOpenDialogDone(true); };
 
   // Mykonos を開いたとき、閉じていた間に出た未確認のアナウンスがあれば1回だけ通知する
@@ -4622,13 +4658,25 @@ const App: React.FC = () => {
                                   )}
                                   <div className="flex items-center gap-2 flex-wrap">
                                       <h2 className={`text-4xl font-black tracking-tight transition-colors duration-500 ${mineTextColor}`}>{currentUser.name}</h2>
-                                      <button
-                                          onClick={() => handleShowUserSchedule(currentUser.name)}
-                                          className={`${mineTextColor} opacity-60 hover:opacity-100 p-1 rounded-full ${mineCalendarHover} transition`}
-                                          title={`${currentUser.name}さんのスケジュールを表示`}
-                                      >
-                                          <CalendarIcon className="w-5 h-5" />
-                                      </button>
+                                      <span className="relative inline-flex">
+                                        <button
+                                            data-my-schedule-button
+                                            onClick={() => (scheduleMissing ? setScheduleWarn(scheduleMissing) : handleShowUserSchedule(currentUser.name))}
+                                            className={`${mineTextColor} ${scheduleMissing ? 'opacity-100' : 'opacity-60 hover:opacity-100'} p-1 rounded-full ${mineCalendarHover} transition`}
+                                            title={scheduleMissing
+                                              ? `${[scheduleMissing.current ? '今月' : '', scheduleMissing.next ? '来月' : ''].filter(Boolean).join('と')}の非稼働日が入っていません。押すと、設定できます`
+                                              : `${currentUser.name}さんのスケジュールを表示`}
+                                        >
+                                            <CalendarIcon className="w-5 h-5" />
+                                        </button>
+                                        {scheduleMissing && (
+                                          <span
+                                            data-schedule-missing-badge
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute -top-1 -right-1 inline-flex items-center justify-center w-4 h-4 rounded-full bg-red-600 text-white text-[11px] leading-none font-black shadow"
+                                          >!</span>
+                                        )}
+                                      </span>
                                       {/* ステータスバッジ */}
                                       <span className={`ml-1 px-2 py-0.5 rounded-full text-xs font-bold ${mineStatusBgColor} text-white`}>
                                           {mineStatus}
@@ -5495,6 +5543,17 @@ const App: React.FC = () => {
           onClose={() => setIsScheduleModalOpen(false)}
           user={currentUserWithData}
           onSave={handleUpdateNonWorkingDays}
+        />
+      )}
+
+      {/* 非稼働日の入れ忘れ: そのまま設定できる画面(アナウンスの画面より先に出す) */}
+      {currentUserWithData && scheduleWarn && (
+        <ScheduleModal
+          isOpen
+          onClose={() => setScheduleWarn(null)}
+          user={currentUserWithData}
+          onSave={handleUpdateNonWorkingDays}
+          warning={scheduleWarn}
         />
       )}
 

@@ -11,9 +11,14 @@ interface ScheduleModalProps {
   readOnly?: boolean;
   /** readOnly モードで日付をクリックしたときのコールバック（新規作成フォームへの連携用） */
   onDateSelect?: (dateStr: string) => void;
+  /**
+   * 非稼働日の入れ忘れを知らせる画面として出すとき、入っていない月(current = 今月 / next = 来月)。
+   * 渡すと、上に赤い知らせを出し、入っていない月から開く
+   */
+  warning?: { current: boolean; next: boolean };
 }
 
-const ScheduleModal: React.FC<ScheduleModalProps> = ({ isOpen, onClose, user, onSave, readOnly = false, onDateSelect }) => {
+const ScheduleModal: React.FC<ScheduleModalProps> = ({ isOpen, onClose, user, onSave, readOnly = false, onDateSelect, warning }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set());
 
@@ -23,7 +28,9 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({ isOpen, onClose, user, on
   useEffect(() => {
     if (isOpen) {
         setSelectedDates(new Set(user.nonWorkingDays || []));
-        setCurrentDate(new Date());
+        const now = new Date();
+        // 来月だけが入っていないときは、来月から開く
+        setCurrentDate(warning && !warning.current && warning.next ? new Date(now.getFullYear(), now.getMonth() + 1, 1) : now);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, user.name]);
@@ -95,21 +102,70 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({ isOpen, onClose, user, on
 
   if (!isOpen) return null;
 
+  // 入れ忘れの知らせ: 入っていない月ごとに、いま選んでいる日数を出す
+  const warnMonths = (() => {
+    if (!warning) return [];
+    const now = new Date();
+    const list: { label: string; date: Date }[] = [];
+    if (warning.current) list.push({ label: '今月', date: new Date(now.getFullYear(), now.getMonth(), 1) });
+    if (warning.next) list.push({ label: '来月', date: new Date(now.getFullYear(), now.getMonth() + 1, 1) });
+    return list.map(m => {
+      const prefix = `${m.date.getFullYear()}-${(m.date.getMonth() + 1).toString().padStart(2, '0')}`;
+      let count = 0;
+      selectedDates.forEach(x => { if (x.startsWith(prefix)) count += 1; });
+      return { ...m, month: m.date.getMonth() + 1, count };
+    });
+  })();
+
   return createPortal(
     <div 
       className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 transition-opacity duration-300 animate-fade-in"
-      onClick={onClose}
+      onClick={warning ? undefined : onClose}
+      data-schedule-modal={warning ? 'warning' : readOnly ? 'view' : 'edit'}
     >
       <div 
         className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col transform transition-all duration-300 scale-95 animate-fade-in-up"
         onClick={e => e.stopPropagation()}
       >
+        {warning ? (
+          <div className="p-4 border-b border-red-300 bg-red-500 text-white rounded-t-xl flex justify-between items-center gap-3">
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-white text-red-600 font-black text-base leading-none flex-shrink-0">!</span>
+              非稼働日が入っていません
+            </h2>
+            <button onClick={onClose} aria-label="閉じる" className="text-white/80 hover:text-white transition">
+              <XMarkIcon className="w-6 h-6" />
+            </button>
+          </div>
+        ) : (
         <div className="p-5 border-b border-slate-200 flex justify-between items-center">
           <h2 className="text-lg font-bold text-slate-800">{readOnly ? `${user.name}さんの非稼働日` : 'スケジュール設定 (非稼働日)'}</h2>
           <button onClick={onClose} className="text-slate-500 hover:text-slate-800 transition">
             <XMarkIcon className="w-6 h-6" />
           </button>
         </div>
+        )}
+        {warning && (
+          <div data-schedule-warning className="px-5 pt-4 text-sm text-slate-700">
+            <p>
+              <b>{warnMonths.map(m => `${m.label}(${m.month}月)`).join('と')}</b>の非稼働日が、まだ入っていません。
+              下のカレンダーで休みの日を押して選び、「保存」を押してください。
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {warnMonths.map(m => (
+                <button
+                  key={m.label}
+                  type="button"
+                  data-schedule-warning-month={m.label}
+                  onClick={() => setCurrentDate(m.date)}
+                  title={`${m.month}月のカレンダーを開きます`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition ${
+                    m.count > 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-red-300 bg-red-50 text-red-700'}`}
+                >{m.count > 0 ? '✓' : '!'} {m.label}({m.month}月): {m.count > 0 ? `${m.count}日 選択中` : '未設定'}</button>
+              ))}
+            </div>
+          </div>
+        )}
         
         <div className="p-6 overflow-y-auto">
           <div className="flex items-center justify-between mb-4">
@@ -191,7 +247,7 @@ const ScheduleModal: React.FC<ScheduleModalProps> = ({ isOpen, onClose, user, on
                       onClick={onClose} 
                       className="bg-white text-slate-700 border border-slate-300 font-bold py-2 px-5 rounded-lg hover:bg-slate-50 transition"
                     >
-                      キャンセル
+                      {warning ? 'あとで' : 'キャンセル'}
                     </button>
                     <button 
                       onClick={handleSave} 
