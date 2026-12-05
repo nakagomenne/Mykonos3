@@ -224,7 +224,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       style={{ position: 'fixed', left: pos.x, top: pos.y, width: WIDTH, maxWidth: 'calc(100vw - 16px)', zIndex: 2147483000, touchAction: 'none' }}
-      className={`select-none cursor-grab active:cursor-grabbing rounded-2xl shadow-2xl border-[3px] border-[#0193be] p-2 ${d ? 'bg-[#1a2234] text-slate-100' : 'bg-white text-slate-700'}`}
+      className={`select-none cursor-grab active:cursor-grabbing rounded-2xl shadow-2xl border-[3px] border-[#0193be] p-2 ${d ? 'bg-[#1a2234] text-slate-100' : 'bg-slate-100 text-slate-700'}`}
     >
       <style>{`
         .note-audio-mini-seek { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 9999px; outline: none; cursor: pointer; }
@@ -244,7 +244,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
           onClick={stop}
           aria-label="音声を止めて閉じる"
           title="音声を止めて閉じる"
-          className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-lg leading-none cursor-pointer transition flex-shrink-0 ${d ? 'text-slate-300 hover:bg-white/10' : 'text-slate-500 hover:bg-slate-100'}`}
+          className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-lg leading-none cursor-pointer transition flex-shrink-0 ${d ? 'text-slate-300 hover:bg-white/10' : 'text-slate-500 hover:bg-slate-200'}`}
         >×</button>
       </div>
       {/* 2列目: 再生する場所・時間・再生/停止・速さ */}
