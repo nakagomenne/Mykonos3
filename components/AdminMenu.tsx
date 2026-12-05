@@ -752,7 +752,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                 
                 <div className="flex-grow overflow-y-auto">
                     <div className="px-6 pb-6 pt-4">
-                        <div className="border-b border-slate-200 mb-6">
+                        <div className="border-b border-slate-200 mb-6 max-sm:overflow-x-auto max-sm:overflow-y-hidden">
                             <nav className="-mb-px flex space-x-6" aria-label="Admin Tabs" role="tablist">
                                 <TabButton tab="alerts" label="アラート" count={alerts.length} />
                                 <TabButton tab="users" label="ユーザー管理" />
@@ -804,13 +804,13 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                         </button>
                                     </div>
                                     
-                                    <ul className="space-y-1.5 max-h-72 overflow-y-auto pr-2">
+                                    <ul className="space-y-1.5 max-h-72 max-sm:max-h-[55vh] overflow-y-auto pr-2">
                                         {localUsers.map(user => {
                                             const isMarkedForDeletion = usersToDelete.has(user.name);
                                             return (
                                                 <li 
                                                     key={user.name} 
-                                                    className={`flex items-center justify-between p-2 rounded-md border transition-all duration-600 ${
+                                                    className={`flex items-center justify-between max-sm:flex-col max-sm:items-stretch max-sm:gap-2 p-2 rounded-md border transition-all duration-600 ${
                                                         isMarkedForDeletion
                                                             ? 'bg-red-50 border-red-200 opacity-60'
                                                             : (isDraggingOver === user.name
@@ -900,8 +900,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                             )}
                                                         </div>
                                                     </div>
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="flex items-center gap-2 text-xs text-slate-600 border-r border-slate-300 pr-2">
+                                                    <div className="flex items-center gap-3 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-2">
+                                                        <div className="flex items-center gap-2 text-xs text-slate-600 border-r border-slate-300 pr-2 max-sm:w-full max-sm:flex-wrap max-sm:border-r-0 max-sm:pr-0">
                                                             <span className="font-medium mr-1">商材:</span>
                                                             {AVAILABLE_PRODUCTS.map(product => {
                                                                 const currentProducts = user.availableProducts || [];
@@ -925,7 +925,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                 );
                                                             })}
                                                         </div>
-                                                        <div className="flex items-center gap-2 text-xs text-slate-600 border-r border-slate-300 pr-3">
+                                                        <div className="flex items-center gap-2 text-xs text-slate-600 border-r border-slate-300 pr-3 max-sm:w-full max-sm:flex-wrap max-sm:gap-x-4 max-sm:border-r-0 max-sm:pr-0">
                                                           <label className="flex items-center gap-2 cursor-pointer hover:text-[#0193be]">
                                                               <input
                                                                   type="checkbox"
@@ -955,7 +955,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                               ボット
                                                           </label>
                                                         </div>
-                                                        <div className="flex items-center gap-1">
+                                                        <div className="flex items-center gap-1 max-sm:flex-1">
                                                             <button
                                                                 onClick={() => setResettingUser(user)}
                                                                 disabled={user.name === currentUser.name}
@@ -1004,7 +1004,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                 <ShieldCheckIcon className="w-5 h-5" />
                                                             </button>
                                                         </div>
-                                                        <div className="pl-2 border-l border-slate-300">
+                                                        <div className="pl-2 border-l border-slate-300 max-sm:ml-auto max-sm:pl-1">
                                                             <button
                                                                 onClick={() => handleDeleteToggle(user.name)}
                                                                 disabled={user.name === currentUser.name || user.isSuperAdmin}
