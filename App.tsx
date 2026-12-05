@@ -818,7 +818,7 @@ const App: React.FC = () => {
         if (
           settings.precheckInstantNotify &&
           user?.isLinePrechecker &&
-          Notification.permission === 'granted' &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
           newCall.assignee === PRECHECKER_ASSIGNEE_NAME
         ) {
           new Notification('💻回線前確 新規追加💻', {
@@ -832,7 +832,7 @@ const App: React.FC = () => {
         if (
           settings.elecInstantNotify &&
           user?.isElecChecker &&
-          Notification.permission === 'granted' &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
           newCall.assignee === ELEC_ASSIGNEE_NAME
         ) {
           new Notification('⚡電気契確 新規追加⚡', {
@@ -846,7 +846,7 @@ const App: React.FC = () => {
         if (
           settings.assigneeInstantNotify &&
           user &&
-          Notification.permission === 'granted' &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted' &&
           newCall.assignee === user.name &&
           newCall.requester !== user.name
         ) {
@@ -1420,7 +1420,7 @@ const App: React.FC = () => {
 
   // ── 架電時間通知（タイミング別）──────────────────────────────
   useEffect(() => {
-    if (!currentUser || Notification.permission !== 'granted') {
+    if (!currentUser || typeof Notification === 'undefined' || Notification.permission !== 'granted') {
       return;
     }
 
@@ -5932,6 +5932,8 @@ class ErrorBoundary extends React.Component<
           <div style={{ background: '#fff', border: '1px solid #fcc', borderRadius: 8, padding: 24, maxWidth: 400, width: '100%', textAlign: 'center', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
             <p style={{ color: '#c00', fontWeight: 'bold', fontSize: 16, marginBottom: 8 }}>予期しないエラーが発生しました</p>
             <p style={{ color: '#555', fontSize: 14, marginBottom: 20 }}>再読み込みしても解決しない場合は管理者にご連絡ください。</p>
+            {/* 原因を調べるときの手がかり(どのエラーだったか) */}
+            <p data-error-detail style={{ color: '#999', fontSize: 11, marginBottom: 16, wordBreak: 'break-all' }}>{String(this.state.error?.message ?? this.state.error).slice(0, 200)}</p>
             <button
               onClick={() => { this.setState({ error: null }); window.location.reload(); }}
               style={{ padding: '10px 28px', background: '#0193be', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 14, fontWeight: 'bold' }}
