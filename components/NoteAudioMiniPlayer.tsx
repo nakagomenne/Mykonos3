@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 
 const POS_KEY = 'mykonos_note_audio_pos';
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const WIDTH = 320;
+const WIDTH = 360;
 
 interface Current { src: string; name: string }
 
@@ -26,7 +26,7 @@ function fmt(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-function clampPos(x: number, y: number, w = WIDTH, h = 124) {
+function clampPos(x: number, y: number, w = WIDTH, h = 92) {
   const maxX = Math.max(8, window.innerWidth - w - 8);
   const maxY = Math.max(8, window.innerHeight - h - 8);
   return { x: Math.min(Math.max(8, x), maxX), y: Math.min(Math.max(8, y), maxY) };
@@ -37,7 +37,7 @@ function loadPos(): { x: number; y: number } {
     const raw = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
     if (raw && typeof raw.x === 'number' && typeof raw.y === 'number') return clampPos(raw.x, raw.y);
   } catch { /* 覚えていなければ、右下に出す */ }
-  return clampPos(window.innerWidth - WIDTH - 24, window.innerHeight - 124 - 24);
+  return clampPos(window.innerWidth - WIDTH - 24, window.innerHeight - 92 - 24);
 }
 
 const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode }) => {
@@ -209,6 +209,9 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
     changeRate(RATES[at < 0 || at >= RATES.length - 1 ? 0 : (Math.abs(RATES[at] - rate) < 0.001 ? at + 1 : at)]);
   };
   const pct = duration ? Math.min(100, (time / duration) * 100) : 0;
+  const track = d ? 'rgba(255,255,255,0.25)' : '#cbd5e1';
+  /** 再生/停止と速さのボタン(同じ大きさの丸) */
+  const round = 'inline-flex items-center justify-center w-9 h-9 rounded-full flex-shrink-0 cursor-pointer transition';
 
   return createPortal(
     <div
@@ -221,31 +224,31 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       style={{ position: 'fixed', left: pos.x, top: pos.y, width: WIDTH, maxWidth: 'calc(100vw - 16px)', zIndex: 2147483000, touchAction: 'none' }}
-      className={`select-none cursor-grab active:cursor-grabbing rounded-2xl shadow-2xl px-3 pt-3 pb-2.5 text-white bg-[#0193be] ${d ? 'ring-1 ring-white/20' : ''}`}
+      className={`select-none cursor-grab active:cursor-grabbing rounded-2xl shadow-2xl border-[3px] border-[#0193be] p-2 ${d ? 'bg-[#1a2234] text-slate-100' : 'bg-white text-slate-700'}`}
     >
       <style>{`
         .note-audio-mini-seek { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 9999px; outline: none; cursor: pointer; }
-        .note-audio-mini-seek::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; border-radius: 9999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-        .note-audio-mini-seek::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: 9999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-        .note-audio-mini-seek:focus-visible { box-shadow: 0 0 0 2px rgba(255,255,255,0.6); }
+        .note-audio-mini-seek::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; border-radius: 9999px; background: #0193be; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+        .note-audio-mini-seek::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: 9999px; background: #0193be; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+        .note-audio-mini-seek:focus-visible { box-shadow: 0 0 0 2px rgba(1,147,190,0.4); }
       `}</style>
-      {/* 名前(枠つき。長いときは後ろを省く)と、閉じる */}
+      {/* 1列目: 名前(青い地に白い文字。長いときは後ろを省く)と、閉じる */}
       <div className="flex items-center gap-1.5">
         <span
           data-note-audio-mini-name
           title={current.name}
-          className="flex-1 min-w-0 truncate text-xs font-semibold rounded-md border border-white/50 bg-white/10 px-2 py-1"
+          className="flex-1 min-w-0 truncate text-xs font-semibold rounded-md bg-[#0193be] text-white px-2.5 py-1"
         >{current.name}</span>
         <button
           data-note-audio-mini-close
           onClick={stop}
           aria-label="音声を止めて閉じる"
           title="音声を止めて閉じる"
-          className="inline-flex items-center justify-center w-6 h-6 rounded-md text-lg leading-none cursor-pointer hover:bg-white/20 transition flex-shrink-0"
+          className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-lg leading-none cursor-pointer transition flex-shrink-0 ${d ? 'text-slate-300 hover:bg-white/10' : 'text-slate-500 hover:bg-slate-100'}`}
         >×</button>
       </div>
-      {/* 再生する場所と、時間 */}
-      <div className="mt-2.5 flex items-center gap-2">
+      {/* 2列目: 再生する場所・時間・再生/停止・速さ */}
+      <div className="mt-2 flex items-center gap-2">
         <input
           type="range"
           data-note-audio-mini-seek
@@ -257,21 +260,17 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
           onChange={e => seek(Number(e.target.value))}
           aria-label="再生する場所"
           className="note-audio-mini-seek flex-1 min-w-0"
-          style={{ background: `linear-gradient(to right, #fff ${pct}%, rgba(255,255,255,0.35) ${pct}%)` }}
+          style={{ background: `linear-gradient(to right, #0193be ${pct}%, ${track} ${pct}%)` }}
         />
-        <span data-note-audio-mini-time className="text-[11px] tabular-nums whitespace-nowrap flex-shrink-0 opacity-90">
+        <span data-note-audio-mini-time className={`text-[11px] tabular-nums whitespace-nowrap flex-shrink-0 ${d ? 'text-slate-300' : 'text-slate-500'}`}>
           {fmt(time)} / {fmt(duration)}
         </span>
-      </div>
-      {/* 真ん中に再生/停止、その右に速さ */}
-      <div className="mt-2 grid items-center gap-2" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
-        <span />
         <button
           data-note-audio-mini-toggle={playing ? 'playing' : 'paused'}
           onClick={toggle}
           aria-label={playing ? '一時停止' : '再生'}
           title={playing ? '一時停止' : '再生'}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white text-[#0193be] hover:bg-white/90 shadow cursor-pointer transition"
+          className={`${round} text-white bg-[#0193be] hover:bg-[#017a9c]`}
         >
           {playing ? (
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
@@ -284,7 +283,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
           onClick={nextRate}
           aria-label={`再生の速さ ${rate}倍(押すと変わります)`}
           title="再生の速さ(押すたびに 0.5 → 0.75 → 1 → 1.25 → 1.5 → 2倍 と変わります)"
-          className="justify-self-start inline-flex items-center justify-center min-w-[3rem] h-7 px-2 rounded-full border border-white/50 bg-white/10 hover:bg-white/25 text-xs font-bold tabular-nums cursor-pointer transition"
+          className={`${round} border-2 border-[#0193be] text-[#0193be] text-[10px] font-bold tabular-nums ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
         >{rate}x</button>
       </div>
     </div>,
