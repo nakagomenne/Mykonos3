@@ -9,7 +9,8 @@
 //     777回に1回は「carnival」(RARE_CHANCE と CARNIVAL_CHANCE で決める)
 //   - 粒やハートは、いちばん近い [data-mikopos-header] の中に出す(その外にははみ出さない)
 //     ただし「carnival」だけは別格で、画面全体を使う(花火などは画面にかぶせた透明な板の上に出す)。
-//     Mykonos 側のヘッダー・フッターも虹色になり、ヘッダーのボタンやステータスの丸も踊る。押す操作のじゃまはしない。
+//     Mykonos 側のヘッダー・フッターも Mikopos の色(ピンク〜紫〜藍)に変わって、その中を光や星が流れ、
+//     ヘッダーのボタンやステータスの丸も踊る。押す操作のじゃまはしない。
 //     終わったとき・途中でパネルを閉じたときは、足したものを全部消して元に戻す
 //   - OS の「動きを減らす」がオンの人には流さない
 //   - 動きを確かめるときは、ブラウザのコンソールで window.__mikoposRare = 'fire' などと入れると、
@@ -28,7 +29,8 @@ export const MIKOPOS_RARE_ANIMATIONS = ['fire', 'confetti', 'heart', 'disco', 'c
  * star     : 流れ星が3本続けて流れ、通った文字が金色にきらめく。しめは星空のまたたきと大きな星
  * (ここまでの6つは、見出しの帯と、そのすぐ下(パネルの上のほう)までを使う)
  * carnival : ほかよりずっと派手で長い(約10秒)。文字が力をためて四方に飛び散り、画面全体に打ち上げ花火・紙ふぶき・
- *            クラッカー・ハート・流れ星が出る。ヘッダーとフッターは虹色に流れ、ヘッダーのボタンとステータスの丸が踊る。
+ *            クラッカー・ハート・流れ星が出る。ヘッダーとフッターは Mikopos の色に変わり、その中を光・星・ハートが流れる。
+ *            ヘッダーのボタンとステータスの丸も踊る。
  *            文字は大きく色つきで戻ってきて踊り、最後は全員でジャンプして花火の一斉打ち上げ
  */
 export type MikoposRareAnimation = typeof MIKOPOS_RARE_ANIMATIONS[number];
@@ -605,7 +607,7 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
         }
       });
 
-      // 5. Mykonos 側: ヘッダーとフッターが虹色に流れ、ヘッダーのボタンとステータスの丸が踊る
+      // 5. Mykonos 側: ヘッダーとフッターが Mikopos の色に変わり、その中を光・星・ハートが流れる。ボタンとステータスの丸も踊る
       const span = T.end - T.blast;
       const appHeader = document.querySelector<HTMLElement>('[data-app-header]');
       const paint = (bar: HTMLElement | null | undefined) => {
@@ -613,12 +615,56 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
         const ov = document.createElement('div');
         ov.setAttribute('data-mikopos-carnival', 'bar');
         ov.setAttribute('aria-hidden', 'true');
-        Object.assign(ov.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', opacity: '0', backgroundImage: `linear-gradient(90deg, ${[...RAINBOW, ...RAINBOW, RAINBOW[0]].join(',')})`, backgroundSize: '200% 100%' });
+        // Mikopos のテーマカラー(ピンク → 紫 → 藍)。横に流れながら、明るさと色合いがゆっくり移り変わる
+        Object.assign(ov.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', overflow: 'hidden', pointerEvents: 'none', opacity: '0', backgroundImage: 'linear-gradient(90deg, #f472b6, #a855f7, #6366f1, #a855f7, #f472b6, #a855f7, #6366f1, #a855f7, #f472b6)', backgroundSize: '200% 100%' });
         // 背景の層のすぐ上・中身の下に差し込む(文字やボタンは隠さない)
         bar.insertBefore(ov, bar.children[1] ?? null);
         extRef.current.els.push(ov);
-        keep(ov.animate([{ opacity: 0, offset: 0 }, { opacity: 0.9, offset: 0.05 }, { opacity: 0.9, offset: 0.88 }, { opacity: 0, offset: 1 }], { duration: span, delay: T.blast, easing: 'linear' }));
-        keep(ov.animate([{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], { duration: 1500, delay: T.blast, iterations: Math.ceil(span / 1500), easing: 'linear' }));
+        keep(ov.animate([{ opacity: 0, offset: 0 }, { opacity: 1, offset: 0.05 }, { opacity: 1, offset: 0.88 }, { opacity: 0, offset: 1 }], { duration: span, delay: T.blast, easing: 'linear' }));
+        keep(ov.animate([{ backgroundPosition: '100% 0' }, { backgroundPosition: '0% 0' }], { duration: 2600, delay: T.blast, iterations: Math.ceil(span / 2600), easing: 'linear' }));
+        keep(ov.animate([
+          { filter: 'brightness(1) saturate(1) hue-rotate(0deg)' },
+          { filter: 'brightness(1.28) saturate(1.25) hue-rotate(-22deg)' },
+          { filter: 'brightness(.78) saturate(1.1) hue-rotate(18deg)' },
+          { filter: 'brightness(1.15) saturate(1.3) hue-rotate(-10deg)' },
+          { filter: 'brightness(1) saturate(1) hue-rotate(0deg)' },
+        ], { duration: 3000, delay: T.blast, iterations: Math.ceil(span / 3000), easing: 'ease-in-out' }));
+
+        // 帯の中を流れるもの
+        const bw = bar.clientWidth;
+        const bh = bar.clientHeight;
+        const stopAt = T.end - 2600; // これより後には新しく出さない(消える前に流れ終わるように)
+        // 光のすじが、斜めにさっと横切る
+        for (let t = T.blast + 150, n = 0; t < stopAt + 1200; t += 1050, n++) {
+          const beam = document.createElement('div');
+          const wide = n % 3 === 0 ? 120 : 60;
+          Object.assign(beam.style, { position: 'absolute', left: '0', top: '-20%', width: `${wide}px`, height: '140%', opacity: '0', background: 'linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.75), rgba(255,255,255,0))' });
+          ov.appendChild(beam);
+          const back = n % 2 === 1;
+          beam.animate([
+            { transform: `translateX(${back ? bw + 60 : -wide - 60}px) skewX(-22deg)`, opacity: 0.9 },
+            { transform: `translateX(${back ? -wide - 60 : bw + 60}px) skewX(-22deg)`, opacity: 0.9 },
+          ], { duration: 950, delay: t, easing: 'ease-in-out' });
+        }
+        // 星・キラキラ・ハート・光の粒が、左右から流れていく
+        const glyphs = ['✦', '★', '♥', '✦', ''];
+        const tints = ['#ffffff', '#fde047', '#fecdd3', '#a5f3fc', '#fef9c3'];
+        const flow = Math.round(Math.min(110, bw / 11));
+        for (let k = 0; k < flow; k++) {
+          const back = k % 3 === 0;
+          const g = glyphs[k % glyphs.length];
+          const y = rand(6, Math.max(8, bh - 6));
+          particle(back ? bw + 20 : -20, y, { host: ov, char: g || undefined, size: g ? rand(10, Math.min(22, bh * 0.5)) : rand(3, 6), color: tints[k % tints.length], dx: (back ? -1 : 1) * (bw + 40), dy: rand(-6, 6), rot: g ? rand(-360, 360) : 0, s0: 0.8, s1: 1.2, dur: rand(1700, 2600), delay: rand(T.blast, stopAt), ease: 'linear' });
+        }
+        // ところどころで、小さく弾ける
+        for (let t = T.blast + 300, n = 0; t < stopAt + 1500; t += 420, n++) {
+          later(() => {
+            const x = rand(20, bw - 20);
+            const y = rand(bh * 0.3, bh * 0.7);
+            particle(x, y, { host: ov, ring: true, size: 14, color: '#fff', s0: 0.3, s1: 3, dur: 520 });
+            burst(x, y, 9, Math.max(22, bh * 0.6), { host: ov, dur: 620, size: 4, color: tints[n % tints.length] });
+          }, t);
+        }
       };
       paint(appHeader?.closest('header') as HTMLElement | null | undefined);
       paint(document.querySelector<HTMLElement>('footer'));
