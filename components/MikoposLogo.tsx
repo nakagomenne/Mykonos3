@@ -16,12 +16,13 @@ import { SpeechBubbleIcon } from './icons';
 
 export const MIKOPOS_RARE_ANIMATIONS = ['fire', 'confetti', 'heart', 'disco', 'coaster', 'star', 'carnival'] as const;
 /**
- * fire     : 文字が打ち上がって消え、花火が弾けてから戻ってくる
- * confetti : 紙ふぶきが降って、文字が順番に跳ねる
- * heart    : 文字が順にピンクに脈打ち、ハートが浮かび上がる
- * disco    : 文字が色を変えながら、互い違いに踊る
- * coaster  : 1文字ずつ順番に宙返りして着地する
- * star     : 星が左から右へ流れ、通った文字が金色にきらめく
+ * fire     : 文字が打ち上がって消え、花火が7発弾けて、文字が色つきで戻る。しめは金色の輪とキラキラ
+ * confetti : 左右からクラッカーが鳴って紙ふぶきが降り、文字が跳ねる。しめは全員でジャンプ
+ * heart    : 文字が順にピンクに脈打ち、ハートがあふれる。しめは大きなハートがふくらんで、文字がきゅんと脈打つ
+ * disco    : ライトが行き交う中、文字が色を変えながら踊る。しめは全員で決めポーズ
+ * coaster  : 1文字ずつ宙返り → 全員で大波に乗る。しめは全員そろって1回転
+ * star     : 流れ星が3本続けて流れ、通った文字が金色にきらめく。しめは星空のまたたきと大きな星
+ * (ここまでの6つは、見出しの帯と、そのすぐ下(パネルの上のほう)までを使う)
  * carnival : ほかよりずっと派手。文字が力をためて四方に飛び散り、パネル全体に花火・紙ふぶき・ハート・流れ星が出て、
  *            文字が大きく色つきで戻ってくる(約4.5秒)
  */
@@ -31,6 +32,7 @@ export type MikoposRareAnimation = typeof MIKOPOS_RARE_ANIMATIONS[number];
 const RARE_CHANCE = 1 / 8;
 const LETTERS = 'Mikopos'.split('');
 const COLORS = ['#fde047', '#f9a8d4', '#a5f3fc', '#bbf7d0', '#fdba74', '#ffffff', '#c4b5fd'];
+const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6'];
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -257,85 +259,217 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
     const first = center(chars[0]);
     const last = center(chars[chars.length - 1]);
 
-    if (kind === 'fire') {
+    // 6つのスペシャルが使う場所: パネルの上のほう(見出しの帯と、そのすぐ下)
+    const top = panel() ?? st;
+    const topW = top.clientWidth;
+    const topH = Math.min(top.clientHeight, 170);
+    const mid = center(chars[Math.floor(chars.length / 2)]);
+    const midTop = center(chars[Math.floor(chars.length / 2)], top);
+    /** しめ: 文字が左から順に光って波打ち、キラキラが出る */
+    const shimmer = (delay: number, color = '#fde047', glyph = '✦') => later(() => {
       chars.forEach((el, i) => {
         el.animate([
-          { transform: 'none', opacity: 1 },
-          { transform: 'translateY(-34px) scale(.3)', opacity: 0, offset: 0.25 },
-          { transform: 'translateY(-34px) scale(.3)', opacity: 0, offset: 0.7 },
-          { transform: 'scale(1.3)', opacity: 1, offset: 0.88 },
-          { transform: 'none', opacity: 1 },
-        ], { duration: 1900, delay: i * 40, easing: 'ease-in-out' });
+          { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          { transform: `translateY(-9px) scale(1.22) rotate(${i % 2 ? 6 : -6}deg)`, color, textShadow: '0 0 14px rgba(255,255,255,.9)' },
+          { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+        ], { duration: 420, delay: i * 55, easing: 'ease-in-out' });
       });
-      [0, 3, 6, 2, 5].forEach((n, j) => {
+      for (let j = 0; j < 8; j++) {
+        particle(rand(first.x - 12, last.x + 12), rand(first.y - 18, first.y + 16), { char: glyph, size: rand(10, 17), color, s0: 0, s1: 1.5, rot: 90, dur: 650, delay: j * 70 });
+      }
+    }, delay);
+
+    if (kind === 'fire') {
+      // 打ち上げ(火の粉を引きながら上へ) → 花火7発 → 色つきで戻る → しめ
+      chars.forEach((el, i) => {
+        el.animate([
+          { transform: 'none', opacity: 1, color: '#fff' },
+          { transform: 'translateY(-40px) scale(.3)', opacity: 0, color: '#fde047', offset: 0.2 },
+          { transform: 'translateY(-40px) scale(.3)', opacity: 0, offset: 0.68 },
+          { transform: 'translateY(5px) scale(1.5)', opacity: 1, color: RAINBOW[i % RAINBOW.length], offset: 0.82 },
+          { transform: 'translateY(-4px) scale(1.1)', color: RAINBOW[i % RAINBOW.length], offset: 0.91 },
+          { transform: 'none', opacity: 1, color: '#fff' },
+        ], { duration: 2300, delay: i * 45, easing: 'ease-in-out' });
+        const p = center(el);
+        for (let k = 0; k < 4; k++) {
+          particle(p.x + rand(-3, 3), p.y, { size: 3, color: k % 2 ? '#fde047' : '#fb923c', dy: -rand(18, 40), s1: 0, dur: 380, delay: i * 45 + k * 45 });
+        }
+      });
+      for (let j = 0; j < 7; j++) {
         later(() => {
-          const p = center(chars[n % chars.length]);
-          burst(p.x, p.y - rand(2, 14), 16, rand(34, 54), { dur: 900, s1: 0.3 });
-        }, 380 + j * 190);
-      });
+          const x = rand(24, topW - 24);
+          const y = rand(18, topH - 20);
+          particle(x, y, { host: top, ring: true, size: 20, color: RAINBOW[j % RAINBOW.length], s0: 0.3, s1: 4.5, dur: 650 });
+          for (let n = 0; n < 18; n++) {
+            const a = Math.PI * 2 * n / 18 + rand(-0.2, 0.2);
+            const q = rand(30, 68);
+            particle(x, y, { host: top, dx: Math.cos(a) * q, dy: Math.sin(a) * q + 10, color: n % 3 ? RAINBOW[(j + n) % RAINBOW.length] : '#fff', size: rand(4, 7), s1: 0.3, dur: rand(750, 1100) });
+          }
+        }, 420 + j * 200);
+      }
+      later(() => {
+        particle(mid.x, mid.y, { ring: true, size: 40, color: '#fde047', s0: 0.3, s1: 5, dur: 700 });
+        burst(mid.x, mid.y, 14, 80, { dur: 700 });
+      }, 2500);
+      shimmer(2650);
     } else if (kind === 'confetti') {
-      const n = Math.round(Math.min(46, width / 8));
+      // 左右からクラッカー → 紙ふぶきが降る中で跳ねる → しめは全員でジャンプ
+      [0, 1].forEach(side => {
+        const ox = side ? topW - 6 : 6;
+        const oy = Math.min(topH - 10, 78);
+        particle(ox, oy, { host: top, ring: true, size: 18, s0: 0.4, s1: 4, dur: 500, delay: side * 180 });
+        for (let n = 0; n < 26; n++) {
+          particle(ox, oy, { host: top, dx: (side ? -1 : 1) * rand(30, topW * 0.6), dy: rand(-70, 60), rot: rand(-720, 720), square: true, size: rand(5, 8), height: rand(8, 13), color: RAINBOW[n % RAINBOW.length], dur: rand(900, 1500), delay: side * 180 + rand(0, 120) });
+        }
+      });
+      const n = Math.round(Math.min(56, width / 6.5));
       for (let i = 0; i < n; i++) {
-        particle(rand(0, width), -10, { dy: height + rand(20, 50), dx: rand(-40, 40), rot: rand(-540, 540), square: true, size: rand(5, 8), height: rand(8, 13), color: COLORS[i % COLORS.length], dur: rand(1100, 1900), delay: rand(0, 500), ease: 'linear' });
+        particle(rand(0, topW), -10, { host: top, dy: topH + rand(10, 40), dx: rand(-40, 40), rot: rand(-540, 540), square: true, size: rand(5, 8), height: rand(8, 13), color: COLORS[i % COLORS.length], dur: rand(1200, 2000), delay: rand(300, 1300), ease: 'linear' });
       }
       chars.forEach((el, i) => {
         el.animate([
           { transform: 'none' },
-          { transform: `translateY(-12px) rotate(${i % 2 ? 10 : -10}deg)` },
+          { transform: `translateY(-13px) rotate(${i % 2 ? 11 : -11}deg)`, color: RAINBOW[i % RAINBOW.length] },
+          { transform: 'none', color: '#fff' },
+          { transform: `translateY(-8px) rotate(${i % 2 ? -8 : 8}deg)`, color: RAINBOW[(i + 3) % RAINBOW.length] },
+          { transform: 'none', color: '#fff' },
+          { transform: `translateY(-5px) rotate(${i % 2 ? 5 : -5}deg)` },
           { transform: 'none' },
-          { transform: `translateY(-6px) rotate(${i % 2 ? -6 : 6}deg)` },
-          { transform: 'none' },
-        ], { duration: 900, delay: 200 + i * 70, easing: 'ease-in-out' });
+        ], { duration: 1500, delay: 200 + i * 70, easing: 'ease-in-out' });
       });
+      later(() => {
+        chars.forEach((el, i) => {
+          el.animate([
+            { transform: 'none', color: '#fff' },
+            { transform: 'translateY(4px) scale(1.12,.8)', offset: 0.2 },
+            { transform: `translateY(-18px) scale(1.2) rotate(${i % 2 ? 8 : -8}deg)`, color: '#fde047', offset: 0.55 },
+            { transform: 'translateY(3px) scale(1.1,.86)', offset: 0.85 },
+            { transform: 'none', color: '#fff' },
+          ], { duration: 620, easing: 'ease-out' });
+        });
+        later(() => {
+          burst(first.x - 6, first.y, 10, 44, { dur: 650 });
+          burst(last.x + 6, last.y, 10, 44, { dur: 650 });
+        }, 330);
+      }, 2200);
     } else if (kind === 'heart') {
+      // 順にピンクに脈打つ → ハートがあふれる → しめは大きなハートと「きゅん」
       chars.forEach((el, i) => {
         el.animate([
           { transform: 'none', color: '#fff' },
-          { transform: 'scale(1.35)', color: '#fecdd3' },
+          { transform: 'scale(1.4)', color: '#fecdd3' },
           { transform: 'none', color: '#fff' },
-          { transform: 'scale(1.2)', color: '#fecdd3' },
+          { transform: 'scale(1.22)', color: '#fecdd3' },
           { transform: 'none', color: '#fff' },
         ], { duration: 900, delay: i * 90, easing: 'ease-in-out' });
-        const p = center(el);
-        for (let k = 0; k < 3; k++) {
-          particle(p.x + rand(-8, 8), p.y, { char: '♥', size: rand(12, 19), color: k % 2 ? '#fff' : '#fecdd3', dy: rand(-60, -40), dx: rand(-16, 16), rot: rand(-25, 25), s0: 0.4, s1: 1.2, dur: rand(1100, 1500), delay: i * 90 + k * 220, ease: 'ease-out' });
+        const p = center(el, top);
+        for (let k = 0; k < 4; k++) {
+          particle(p.x + rand(-8, 8), p.y, { host: top, char: '♥', size: rand(12, 22), color: k % 2 ? '#fff' : (k === 0 ? '#f472b6' : '#fecdd3'), dy: rand(-34, 105), dx: rand(-46, 60), rot: rand(-30, 30), s0: 0.3, s1: 1.25, dur: rand(1100, 1600), delay: i * 90 + k * 190, ease: 'ease-out' });
         }
       });
+      later(() => {
+        particle(midTop.x, midTop.y, { host: top, char: '♥', size: 76, color: '#fecdd3', s0: 0.15, s1: 1.5, dur: 950, ease: 'ease-out' });
+        particle(mid.x, mid.y, { ring: true, size: 40, color: '#fecdd3', s0: 0.3, s1: 5, dur: 750 });
+        for (let k = 0; k < 10; k++) {
+          const a = Math.PI * 2 * k / 10;
+          particle(midTop.x, midTop.y, { host: top, char: '♥', size: rand(10, 15), color: k % 2 ? '#fff' : '#f472b6', dx: Math.cos(a) * rand(50, 85), dy: Math.sin(a) * rand(34, 60), s0: 0.4, s1: 1.1, dur: 800 });
+        }
+        chars.forEach(el => {
+          el.animate([
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+            { transform: 'scale(1.3)', color: '#fecdd3', textShadow: '0 0 14px rgba(255,255,255,.9)' },
+            { transform: 'scale(1.02)', color: '#fff' },
+            { transform: 'scale(1.22)', color: '#fecdd3', textShadow: '0 0 10px rgba(255,255,255,.8)' },
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          ], { duration: 760, easing: 'ease-in-out' });
+        });
+      }, 1750);
     } else if (kind === 'disco') {
+      // ライトが行き交う中で踊る → しめは全員で決めポーズ
       chars.forEach((el, i) => {
         const up = i % 2 ? 1 : -1;
         const frames: Keyframe[] = [{ transform: 'none', color: '#fff' }];
-        for (let k = 1; k <= 8; k++) {
+        for (let k = 1; k <= 12; k++) {
           frames.push({
-            transform: `translateY(${k % 2 ? up * 6 : -up * 6}px) rotate(${k % 2 ? up * 14 : -up * 14}deg) scale(${k % 2 ? 1.12 : 1})`,
-            color: COLORS[(i + k) % COLORS.length],
+            transform: `translateY(${k % 2 ? up * 7 : -up * 7}px) rotate(${k % 2 ? up * 15 : -up * 15}deg) scale(${k % 2 ? 1.15 : 1})`,
+            color: RAINBOW[(i + k) % RAINBOW.length],
+            textShadow: k % 2 ? '0 0 10px rgba(255,255,255,.8)' : '0 0 0 rgba(255,255,255,0)',
           });
         }
-        frames.push({ transform: 'none', color: '#fff' });
-        el.animate(frames, { duration: 2000, easing: 'ease-in-out' });
+        frames.push({ transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' });
+        el.animate(frames, { duration: 2600, easing: 'ease-in-out' });
       });
-      for (let j = 0; j < 18; j++) {
-        particle(rand(0, width), rand(0, height), { size: rand(3, 6), color: COLORS[j % COLORS.length], s0: 0, s1: 2.4, dur: 500, delay: j * 100 });
+      const LIGHTS = ['rgba(253,224,71,.4)', 'rgba(56,189,248,.4)', 'rgba(244,114,182,.45)', 'rgba(74,222,128,.4)', 'rgba(255,255,255,.35)', 'rgba(251,146,60,.4)'];
+      LIGHTS.forEach((c, j) => {
+        const fromLeft = j % 2 === 0;
+        particle(fromLeft ? -40 : width - 30, rand(-20, height - 50), { size: 70, color: c, dx: (fromLeft ? 1 : -1) * (width + 20), dy: rand(-12, 12), s0: 0.8, s1: 1.2, dur: 1100, delay: j * 330, ease: 'ease-in-out' });
+      });
+      for (let j = 0; j < 30; j++) {
+        particle(rand(0, topW), rand(0, topH), { host: top, size: rand(3, 7), color: RAINBOW[j % RAINBOW.length], s0: 0, s1: 2.6, dur: 520, delay: j * 85 });
       }
+      later(() => {
+        chars.forEach((el, i) => {
+          const tilt = i % 2 ? 14 : -14;
+          el.animate([
+            { transform: 'none', color: '#fff' },
+            { transform: `translateY(-10px) rotate(${tilt}deg) scale(1.25)`, color: RAINBOW[i % RAINBOW.length], textShadow: '0 0 14px rgba(255,255,255,.95)', offset: 0.25 },
+            { transform: `translateY(-10px) rotate(${tilt}deg) scale(1.25)`, color: RAINBOW[i % RAINBOW.length], textShadow: '0 0 14px rgba(255,255,255,.95)', offset: 0.75 },
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          ], { duration: 900, easing: 'ease-out' });
+        });
+        [first, last].forEach((pt, k) => {
+          particle(pt.x + (k ? 12 : -12), pt.y - 4, { char: '★', size: 22, color: '#fde047', s0: 0.2, s1: 1.6, rot: k ? 180 : -180, dur: 800 });
+          burst(pt.x + (k ? 8 : -8), pt.y, 9, 40, { dur: 650 });
+        });
+      }, 2650);
     } else if (kind === 'coaster') {
+      // 1文字ずつ宙返り → 全員で大波に乗る → しめは全員そろって1回転
       chars.forEach((el, i) => {
         el.animate([
           { transform: 'none' },
-          { transform: 'translate(6px,-22px) rotate(180deg) scale(1.15)', offset: 0.45 },
+          { transform: 'translate(6px,-22px) rotate(180deg) scale(1.15)', color: RAINBOW[i % RAINBOW.length], offset: 0.45 },
           { transform: 'translate(0,4px) rotate(360deg) scale(.95)', offset: 0.8 },
-          { transform: 'rotate(360deg)' },
+          { transform: 'rotate(360deg)', color: '#fff' },
         ], { duration: 800, delay: i * 110, easing: 'cubic-bezier(.4,0,.2,1)' });
         later(() => {
           const p = center(el);
           burst(p.x, p.y + 9, 5, 22, { dur: 500, size: 4 });
         }, i * 110 + 640);
       });
+      later(() => {
+        chars.forEach((el, i) => {
+          el.animate([
+            { transform: 'none' },
+            { transform: 'translateY(-20px) rotate(-10deg) scale(1.15)', color: '#a5f3fc' },
+            { transform: 'translateY(8px) rotate(8deg)', color: '#fff' },
+            { transform: 'translateY(-12px) rotate(-6deg) scale(1.08)', color: '#a5f3fc' },
+            { transform: 'translateY(4px) rotate(3deg)' },
+            { transform: 'none', color: '#fff' },
+          ], { duration: 900, delay: i * 75, easing: 'ease-in-out' });
+          const p = center(el);
+          particle(p.x, p.y + 12, { size: 4, color: '#a5f3fc', dx: -rand(14, 30), dy: rand(-4, 6), s1: 0, dur: 500, delay: i * 75 + 150 });
+          particle(p.x, p.y + 12, { size: 3, color: '#fff', dx: -rand(10, 24), dy: rand(-6, 4), s1: 0, dur: 450, delay: i * 75 + 480 });
+        });
+      }, 1500);
+      later(() => {
+        chars.forEach((el, i) => {
+          el.animate([
+            { transform: 'none', color: '#fff' },
+            { transform: 'translateY(-12px) rotate(180deg) scale(1.3)', color: RAINBOW[i % RAINBOW.length], textShadow: '0 0 12px rgba(255,255,255,.9)' },
+            { transform: 'translateY(3px) rotate(360deg) scale(1.1,.88)', color: '#fff' },
+            { transform: 'rotate(360deg)', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          ], { duration: 640, easing: 'cubic-bezier(.4,0,.2,1)' });
+        });
+        later(() => {
+          particle(mid.x, mid.y, { ring: true, size: 40, s0: 0.3, s1: 5, dur: 650 });
+          burst(mid.x, mid.y, 16, 90, { dur: 750 });
+        }, 420);
+      }, 2950);
     } else if (kind === 'carnival') {
       const host = panel() ?? st;
       const W = host.clientWidth;
       const H = host.clientHeight;
       const mid = center(chars[Math.floor(chars.length / 2)], host);
-      const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6'];
 
       // 1. 力をためる(ぷるぷる震えながら大きく、金色に)
       chars.forEach((el, i) => {
@@ -415,22 +549,32 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
         }
       }, 620 + 2900 + 6 * 70 + 60);
     } else {
-      // star
-      const dur = 1100;
+      // star: 流れ星が3本 → 通った文字が金色にきらめく → しめは星空のまたたきと大きな星
+      const dur = 1000;
       const span = last.x - first.x + 90;
-      particle(first.x - 45, first.y - 20, { char: '★', size: 20, color: '#fde047', dx: span, dy: 24, rot: 360, dur, ease: 'linear', s1: 1 });
-      for (let k = 0; k < 22; k++) {
-        const t = k / 22;
-        particle(first.x - 45 + span * t, first.y - 20 + 24 * t + rand(-4, 4), { size: rand(3, 5), color: k % 2 ? '#fde047' : '#fff', dy: rand(8, 20), s1: 0, dur: 700, delay: dur * t });
-      }
-      chars.forEach((el, i) => {
-        el.animate([
-          { transform: 'none', color: '#fff' },
-          { transform: 'translateY(-6px) scale(1.25)', color: '#fde047' },
-          { transform: 'none', color: '#fef9c3', offset: 0.7 },
-          { transform: 'none', color: '#fff' },
-        ], { duration: 900, delay: 120 + i * (dur / 9), easing: 'ease-out' });
+      [{ at: 0, y: -20, size: 20 }, { at: 520, y: -8, size: 15 }, { at: 1040, y: -26, size: 24 }].forEach((sh, n) => {
+        particle(first.x - 45, first.y + sh.y, { char: '★', size: sh.size, color: '#fde047', dx: span, dy: 24, rot: 360, dur, delay: sh.at, ease: 'linear', s1: 1 });
+        for (let k = 0; k < 20; k++) {
+          const t = k / 20;
+          particle(first.x - 45 + span * t, first.y + sh.y + 24 * t + rand(-4, 4), { size: rand(3, 5), color: (k + n) % 2 ? '#fde047' : '#fff', dy: rand(8, 22), s1: 0, dur: 700, delay: sh.at + dur * t });
+        }
+        chars.forEach((el, i) => {
+          el.animate([
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+            { transform: 'translateY(-7px) scale(1.28)', color: '#fde047', textShadow: '0 0 12px rgba(255,255,255,.9)' },
+            { transform: 'none', color: '#fef9c3', offset: 0.7 },
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          ], { duration: 700, delay: sh.at + 110 + i * (dur / 9), easing: 'ease-out' });
+        });
       });
+      later(() => {
+        for (let j = 0; j < 16; j++) {
+          particle(rand(10, topW - 10), rand(8, topH - 10), { host: top, char: j % 3 ? '✦' : '★', size: rand(9, 17), color: j % 2 ? '#fde047' : '#fff', s0: 0, s1: 1.5, rot: 120, dur: rand(600, 900), delay: j * 55 });
+        }
+        particle(last.x + 14, last.y - 6, { char: '★', size: 46, color: '#fde047', s0: 0.15, s1: 1.5, rot: 200, dur: 900 });
+        particle(last.x + 14, last.y - 6, { ring: true, size: 30, color: '#fde047', s0: 0.3, s1: 4, dur: 700 });
+      }, 2250);
+      shimmer(2350);
     }
   }, [burst, center, later, letters, panel, particle, stage]);
 
