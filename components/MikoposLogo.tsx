@@ -1,12 +1,12 @@
 // ============================================================
 // Mikopos のパネルの見出し(吹き出しアイコン + 「Mikopos」のロゴ + 件数)と、そのアニメーション
 //   - パネルを開くたびに毎回、アニメーションを流す。ふだんは起動時のもの(約3秒)で、
-//     ロゴを押したときと同じ割合(8回に1回)でスペシャルになる
+//     ロゴを押したときと同じ割合でスペシャルになる
 //       1. 吹き出しが落ちてきて弾み、「・・・」を打って、ふくらむ
 //       2. 吹き出しが弾けて、文字が1つずつ飛び出して着地する
 //       3. 文字が左から順に光って波打ち、キラキラが出る
-//   - ロゴを押すと、8回に7回は起動時と同じもの、8回に1回はスペシャル(7種類のどれか)
-//     「carnival」だけは出にくい(全体で 500回に1回。RARE_WEIGHTS で決める)
+//   - ロゴを押すと、ふだんは起動時と同じもの。12回に1回は通常のスペシャル(6種類のどれか)、
+//     777回に1回は「carnival」(RARE_CHANCE と CARNIVAL_CHANCE で決める)
 //   - 粒やハートは、いちばん近い [data-mikopos-header] の中に出す(その外にははみ出さない)
 //     ただし「carnival」だけは別格で、画面全体を使う(花火などは画面にかぶせた透明な板の上に出す)。
 //     Mykonos 側のヘッダー・フッターも虹色になり、ヘッダーのボタンやステータスの丸も踊る。押す操作のじゃまはしない。
@@ -33,13 +33,10 @@ export const MIKOPOS_RARE_ANIMATIONS = ['fire', 'confetti', 'heart', 'disco', 'c
  */
 export type MikoposRareAnimation = typeof MIKOPOS_RARE_ANIMATIONS[number];
 
-/** スペシャルが出る割合 */
-const RARE_CHANCE = 1 / 8;
-/**
- * スペシャルが出るときの、種類ごとの出やすさ(数が大きいほど出やすい)。
- * carnival だけ出にくい: スペシャルのうち 250回に4回(= 62.5回に1回)、全体ではちょうど 500回に1回
- */
-const RARE_WEIGHTS: Record<MikoposRareAnimation, number> = { fire: 41, confetti: 41, heart: 41, disco: 41, coaster: 41, star: 41, carnival: 4 };
+/** 通常のスペシャル(carnival 以外の6種類)が出る割合。6種類は同じ出やすさ */
+const RARE_CHANCE = 1 / 12;
+/** carnival が出る割合(通常のスペシャルとは別わく) */
+const CARNIVAL_CHANCE = 1 / 777;
 const LETTERS = 'Mikopos'.split('');
 const COLORS = ['#fde047', '#f9a8d4', '#a5f3fc', '#bbf7d0', '#fdba74', '#ffffff', '#c4b5fd'];
 const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6'];
@@ -50,14 +47,11 @@ function pickRare(): MikoposRareAnimation | null {
   const forced = typeof window !== 'undefined' ? (window as any).__mikoposRare : undefined;
   if (forced === 'none') return null;
   if ((MIKOPOS_RARE_ANIMATIONS as readonly string[]).includes(forced)) return forced as MikoposRareAnimation;
-  if (Math.random() >= RARE_CHANCE) return null;
-  const total = MIKOPOS_RARE_ANIMATIONS.reduce((sum, k) => sum + RARE_WEIGHTS[k], 0);
-  let r = Math.random() * total;
-  for (const k of MIKOPOS_RARE_ANIMATIONS) {
-    r -= RARE_WEIGHTS[k];
-    if (r < 0) return k;
-  }
-  return MIKOPOS_RARE_ANIMATIONS[0];
+  const r = Math.random();
+  if (r < CARNIVAL_CHANCE) return 'carnival';
+  if (r >= CARNIVAL_CHANCE + RARE_CHANCE) return null;
+  const normal = MIKOPOS_RARE_ANIMATIONS.filter(k => k !== 'carnival');
+  return normal[Math.floor(Math.random() * normal.length)];
 }
 
 interface ParticleOptions {
