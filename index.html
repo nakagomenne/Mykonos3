@@ -27,6 +27,16 @@
 }
 </script>
 <style>
+  /* スマホ幅: 画面が横にグラグラ動かないようにする */
+  @media (max-width: 639px) {
+    /* 横にはみ出した部品があっても、ページごと横に動かさない(clip は、上に貼りつくヘッダーの動きを変えない) */
+    @supports (overflow-x: clip) {
+      html, body { overflow-x: clip; }
+    }
+    html, body { max-width: 100%; overscroll-behavior-x: none; }
+    /* iPhone は、文字が16pxより小さい入力欄を押すと画面を自動で拡大する(そのあと横に動くようになる)。16pxにして拡大させない */
+    input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px !important; }
+  }
   /* ── フォント ── */
   .font-inconsolata { font-family: 'Inconsolata', monospace; }
   .font-ribeye { font-family: 'Ribeye Marrow', cursive; }
