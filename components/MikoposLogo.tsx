@@ -257,14 +257,14 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
       { opacity: 1, transform: 'none' },
     ], { duration: 2500, fill: 'backwards' });
 
-    // 3. 文字が左から順に光って波打ち、キラキラが出る
+    // 3. 文字は動かさず、光だけが左から右へ流れる(文字が順に金色に光る)。あわせてキラキラが出る
     later(() => {
       chars.forEach((el, i) => {
         el.animate([
-          { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
-          { transform: `translateY(-9px) scale(1.2) rotate(${i % 2 ? 6 : -6}deg)`, color: '#fef08a', textShadow: '0 0 14px rgba(255,255,255,.9)' },
-          { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
-        ], { duration: 420, delay: i * 55, easing: 'ease-in-out' });
+          { color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          { color: '#fef08a', textShadow: '0 0 16px rgba(255,255,255,1), 0 0 6px rgba(253,224,71,.9)', offset: 0.4 },
+          { color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+        ], { duration: 520, delay: i * 70, easing: 'ease-in-out' });
       });
     }, 2250);
     later(() => {
