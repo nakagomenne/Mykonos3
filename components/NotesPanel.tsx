@@ -2044,15 +2044,20 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {/* 設定の要約(1行)。押すと、その場で変えられる */}
           {isOwner ? (
             <div className={`px-4 py-2 space-y-2 border-b ${border} ${surface2}`}>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div data-note-ownerbar className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                 <button
+                  data-note-visibility-chip
                   onClick={() => { setMoreOpen(false); setFolderOpen(false); setExpiryOpen(false); setSettingsOpen(o => !o); }}
-                  title="このノートを誰が見られるかを変更します"
+                  title="このノートを誰が見られるか・アナウンス・共同編集の設定を開きます"
                   aria-expanded={settingsOpen}
-                  className={`${chip} ${settingsOpen ? chipOn : chipIdle}`}
+                  className={`${vbtn} ${settingsOpen ? chipOn : n.isAnnouncement ? (d ? 'border-amber-600 bg-amber-900/20 text-amber-400' : 'border-amber-300 bg-amber-50 text-amber-700') : vbtnIdle}`}
                 >
                   <VisibilityIcon visibility={shown.visibility} />
                   <span className="font-bold">{VISIBILITY_LABELS[shown.visibility]}{shown.visibility === 'members' ? `(${sharedLabel(shown.sharedWith)})` : ''}</span>
+                  {n.isAnnouncement && (
+                    <><span className="opacity-60">・</span><NoteIcon name="megaphone" /><span className="font-bold">アナウンス中 {readCount}/{recipients.length}人</span><AnnounceBadges note={n} done={readCount >= recipients.length} /></>
+                  )}
+                  {n.visibility !== 'private' && n.allowEdit && <span className="font-normal opacity-80">・共同編集</span>}
                   <AccordionArrow open={settingsOpen} size={9} />
                 </button>
                 <button
@@ -2060,24 +2065,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   onClick={() => { setSettingsOpen(false); setMoreOpen(false); setExpiryOpen(false); setFolderOpen(o => !o); }}
                   title="このノートを入れるフォルダを変更します"
                   aria-expanded={folderOpen}
-                  className={`${chip} ${folderOpen ? chipOn : chipIdle}`}
+                  className={`${vbtn} ${folderOpen ? chipOn : vbtnIdle}`}
                 >
                   <NoteIcon name="folder" />
                   <span className="truncate max-w-[9rem]">{(shown.folderId && folders.find(f => f.id === shown.folderId)?.name) || 'フォルダなし'}</span>
                   <AccordionArrow open={folderOpen} size={9} />
-                </button>
-                <button
-                  onClick={() => { setSettingsOpen(false); setFolderOpen(false); setExpiryOpen(false); setMoreOpen(o => !o); }}
-                  title="アナウンス(読んだか確認する)と、共同編集の設定を開きます"
-                  aria-expanded={moreOpen}
-                  className={`${chip} ${moreOpen ? chipOn : n.isAnnouncement ? (d ? 'border-amber-600 bg-amber-900/20 text-amber-400' : 'border-amber-300 bg-amber-50 text-amber-700') : chipIdle}`}
-                >
-                  <NoteIcon name="megaphone" />
-                  {n.isAnnouncement
-                    ? <><span className="font-bold">アナウンス中 {readCount}/{recipients.length}人</span><AnnounceBadges note={n} done={readCount >= recipients.length} /></>
-                    : <span>アナウンス</span>}
-                  {n.visibility !== 'private' && <span>・共同編集{n.allowEdit ? ' オン' : ''}</span>}
-                  <AccordionArrow open={moreOpen} size={9} />
                 </button>
                 {api.expiryAvailable && (
                   <button
@@ -2085,7 +2077,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     onClick={() => { setSettingsOpen(false); setFolderOpen(false); setMoreOpen(false); setExpiryOpen(o => !o); }}
                     title="決めた日を過ぎたら、このノートを自動で削除する設定を開きます"
                     aria-expanded={expiryOpen}
-                    className={`${chip} ${expiryOpen ? chipOn : n.expiresOn ? (d ? 'border-rose-600 bg-rose-900/20 text-rose-300' : 'border-rose-300 bg-rose-50 text-rose-700') : chipIdle}`}
+                    className={`${vbtn} ${expiryOpen ? chipOn : n.expiresOn ? (d ? 'border-rose-600 bg-rose-900/20 text-rose-300' : 'border-rose-300 bg-rose-50 text-rose-700') : vbtnIdle}`}
                   >
                     <NoteIcon name="clock" />
                     {n.expiresOn ? <span className="font-bold">{formatAnnounceDue(n.expiresOn)} を過ぎたら自動削除</span> : <span>自動削除</span>}
@@ -2109,8 +2101,16 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       className={`${inputCls} w-24 !py-0.5 text-xs`}
                     />
                   </div>
-                ) : n.tags.map(t => <span key={t} className={tagCls}>#{t}</span>)}
-                {!isEditing && linkChip(n, `${chip} ${chipIdle}`)}
+                ) : (
+                  <>
+                    {linkChip(n, `${vbtn} ${vbtnIdle}`)}
+                    {n.tags.length > 0 && (
+                      <span data-note-ownerinfo className={`ml-auto flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 text-xs ${muted}`}>
+                        {n.tags.map(t => <span key={t}>#{t}</span>)}
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
 
               <NoteAccordion open={folderOpen} gap={8}>
@@ -2167,45 +2167,55 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     isDarkMode={d}
                     onChange={(v: NoteVisibility, sh: string[]) => changeVisibility(n.id, v, sh)}
                   />
-                </div>
-              </NoteAccordion>
-
-              <NoteAccordion open={moreOpen} gap={8}>
-                <div className={`rounded-lg border ${border} ${d ? 'bg-[#1a2234]' : 'bg-white'} p-3 space-y-3`}>
-                  {/* アナウンス */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    {n.visibility === 'private' ? (
-                      <>
-                        <span className="text-sm flex-1 min-w-[200px]"><NoteIcon name="megaphone" /> <b>アナウンス</b><span className={`ml-2 text-xs ${muted}`}>読んでほしい内容は、公開範囲を「自分だけ」以外にするとアナウンスできます</span></span>
-                        <button onClick={() => { setMoreOpen(false); setSettingsOpen(true); }} className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow}`}>公開範囲を変える</button>
-                      </>
-                    ) : n.isAnnouncement ? (
-                      <>
-                        <span className="text-sm font-bold text-amber-600 flex-1 min-w-[200px]"><NoteIcon name="megaphone" /> アナウンス中<span className={`ml-2 text-xs font-normal ${muted}`}>{n.announcedAt ? fmtDateTime(n.announcedAt) : ''}</span></span>
-                        <button onClick={() => setAnnounceTarget(n)} disabled={editDirty} className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`} title={editDirty ? '先に「保存」してください' : '内容を直したときなど、全員にもう一度確認してもらいます(確認状況はリセットされます)'}>再アナウンスする</button>
-                        <button
-                          onClick={() => run(async () => { await api.remindUnread(n.id); setRemindedId(n.id); })}
-                          disabled={busy || readCount >= recipients.length || remindedId === n.id}
-                          className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`}
-                          title="まだ確認していない人にだけ、もう一度通知します(確認済みの人には届かず、確認状況もそのままです)"
-                        >{remindedId === n.id ? '再通知しました' : '未確認の人に再通知'}</button>
-                        <button onClick={() => run(() => api.unannounce(n.id))} disabled={editDirty} className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`}>アナウンスをやめる</button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-sm flex-1 min-w-[200px]"><NoteIcon name="megaphone" /> <b>アナウンス</b><span className={`ml-2 text-xs ${muted}`}>通知を送り、誰が読んだかを確認できます</span></span>
-                        <button onClick={() => setAnnounceTarget(n)} disabled={editDirty} title={editDirty ? '先に「保存」してください' : undefined} className="text-sm px-4 py-1.5 rounded-md font-bold text-white bg-amber-500 hover:bg-amber-600 disabled:opacity-50"><NoteIcon name="megaphone" /> アナウンスする</button>
-                      </>
+                  {/* アナウンス(チェックを入れると、通知を送って、誰が読んだかを確認できる) */}
+                  <div data-note-announce-row className={`pt-3 mt-1 border-t ${border} space-y-2`}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <label className={`flex flex-wrap items-center gap-x-2 gap-y-1 flex-1 min-w-[200px] ${n.visibility === 'private' || editDirty ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                        <input
+                          type="checkbox"
+                          data-note-announce-check
+                          checked={n.isAnnouncement}
+                          disabled={busy || editDirty || n.visibility === 'private'}
+                          onChange={ev => {
+                            // 入れる: 重要・期限を選ぶ確認の画面を出す(そこで決めるまでは、チェックは付かない) / 外す: アナウンスをやめる
+                            if (ev.target.checked) setAnnounceTarget(n);
+                            else void run(() => api.unannounce(n.id));
+                          }}
+                          className="w-4 h-4 accent-amber-500"
+                        />
+                        <span className={`text-sm ${n.visibility === 'private' ? 'opacity-50' : n.isAnnouncement ? 'text-amber-600' : ''}`}><NoteIcon name="megaphone" /> <b>{n.isAnnouncement ? 'アナウンス中' : 'アナウンスする'}</b></span>
+                        <span className={`text-xs ${muted}`}>
+                          {n.visibility === 'private'
+                            ? '「非公開」のままではアナウンスできません。上で、見られる人を選んでください'
+                            : editDirty
+                              ? '先に「保存」してください'
+                              : n.isAnnouncement
+                                ? <>{n.announcedAt ? `${fmtDateTime(n.announcedAt)} から。` : ''}チェックを外すと、アナウンスをやめます</>
+                                : '見られる人に通知を送り、誰が読んだかを確認できます'}
+                        </span>
+                      </label>
+                      {n.visibility !== 'private' && n.isAnnouncement && (
+                        <>
+                          <button onClick={() => setAnnounceTarget(n)} disabled={editDirty} className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`} title={editDirty ? '先に「保存」してください' : '内容を直したときなど、全員にもう一度確認してもらいます(確認状況はリセットされます)'}>再アナウンスする</button>
+                          <button
+                            onClick={() => run(async () => { await api.remindUnread(n.id); setRemindedId(n.id); })}
+                            disabled={busy || readCount >= recipients.length || remindedId === n.id}
+                            className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow} disabled:opacity-50`}
+                            title="まだ確認していない人にだけ、もう一度通知します(確認済みの人には届かず、確認状況もそのままです)"
+                          >{remindedId === n.id ? '再通知しました' : '未確認の人に再通知'}</button>
+                        </>
+                      )}
+                    </div>
+                    {n.isAnnouncement && (
+                      <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} defaultOpen />
                     )}
                   </div>
-                  {n.isAnnouncement && (
-                    <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} defaultOpen />
-                  )}
                   {/* 共同編集 */}
                   {n.visibility !== 'private' && (
                     <label className={`pt-3 border-t ${border} flex flex-wrap items-center gap-x-2 gap-y-1 cursor-pointer`}>
                       <input
                         type="checkbox"
+                        data-note-allow-edit
                         checked={n.allowEdit}
                         disabled={busy}
                         onChange={ev => { const on = ev.target.checked; void run(() => api.saveNote(n.id, { allowEdit: on })); }}
@@ -2235,6 +2245,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   )}
                 </div>
               </NoteAccordion>
+
             </div>
           ) : (
             <div className={`px-4 py-2 border-b ${border} ${surface2}`}>
