@@ -14,7 +14,7 @@ import { MIKOPOS_LIKE } from './services/mikoposService';
 const NotesPanel = lazy(() => import('./components/NotesPanel'));
 const MoveToNoteModal = lazy(() => import('./components/MoveToNoteModal'));
 const UsageGuideModal = lazy(() => import('./components/UsageGuideModal'));
-import { DEFAULT_USERS, SUPER_ADMIN_NAMES, AVAILABILITY_STATUS_OPTIONS, AVAILABILITY_STATUS_STYLES, ADMIN_USER_NAME, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, isMaekakuToKoukaku, isChangedToHonkaku, LINE_KOUKAKU_RANKS, LINE_NEXT_RANK, isHonkakuApplicationNumber, normalizePrecheckDateTime, ELEC_RANK_OPTIONS, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD, RANK_OPTIONS } from './constants';
+import { DEFAULT_USERS, SUPER_ADMIN_NAMES, AVAILABILITY_STATUS_OPTIONS, AVAILABILITY_STATUS_STYLES, ADMIN_USER_NAME, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, isMaekakuToKoukaku, isChangedToHonkaku, LINE_KOUKAKU_RANKS, LINE_NEXT_RANK, isHonkakuApplicationNumber, normalizePrecheckDateTime, ELEC_RANK_OPTIONS, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD, RANK_OPTIONS, RANK_STYLES } from './constants';
 import CallRequestForm from './components/CallRequestForm';
 import CallDetailModal from './components/CallDetailModal';
 import Login from './components/Login';
@@ -585,6 +585,74 @@ const App: React.FC = () => {
     }
     setScheduleWarnChecked(true);
   }, [currentUser, isLoading, users, scheduleMissing]);
+
+  // ── 立て込みの確認: 「受付可」のまま、すぐ対応する案件が4件以上たまったら、「一時受付不可」にするかを聞く ──
+  //   数えるもの(自分が担当の、今日の、追客中の案件):
+  //     ・時間が「至急」「このあとOK」の、留守入電・見込
+  //     ・時間が今から90分以内の、見込
+  const [busyTick, setBusyTick] = useState(0);
+  useEffect(() => {
+    // 時計が進むと「90分以内」に入る案件が変わるので、1分ごとに数え直す
+    const timer = window.setInterval(() => setBusyTick(t => t + 1), 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const busyCalls = useMemo(() => {
+    if (!currentUser) return [] as { call: CallRequest; time: string; order: number }[];
+    const me = users.find(u => u.name === currentUser.name);
+    if (!me || me.availabilityStatus !== '受付可') return [];
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const out: { call: CallRequest; time: string; order: number }[] = [];
+    for (const c of calls) {
+      if (c.assignee !== currentUser.name || c.status !== '追客中') continue;
+      const [date, timeRaw = ''] = (c.dateTime || '').split('T');
+      if (date !== todayKey) continue;
+      const rank = String(c.rank || '');
+      const isMikomi = rank.includes('見込');
+      const time = timeRaw.replace(/\s/g, '');
+      if (time === '至急' || time === 'このあとOK') {
+        if (isMikomi || rank === '留守入電') out.push({ call: c, time, order: time === '至急' ? -2 : -1 });
+        continue;
+      }
+      if (!isMikomi) continue;
+      const m = /^(\d{1,2}):(\d{2})/.exec(time);
+      if (!m) continue;
+      const at = Number(m[1]) * 60 + Number(m[2]);
+      if (at >= nowMin && at <= nowMin + 90) out.push({ call: c, time: `${m[1].padStart(2, '0')}:${m[2]}`, order: at });
+    }
+    return out.sort((a, b) => a.order - b.order);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calls, users, currentUser, busyTick]);
+  const BUSY_THRESHOLD = 4;
+  const [busyPromptOpen, setBusyPromptOpen] = useState(false);
+  /** すでに聞いた案件(「受付可のまま」を選んだあとは、新しい案件が加わるまで、もう聞かない) */
+  const busyAskedRef = useRef<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() });
+  const busyAsked = useCallback(() => {
+    const name = currentUser?.name ?? '';
+    const now = new Date();
+    const key = `${name}|${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    if (busyAskedRef.current.key !== key) {
+      let ids: string[] = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem(`mykonos_busy_asked_${name}`) || 'null');
+        if (saved && saved.key === key && Array.isArray(saved.ids)) ids = saved.ids;
+      } catch { /* 覚えていなければ、もう一度聞く */ }
+      busyAskedRef.current = { key, ids: new Set(ids) };
+    }
+    return busyAskedRef.current;
+  }, [currentUser]);
+  const rememberBusyAsked = useCallback(() => {
+    const asked = busyAsked();
+    busyCalls.forEach(b => asked.ids.add(b.call.id));
+    try { localStorage.setItem(`mykonos_busy_asked_${currentUser?.name ?? ''}`, JSON.stringify({ key: asked.key, ids: [...asked.ids] })); } catch { /* 覚えられなくても動く */ }
+  }, [busyAsked, busyCalls, currentUser]);
+  useEffect(() => {
+    if (!currentUser || isLoading) return;
+    if (busyCalls.length < BUSY_THRESHOLD) { setBusyPromptOpen(false); return; }
+    const asked = busyAsked();
+    if (busyCalls.some(b => !asked.ids.has(b.call.id))) setBusyPromptOpen(true);
+  }, [busyCalls, currentUser, isLoading, busyAsked]);
 
   const showAnnounceDialog = !isNotesOpen && scheduleWarnChecked && !scheduleWarn && unreadForDialog.length > 0 && (hasImportantToShow || !openDialogDone);
   const closeAnnounceDialog = () => { setImportantDismissedKey(importantKey); setOpenDialogDone(true); };
@@ -5482,6 +5550,41 @@ const App: React.FC = () => {
             <p className="mt-2">このまま本日付で依頼を作成しますか？</p>
           </div>
         )}
+      </ConfirmationModal>
+
+      {/* 立て込みの確認: すぐ対応する案件がたまっているので、「一時受付不可」にするかを聞く(非稼働日・アナウンスの画面が出ている間は待つ) */}
+      <ConfirmationModal
+        isOpen={busyPromptOpen && busyCalls.length >= BUSY_THRESHOLD && scheduleWarnChecked && !scheduleWarn && !showAnnounceDialog}
+        onClose={() => { rememberBusyAsked(); setBusyPromptOpen(false); }}
+        onConfirm={() => { rememberBusyAsked(); setBusyPromptOpen(false); void handleUpdateUserStatus(currentUser.name, '一時受付不可'); }}
+        title="稼働ステータスの確認"
+        confirmLabel="一時受付不可にする"
+        cancelLabel="受付可のまま"
+      >
+        <div data-busy-prompt>
+          <p>
+            すぐに対応する案件が<strong className="text-slate-800 mx-1">{busyCalls.length}件</strong>あります。
+            稼働ステータスを<strong className="text-slate-800 mx-1">「一時受付不可」</strong>にしますか？
+          </p>
+          <p className="mt-1 text-xs text-slate-500">「一時受付不可」は、90分たつと自動で「受付可」に戻ります。</p>
+          <ul data-busy-list className="mt-3 max-h-[40vh] overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-200">
+            {busyCalls.map(({ call, time }) => (
+              <li key={call.id} data-busy-item={call.id}>
+                <button
+                  type="button"
+                  onClick={() => { rememberBusyAsked(); setBusyPromptOpen(false); handleSelectCall(call); }}
+                  title="この案件を開きます"
+                  className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-50 transition"
+                >
+                  <span className={`w-[5.5rem] flex-shrink-0 text-sm font-bold tabular-nums ${time === '至急' ? 'text-red-600' : time === 'このあとOK' ? 'text-amber-600' : 'text-slate-700'}`}>{time}</span>
+                  <span className="flex-shrink-0 text-xs font-bold rounded px-1.5 py-0.5 whitespace-nowrap" style={RANK_STYLES[call.rank] ?? { backgroundColor: '#64748b', color: '#fff' }}>{call.rank}</span>
+                  <span className="flex-1 min-w-0 truncate text-sm text-slate-800">{call.customerId}</span>
+                  <span className="flex-shrink-0 text-xs text-slate-500 truncate max-w-[6rem]">{call.requester}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </ConfirmationModal>
 
       <ConfirmationModal
