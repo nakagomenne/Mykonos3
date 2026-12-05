@@ -3760,7 +3760,7 @@ const App: React.FC = () => {
                         className="fixed z-[200] flex flex-col animate-fade-in-up"
                         style={{
                           top, right: 16,
-                          width: '26rem',
+                          width: 'min(26rem, calc(100vw - 32px))',
                           maxHeight: '78vh',
                           borderRadius: '24px',
                           overflow: 'hidden',
@@ -4562,7 +4562,7 @@ const App: React.FC = () => {
               className="transition-opacity duration-300 ease-in-out"
               style={{ opacity: isTabTransitioning ? 0 : 1 }}
             >
-            <div className="p-4">
+            <div className="p-4 max-sm:p-2">
                 {displayViewMode === 'others' && (
                   <MemberListTabs
                     members={otherMembers}
@@ -4576,7 +4576,7 @@ const App: React.FC = () => {
                   />
                 )}
 
-                <div className="my-4">
+                <div className="my-4 max-sm:my-2">
                   {displayViewMode === 'precheck' || (displayViewMode === 'others' && selectedMember === PRECHECKER_ASSIGNEE_NAME)
                      || displayViewMode === 'elec' || (displayViewMode === 'others' && selectedMember === ELEC_ASSIGNEE_NAME) ? (
                       null
@@ -4657,17 +4657,17 @@ const App: React.FC = () => {
                           style={mineGradientStyle}
                       >
                           {/* 上部：プロフィール + 基本情報 */}
-                          <div className="flex items-center gap-4 px-5 pt-5 pb-4">
+                          <div className="flex items-center gap-4 px-5 pt-5 pb-4 max-sm:gap-3 max-sm:px-3 max-sm:pt-3 max-sm:pb-3">
                               <button
                                   onClick={() => currentUserWithData && setProfilePopupUser(currentUserWithData)}
-                                  className="relative flex-shrink-0 w-24 h-24 rounded-full flex items-center justify-center transition-all duration-500 hover:scale-105"
+                                  className="relative flex-shrink-0 w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full flex items-center justify-center transition-all duration-500 hover:scale-105"
                                   style={{ boxShadow: mineRingBoxShadow }}
                                   title="プロフィールを表示"
                               >
                                   {currentUserWithData?.profilePicture ? (
-                                      <img src={currentUserWithData.profilePicture} alt={currentUser.name} className="w-24 h-24 rounded-full object-cover" />
+                                      <img src={currentUserWithData.profilePicture} alt={currentUser.name} className="w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full object-cover" />
                                   ) : (
-                                      <div className="w-24 h-24 rounded-full bg-slate-200 flex items-center justify-center">
+                                      <div className="w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full bg-slate-200 flex items-center justify-center">
                                           <UserIcon className="w-12 h-12 text-[#0193be]/80" />
                                       </div>
                                   )}
@@ -4732,7 +4732,7 @@ const App: React.FC = () => {
                                       </button>
                                   )}
                                   <div className="flex items-center gap-2 flex-wrap">
-                                      <h2 className={`text-4xl font-black tracking-tight transition-colors duration-500 ${mineTextColor}`}>{currentUser.name}</h2>
+                                      <h2 className={`text-4xl max-sm:text-3xl font-black tracking-tight transition-colors duration-500 ${mineTextColor}`}>{currentUser.name}</h2>
                                       <span className="relative inline-flex">
                                         <button
                                             data-my-schedule-button
@@ -4773,9 +4773,9 @@ const App: React.FC = () => {
                               </div>
                           </div>
                           {/* 区切り線 */}
-                          <div className={`mx-5 border-t ${mineDivider}`} />
+                          <div className={`mx-5 max-sm:mx-3 border-t ${mineDivider}`} />
                           {/* 下部：カウンターゾーン */}
-                          <div className="grid grid-cols-3 gap-2 px-5 py-2">
+                          <div className="grid grid-cols-3 gap-2 px-5 py-2 max-sm:px-3">
                               {/* 見込 */}
                               <div className={`flex flex-col items-center rounded-lg px-3 py-1.5 transition-colors ${mineCounterCardBase}`}>
                                   <span className={`text-xl font-black tabular-nums leading-none ${mineCounterNum}`}>{mineMikomiCount}</span>
@@ -4875,18 +4875,18 @@ const App: React.FC = () => {
                                   style={gradientStyle}
                               >
                                   {/* 上部：プロフィール + 基本情報 */}
-                                  <div className="flex items-center gap-4 px-5 pt-5 pb-4">
+                                  <div className="flex items-center gap-4 px-5 pt-5 pb-4 max-sm:gap-3 max-sm:px-3 max-sm:pt-3 max-sm:pb-3">
                                       {/* アイコン：クリックでポップアップ拡大表示 */}
                                       <button
                                           onClick={() => setProfilePopupUser(selectedUserDetails)}
-                                          className="relative flex-shrink-0 w-24 h-24 rounded-full transition-all duration-500 hover:scale-105"
+                                          className="relative flex-shrink-0 w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full transition-all duration-500 hover:scale-105"
                                           style={{ boxShadow: ringBoxShadow }}
                                           title={`${selectedMember}さんのプロフィール画像を拡大`}
                                       >
                                           {selectedUserDetails.profilePicture ? (
-                                              <img src={selectedUserDetails.profilePicture} alt={selectedMember} className="w-24 h-24 rounded-full object-cover" />
+                                              <img src={selectedUserDetails.profilePicture} alt={selectedMember} className="w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full object-cover" />
                                           ) : (
-                                              <div className="w-24 h-24 rounded-full bg-slate-200 flex items-center justify-center">
+                                              <div className="w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full bg-slate-200 flex items-center justify-center">
                                                   <UserIcon className={`w-12 h-12 ${isAvailable ? 'text-[#0193be]/80' : 'text-slate-400'}`} />
                                               </div>
                                           )}
@@ -4936,7 +4936,7 @@ const App: React.FC = () => {
                                               </div>
                                           )}
                                           <div className="flex items-center gap-2 flex-wrap">
-                                              <h2 className={`text-4xl font-black tracking-tight transition-colors duration-500 ${statusTextColor}`}>
+                                              <h2 className={`text-4xl max-sm:text-3xl font-black tracking-tight transition-colors duration-500 ${statusTextColor}`}>
                                                   {selectedMember}
                                               </h2>
                                               {!isBotMember && (
@@ -4969,9 +4969,9 @@ const App: React.FC = () => {
                                       </div>
                                   </div>
                                   {/* 区切り線 */}
-                                  {!isBotMember && <div className={`mx-5 border-t ${dividerColor}`} />}
+                                  {!isBotMember && <div className={`mx-5 max-sm:mx-3 border-t ${dividerColor}`} />}
                                   {/* 下部：カウンターゾーン(ボットには出さない) */}
-                                  <div className={isBotMember ? 'hidden' : 'grid grid-cols-3 gap-2 px-5 py-2'} data-member-counters>
+                                  <div className={isBotMember ? 'hidden' : 'grid grid-cols-3 gap-2 px-5 py-2 max-sm:px-3'} data-member-counters>
                                       {/* 見込 */}
                                       <div className={`flex flex-col items-center rounded-lg px-3 py-1.5 transition-colors ${counterCardBase}`}>
                                           <span className={`text-xl font-black tabular-nums leading-none ${counterNumColor}`}>{mikomiCount}</span>
@@ -5195,15 +5195,15 @@ const App: React.FC = () => {
                                   style={pvGradientStyle}
                               >
                                   {/* 上部：プロフィール + 基本情報 */}
-                                  <div className="flex items-center gap-4 px-5 pt-5 pb-4">
+                                  <div className="flex items-center gap-4 px-5 pt-5 pb-4 max-sm:gap-3 max-sm:px-3 max-sm:pt-3 max-sm:pb-3">
                                       <div
-                                          className="relative flex-shrink-0 w-24 h-24 rounded-full flex items-center justify-center transition-colors duration-500"
+                                          className="relative flex-shrink-0 w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full flex items-center justify-center transition-colors duration-500"
                                           style={{ boxShadow: pvRingBoxShadow }}
                                       >
                                           {selectedUserDetails.profilePicture ? (
-                                              <img src={selectedUserDetails.profilePicture} alt={previewMember} className="w-24 h-24 rounded-full object-cover" />
+                                              <img src={selectedUserDetails.profilePicture} alt={previewMember} className="w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full object-cover" />
                                           ) : (
-                                              <div className="w-24 h-24 rounded-full bg-slate-200 flex items-center justify-center">
+                                              <div className="w-24 h-24 max-sm:w-16 max-sm:h-16 rounded-full bg-slate-200 flex items-center justify-center">
                                                   <UserIcon className={`w-12 h-12 ${pvIsAvailable ? 'text-[#0193be]/80' : 'text-slate-400'}`} />
                                               </div>
                                           )}
@@ -5223,7 +5223,7 @@ const App: React.FC = () => {
                                               </div>
                                           )}
                                           <div className="flex items-center gap-2 flex-wrap">
-                                              <h2 className={`text-4xl font-black tracking-tight ${pvTextColor}`}>{previewMember}</h2>
+                                              <h2 className={`text-4xl max-sm:text-3xl font-black tracking-tight ${pvTextColor}`}>{previewMember}</h2>
                                               <button
                                                   hidden={pvIsBot}
                                                   onClick={() => handleShowUserSchedule(previewMember)}
@@ -5250,9 +5250,9 @@ const App: React.FC = () => {
                                       </div>
                                   </div>
                                   {/* 区切り線 */}
-                                  {!pvIsBot && <div className={`mx-5 border-t ${pvDivider}`} />}
+                                  {!pvIsBot && <div className={`mx-5 max-sm:mx-3 border-t ${pvDivider}`} />}
                                   {/* 下部：カウンターゾーン(ボットには出さない) */}
-                                  <div className={pvIsBot ? 'hidden' : 'grid grid-cols-3 gap-2 px-5 py-2'}>
+                                  <div className={pvIsBot ? 'hidden' : 'grid grid-cols-3 gap-2 px-5 py-2 max-sm:px-3'}>
                                       <div className={`flex flex-col items-center rounded-lg px-3 py-1.5 transition-colors ${pvCounterCardBase}`}>
                                           <span className={`text-xl font-black tabular-nums leading-none ${pvCounterNum}`}>{pvMikomiCount}</span>
                                           <span className={`text-xs font-bold tracking-wide ${pvCounterLabel}`}>見込</span>
@@ -5290,7 +5290,7 @@ const App: React.FC = () => {
                       })()
                     ) : (
                       <div className="text-center py-20 px-6">
-                        <h2 className={`text-8xl font-bold font-inconsolata select-none transition-colors duration-500 ${isFormVisible || isShiftCalendarVisible ? 'text-[#0193be]' : (isDarkMode ? 'text-slate-600' : 'text-slate-300')}`}>Mykonos</h2>
+                        <h2 className={`text-8xl max-sm:text-6xl font-bold font-inconsolata select-none transition-colors duration-500 ${isFormVisible || isShiftCalendarVisible ? 'text-[#0193be]' : (isDarkMode ? 'text-slate-600' : 'text-slate-300')}`}>Mykonos</h2>
                       </div>
                     )}
                   </div>
