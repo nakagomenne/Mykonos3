@@ -82,6 +82,8 @@ interface SearchResultItem {
   call?: CallRequest;
   user?: User;
   isDeleted?: boolean;
+  /** 申込番号でヒットしたときの、その申込番号 */
+  appNumber?: string;
 }
 
 interface Alert {
@@ -1602,6 +1604,21 @@ const App: React.FC = () => {
         return { type: 'customer', value: customerId, call, _count: relatedCalls.length, _assignee: call?.assignee, _activeCount: activeCalls.length, _completedCount: completedCalls.length, _allCompleted: allCompleted } as SearchResultItem & { _count: number; _assignee: string; _activeCount: number; _completedCount: number; _allCompleted: boolean };
       });
 
+      // 申込番号でヒットした案件(顧客IDでは当たっていないものだけ。申込番号ごとに1行)
+      const appMatchedCalls = calls.filter(call => {
+        const app = (call.applicationNumber ?? '').trim().toLowerCase();
+        return app !== '' && app.includes(trimmedQuery) && !call.customerId.toLowerCase().includes(trimmedQuery);
+      });
+      const uniqueAppNumbers = [...new Set<string>(appMatchedCalls.map(call => (call.applicationNumber ?? '').trim()))];
+      const appResults: SearchResultItem[] = uniqueAppNumbers.map(appNumber => {
+        const relatedCalls = appMatchedCalls.filter(c => (c.applicationNumber ?? '').trim() === appNumber);
+        const activeCalls = relatedCalls.filter(c => c.status === '追客中');
+        const completedCalls = relatedCalls.filter(c => c.status === '完了');
+        const call = activeCalls[0] ?? relatedCalls[0];
+        const allCompleted = activeCalls.length === 0 && completedCalls.length > 0;
+        return { type: 'customer', value: call.customerId, call, appNumber, _count: relatedCalls.length, _assignee: call?.assignee, _activeCount: activeCalls.length, _completedCount: completedCalls.length, _allCompleted: allCompleted } as SearchResultItem & { _count: number; _assignee: string; _activeCount: number; _completedCount: number; _allCompleted: boolean };
+      });
+
       // カタカナ→ひらがな / ひらがな→カタカナ 変換ヘルパー
       const toHiragana = (str: string) => str.replace(/[\u30A1-\u30F6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
       const toKatakana = (str: string) => str.replace(/[\u3041-\u3096]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60));
@@ -1637,7 +1654,11 @@ const App: React.FC = () => {
         const deletedResults: SearchResultItem[] = uniqueDeletedIds.slice(0, 3).map(customerId => {
           const relatedDeleted = deletedCalls.filter(c => c.customerId === customerId);
           const call = relatedDeleted[0];
-          return { type: 'customer', value: customerId, call, isDeleted: true, _count: relatedDeleted.length, _assignee: call?.assignee, _activeCount: 0, _completedCount: relatedDeleted.length, _allCompleted: true } as SearchResultItem & { _count: number; _assignee: string; _activeCount: number; _completedCount: number; _allCompleted: boolean };
+          // 顧客IDではなく申込番号で当たった削除済み案件は、その申込番号も見せる
+          const deletedApp = customerId.toLowerCase().includes(trimmedQuery)
+            ? undefined
+            : relatedDeleted.map(c => (c.applicationNumber ?? '').trim()).find(a => a !== '' && a.toLowerCase().includes(trimmedQuery));
+          return { type: 'customer', value: customerId, call, isDeleted: true, appNumber: deletedApp, _count: relatedDeleted.length, _assignee: call?.assignee, _activeCount: 0, _completedCount: relatedDeleted.length, _allCompleted: true } as SearchResultItem & { _count: number; _assignee: string; _activeCount: number; _completedCount: number; _allCompleted: boolean };
         });
         if (deletedResults.length > 0) {
           setSearchResultsList(prev => {
@@ -1647,7 +1668,7 @@ const App: React.FC = () => {
         }
       }).catch(() => {/* 削除済み検索エラーは無視 */});
 
-      setSearchResultsList([...customerResults, ...userResults].slice(0, 12));
+      setSearchResultsList([...customerResults, ...appResults, ...userResults].slice(0, 12));
     } else {
       setSearchResultsList([]);
     }
@@ -2144,7 +2165,9 @@ const App: React.FC = () => {
     const trimmedQuery = searchQuery.trim().toLowerCase();
     if (!trimmedQuery) return;
 
-    const foundCalls = calls.filter(call => call.customerId.toLowerCase().includes(trimmedQuery));
+    const foundCalls = calls.filter(call =>
+      call.customerId.toLowerCase().includes(trimmedQuery) ||
+      (call.applicationNumber ?? '').toLowerCase().includes(trimmedQuery));
     if (foundCalls.length > 0) {
         setSearchResults(foundCalls);
         setIsSearchDeleted(false);
@@ -2182,7 +2205,7 @@ const App: React.FC = () => {
       }
     } catch {/* 削除済み検索エラーは無視 */}
 
-    alert('指定された顧客IDまたはメンバー名に一致する情報は見つかりませんでした。');
+    alert('指定された顧客ID・申込番号・メンバー名に一致する情報は見つかりませんでした。');
   };
   
   const handleSearchResultClick = async (item: SearchResultItem) => {
@@ -2204,7 +2227,9 @@ const App: React.FC = () => {
             }
             setSelectedCall(null);
           } else {
-            const matchingCalls = calls.filter(c => c.customerId.toLowerCase() === item.call!.customerId.toLowerCase());
+            const matchingCalls = item.appNumber
+              ? calls.filter(c => (c.applicationNumber ?? '').trim() === item.appNumber)
+              : calls.filter(c => c.customerId.toLowerCase() === item.call!.customerId.toLowerCase());
             setSearchResults(matchingCalls.length > 0 ? matchingCalls : [item.call]);
             setIsSearchDeleted(false);
             setSelectedCall(null);
@@ -3586,7 +3611,7 @@ const App: React.FC = () => {
                     }
                   }}
                   onFocus={() => setIsSearchFocused(true)}
-                  placeholder="顧客ID or メンバー名で検索..."
+                  placeholder="顧客ID・申込番号・メンバー名で検索..."
                   className={`w-full pl-4 pr-10 py-2 border ${isDarkMode && !isDarkHeader ? 'border-slate-600 bg-[#0f1623] text-[#0193be] placeholder-slate-500' : 'border-slate-300 text-[#0193be]'} rounded-lg shadow-sm focus:ring-[#0193be] focus:border-[#0193be] transition`}
                 />
                 <button 
@@ -3619,8 +3644,9 @@ const App: React.FC = () => {
                                     <MagnifyingGlassIcon className={`w-4 h-4 ${item.isDeleted ? 'text-slate-400' : 'text-[#0193be]'}`} />
                                   </div>
                                   <div className="flex-1 min-w-0">
-                                    <div className={`font-medium truncate ${item.isDeleted ? 'text-slate-400 line-through' : 'text-[#0193be]'}`}>{item.value}</div>
+                                    <div data-search-suggest-title className={`font-medium truncate ${item.isDeleted ? 'text-slate-400 line-through' : 'text-[#0193be]'}`}>{item.appNumber && !item.isDeleted ? item.appNumber : item.value}</div>
                                     <div className="text-xs text-slate-400 flex items-center gap-2 flex-wrap">
+                                      {item.appNumber && (item.isDeleted ? <span>申込番号: {item.appNumber}</span> : <span>顧客ID: {item.value}</span>)}
                                       {ext._assignee && <span>担当: {ext._assignee}</span>}
                                       {!item.isDeleted && ext._activeCount !== undefined && ext._activeCount > 0 && (
                                         <span className="text-blue-500">追客中 {ext._activeCount}件</span>
@@ -3635,6 +3661,8 @@ const App: React.FC = () => {
                                   </div>
                                   {item.isDeleted ? (
                                     <span className="flex-shrink-0 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">削除済み</span>
+                                  ) : item.appNumber ? (
+                                    <span data-search-suggest-app className="flex-shrink-0 text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">申込番号</span>
                                   ) : ext._allCompleted ? (
                                     <span className="flex-shrink-0 text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full">完了済み</span>
                                   ) : (

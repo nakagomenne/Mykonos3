@@ -352,11 +352,13 @@ export async function purgeOldCommentReplies(): Promise<void> {
 
 /** 削除済み案件を顧客IDで検索する（論理削除レコードのみ） */
 export async function searchDeletedCallRequests(customerId: string): Promise<CallRequest[]> {
+  // 顧客ID か 申込番号 のどちらかに含まれていればヒット。値は "..." で囲み、中の " と \ はエスケープする
+  const quoted = `"%${customerId.replace(/[\\"]/g, ch => '\\' + ch)}%"`;
   const { data, error } = await supabase
     .from('call_requests')
     .select(CALL_REQUEST_COLUMNS_WITHOUT_HISTORY)
     .not('deleted_at', 'is', null)
-    .ilike('customer_id', `%${customerId}%`)
+    .or(`customer_id.ilike.${quoted},application_number.ilike.${quoted}`)
     .order('created_at', { ascending: false })
     .limit(50);
 
