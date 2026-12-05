@@ -6,7 +6,7 @@
 //       2. 吹き出しが弾けて、文字が1つずつ飛び出して着地する
 //       3. 文字が左から順に光って波打ち、キラキラが出る
 //   - ロゴを押すと、8回に7回は起動時と同じもの、8回に1回はスペシャル(7種類のどれか)
-//     「carnival」だけは出にくい(ほかの6つの 1/3 の出やすさ。RARE_WEIGHTS で決める)
+//     「carnival」だけは出にくい(全体で 500回に1回。RARE_WEIGHTS で決める)
 //   - 粒やハートは、いちばん近い [data-mikopos-header] の中に出す(その外にははみ出さない)
 //     ただし「carnival」だけは別格で、画面全体を使う(花火などは画面にかぶせた透明な板の上に出す)。
 //     Mykonos 側のヘッダー・フッターも虹色になり、ヘッダーのボタンやステータスの丸も踊る。押す操作のじゃまはしない。
@@ -37,9 +37,9 @@ export type MikoposRareAnimation = typeof MIKOPOS_RARE_ANIMATIONS[number];
 const RARE_CHANCE = 1 / 8;
 /**
  * スペシャルが出るときの、種類ごとの出やすさ(数が大きいほど出やすい)。
- * carnival だけ 1/3 にしてある: スペシャルのうち 19回に1回、全体では 152回に1回くらい
+ * carnival だけ出にくい: スペシャルのうち 250回に4回(= 62.5回に1回)、全体ではちょうど 500回に1回
  */
-const RARE_WEIGHTS: Record<MikoposRareAnimation, number> = { fire: 3, confetti: 3, heart: 3, disco: 3, coaster: 3, star: 3, carnival: 1 };
+const RARE_WEIGHTS: Record<MikoposRareAnimation, number> = { fire: 41, confetti: 41, heart: 41, disco: 41, coaster: 41, star: 41, carnival: 4 };
 const LETTERS = 'Mikopos'.split('');
 const COLORS = ['#fde047', '#f9a8d4', '#a5f3fc', '#bbf7d0', '#fdba74', '#ffffff', '#c4b5fd'];
 const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6'];
