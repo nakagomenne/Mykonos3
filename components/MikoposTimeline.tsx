@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NoteLinkText, lengthWithoutNoteLinks, noteLinksLength, replaceNoteLinks } from './noteLinks';
 import type { User } from '../types';
 import type { MikoposApi } from '../hooks/useMikopos';
@@ -66,6 +67,71 @@ const Avatar: React.FC<{ user?: User; name: string; size?: number }> = ({ user, 
     : <div aria-hidden="true" style={{ width: size, height: size, borderRadius: '50%', background: GRADIENT, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: size * 0.42, flexShrink: 0 }}>{name.slice(0, 1)}</div>
 );
 
+/** 画像をアプリの中で大きく見せる(別のウィンドウは開かない)。外側・×・Esc で閉じる */
+const MikoposImageViewer: React.FC<{ src: string; isDarkMode: boolean; onClose: () => void }> = ({ src, isDarkMode, onClose }) => {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // ここでの操作で、うしろの Mikopos のパネルが「外側を押された」と判断して閉じないようにする
+    const el = overlayRef.current;
+    const stop = (e: Event) => e.stopPropagation();
+    el?.addEventListener('mousedown', stop);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      el?.removeEventListener('mousedown', stop);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, [onClose]);
+  return createPortal(
+    <div
+      ref={overlayRef}
+      data-mikopos-viewer
+      role="dialog"
+      aria-modal="true"
+      aria-label="画像の拡大表示"
+      onClick={onClose}
+      style={{ position: 'fixed', inset: 0, zIndex: 2147482000, background: 'rgba(15,23,42,0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, cursor: 'zoom-out' }}
+    >
+      <div
+        data-mikopos-viewer-frame
+        onClick={e => e.stopPropagation()}
+        style={{
+          position: 'relative', cursor: 'default', maxWidth: '100%', maxHeight: '100%', display: 'flex',
+          padding: 8, borderRadius: 18, border: '3px solid #a855f7',
+          background: isDarkMode ? '#1e1b2e' : '#fff',
+          boxShadow: '0 24px 60px -8px rgba(0,0,0,0.5)',
+        }}
+      >
+        <img
+          src={src}
+          alt="拡大した画像"
+          data-mikopos-viewer-image
+          style={{ display: 'block', maxWidth: 'min(calc(100vw - 54px), 1100px)', maxHeight: 'calc(100vh - 54px)', objectFit: 'contain', borderRadius: 10 }}
+        />
+        <button
+          type="button"
+          data-mikopos-viewer-close
+          onClick={onClose}
+          title="閉じる"
+          aria-label="拡大表示を閉じる"
+          style={{
+            position: 'absolute', top: -14, right: -14, width: 34, height: 34, borderRadius: '50%',
+            border: '2px solid #fff', background: 'linear-gradient(135deg, #f472b6 0%, #a855f7 50%, #6366f1 100%)',
+            color: '#fff', fontSize: 18, fontWeight: 700, lineHeight: 1, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+          }}
+        >×</button>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
 const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDarkMode = false, onOpenProfile, onLatestBodyChange, onPosted, onLike }) => {
   const d = isDarkMode;
   const text = d ? '#e2e8f0' : '#334155';
@@ -124,6 +190,8 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
     setReplyImage({ file, preview: URL.createObjectURL(file) });
   };
   const [deleteTarget, setDeleteTarget] = useState<MikoposPost | null>(null);
+  /** 大きく表示している画像(なければ null) */
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null);
 
   const remaining = MIKOPOS_BODY_MAX - lengthWithoutNoteLinks(body);
   const validPoll = pollOpen ? pollOptions.map(o => o.trim()).filter(Boolean) : [];
@@ -409,9 +477,9 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                   )}
                   {r.body && <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={r.body} /></div>}
                   {r.imageUrl && (
-                    <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" title="画像を大きく開く" style={{ display: 'block', marginTop: 4 }}>
+                    <button type="button" data-mikopos-image-open onClick={() => setZoomSrc(r.imageUrl!)} title="画像を大きく表示" style={{ display: 'block', marginTop: 4, padding: 0, border: 0, background: 'transparent', cursor: 'zoom-in', maxWidth: '100%' }}>
                       <img src={r.imageUrl} alt="返信の画像" loading="lazy" data-mikopos-reply-image style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, border: `1px solid ${line}`, display: 'block' }} />
-                    </a>
+                    </button>
                   )}
                 </div>
                 {r.author === me.name && (
@@ -466,9 +534,9 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
               {post.body && <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={post.body} renderText={part => renderBody(part, post.mentions)} /></p>}
 
               {post.imageUrl && (
-                <a href={post.imageUrl} target="_blank" rel="noopener noreferrer" title="画像を大きく開く" style={{ display: 'block', marginTop: 8 }}>
+                <button type="button" data-mikopos-image-open onClick={() => setZoomSrc(post.imageUrl!)} title="画像を大きく表示" style={{ display: 'block', marginTop: 8, padding: 0, border: 0, background: 'transparent', cursor: 'zoom-in', maxWidth: '100%' }}>
                   <img src={post.imageUrl} alt="添付画像" loading="lazy" style={{ maxWidth: '100%', maxHeight: 260, borderRadius: 10, border: `1px solid ${line}`, display: 'block' }} />
-                </a>
+                </button>
               )}
 
               {post.poll && (
@@ -571,6 +639,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
       </div>
 
       {/* ── 削除の確認 ── */}
+      {zoomSrc && <MikoposImageViewer src={zoomSrc} isDarkMode={isDarkMode} onClose={() => setZoomSrc(null)} />}
       {deleteTarget && (
         <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setDeleteTarget(null)}>
           <div role="dialog" aria-modal="true" aria-label="ポストの削除" onClick={e => e.stopPropagation()} style={{ background: cardBg, color: text, borderRadius: 14, padding: 16, width: '100%', maxWidth: 320 }}>
