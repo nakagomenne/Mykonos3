@@ -1,10 +1,12 @@
 // ============================================================
 // Mikopos のパネルの見出し(吹き出しアイコン + 「Mikopos」のロゴ + 件数)と、そのアニメーション
-//   - パネルを開くたびに毎回、起動時のアニメーション(約3秒)を流す
+//   - パネルを開くたびに毎回、アニメーションを流す。ふだんは起動時のもの(約3秒)で、
+//     ロゴを押したときと同じ割合(8回に1回)でスペシャルになる
 //       1. 吹き出しが落ちてきて弾み、「・・・」を打って、ふくらむ
 //       2. 吹き出しが弾けて、文字が1つずつ飛び出して着地する
 //       3. 文字が左から順に光って波打ち、キラキラが出る
 //   - ロゴを押すと、8回に7回は起動時と同じもの、8回に1回はスペシャル(7種類のどれか)
+//     「carnival」だけは出にくい(ほかの6つの 1/3 の出やすさ。RARE_WEIGHTS で決める)
 //   - 粒やハートは、いちばん近い [data-mikopos-header] の中に出す(その外にははみ出さない)
 //     ただし「carnival」だけは別格で、パネル全体([data-mikopos-panel])を使う。押す操作のじゃまはしない
 //   - OS の「動きを減らす」がオンの人には流さない
@@ -30,6 +32,11 @@ export type MikoposRareAnimation = typeof MIKOPOS_RARE_ANIMATIONS[number];
 
 /** スペシャルが出る割合 */
 const RARE_CHANCE = 1 / 8;
+/**
+ * スペシャルが出るときの、種類ごとの出やすさ(数が大きいほど出やすい)。
+ * carnival だけ 1/3 にしてある: スペシャルのうち 19回に1回、全体では 152回に1回くらい
+ */
+const RARE_WEIGHTS: Record<MikoposRareAnimation, number> = { fire: 3, confetti: 3, heart: 3, disco: 3, coaster: 3, star: 3, carnival: 1 };
 const LETTERS = 'Mikopos'.split('');
 const COLORS = ['#fde047', '#f9a8d4', '#a5f3fc', '#bbf7d0', '#fdba74', '#ffffff', '#c4b5fd'];
 const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6'];
@@ -41,7 +48,13 @@ function pickRare(): MikoposRareAnimation | null {
   if (forced === 'none') return null;
   if ((MIKOPOS_RARE_ANIMATIONS as readonly string[]).includes(forced)) return forced as MikoposRareAnimation;
   if (Math.random() >= RARE_CHANCE) return null;
-  return MIKOPOS_RARE_ANIMATIONS[Math.floor(Math.random() * MIKOPOS_RARE_ANIMATIONS.length)];
+  const total = MIKOPOS_RARE_ANIMATIONS.reduce((sum, k) => sum + RARE_WEIGHTS[k], 0);
+  let r = Math.random() * total;
+  for (const k of MIKOPOS_RARE_ANIMATIONS) {
+    r -= RARE_WEIGHTS[k];
+    if (r < 0) return k;
+  }
+  return MIKOPOS_RARE_ANIMATIONS[0];
 }
 
 interface ParticleOptions {
@@ -593,10 +606,10 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
     else playOpening();
   }, [canAnimate, playOpening, playRare, stopAll]);
 
-  // パネルを開くたびに(= この部品が出るたびに)、起動時のアニメーションを流す
+  // パネルを開くたびに(= この部品が出るたびに)流す。ロゴを押したときと同じ割合で、スペシャルになる
   useEffect(() => {
     // 書体が読み込まれて文字の位置が決まってから始める(待ちすぎないよう、少しだけ)
-    const t = window.setTimeout(() => run(null), 60);
+    const t = window.setTimeout(() => run(pickRare()), 60);
     return () => {
       window.clearTimeout(t);
       stopAll();
