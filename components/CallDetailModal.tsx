@@ -143,9 +143,9 @@ const CallDetailModal: React.FC<CallDetailModalProps> = ({
             <span>この案件は削除済みです。参照のみ可能です。</span>
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-4 text-sm">
             {/* 顧客ID */}
-            <div className="sm:col-span-2">
+            <div className="col-span-2">
               <strong className={`${mainColorClassLight} block mb-1`}>顧客ID:</strong>
               <div className="flex items-center gap-2">
                 <span className={`${mainColorClass} font-semibold bg-slate-100 px-2 py-1 rounded`}>{callToRender.customerId}</span>
@@ -197,7 +197,7 @@ const CallDetailModal: React.FC<CallDetailModalProps> = ({
             <div><strong className={`${mainColorClassLight} block`}>ステータス:</strong> <StatusBadge status={callToRender.status} /></div>
             {/* 備考 */}
             {callToRender.notes && (
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <div className="flex items-center justify-between gap-2">
                   <strong className={`${mainColorClassLight} block`}>備考:</strong>
                   {onSaveToNote && !isConfirmingDuplicate && (
@@ -226,14 +226,14 @@ const CallDetailModal: React.FC<CallDetailModalProps> = ({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 transition-opacity duration-300" onClick={onClose}>
       <div className="bg-slate-50 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col transform transition-all duration-300 scale-95 animate-fade-in-up" onClick={e => e.stopPropagation()}>
-        <div className="p-6 border-b border-slate-200 flex justify-between items-center">
+        <div className="p-4 sm:p-6 border-b border-slate-200 flex justify-between items-center">
           <h2 className={`text-2xl font-bold ${mainColorClass}`}>{getTitle()}</h2>
           <button onClick={onClose} className={`${mainColorClassLight} hover:${mainColorClass} transition`}>
             <XMarkIcon className="w-7 h-7" />
           </button>
         </div>
         
-        <div className="p-6 overflow-y-auto">
+        <div className="p-3 sm:p-6 overflow-y-auto">
           {detailedCall ? (
             <>
               {renderSingleCallDetails(detailedCall)}

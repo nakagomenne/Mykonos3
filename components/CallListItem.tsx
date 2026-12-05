@@ -942,7 +942,9 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
             </div>
 
           {isPrecheckTheme && !isElecTheme && (
-            <div className="w-14 flex-shrink-0 flex items-center justify-center max-sm:order-3">
+            <div className="w-14 flex-shrink-0 flex items-center justify-center max-sm:order-3 max-sm:w-auto max-sm:gap-1 max-sm:pl-1">
+              {/* スマホ幅では見出し行がないので、何の丸かを小さく添える */}
+              <span className="hidden max-sm:inline text-[10px] font-bold opacity-80">インポート</span>
               {call.imported ? (
                 <button
                   onClick={handleImportClick}
@@ -989,7 +991,8 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           )}
 
           {(isPrecheckTheme || isElecTheme) && (
-            <div className="w-20 flex-shrink-0 flex items-center justify-center max-sm:order-3">
+            <div className="w-20 flex-shrink-0 flex items-center justify-center max-sm:order-3 max-sm:w-auto max-sm:gap-1 max-sm:pl-1">
+              <span className="hidden max-sm:inline text-[10px] font-bold opacity-80">対応者</span>
               {call.prechecker ? (
                 <button
                   onClick={handlePrecheckerClick}
