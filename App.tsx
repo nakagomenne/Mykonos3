@@ -586,7 +586,7 @@ const App: React.FC = () => {
     setScheduleWarnChecked(true);
   }, [currentUser, isLoading, users, scheduleMissing]);
 
-  // ── 立て込みの確認: 「受付可」のまま、すぐ対応する案件が4件以上たまったら、「一時受付不可」にするかを聞く ──
+  // ── 立て込みの確認: 「受付可」のまま、すぐ対応する案件が3件以上たまったら、「一時受付不可」にするかを聞く ──
   //   数えるもの(自分が担当の、今日の、追客中の案件):
   //     ・時間が「至急」「このあとOK」の、留守入電・見込
   //     ・時間が今から90分以内の、留守入電・見込(時刻を過ぎていても、過ぎてから60分以内なら数える)
@@ -624,7 +624,7 @@ const App: React.FC = () => {
     return out.sort((a, b) => a.order - b.order);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calls, users, currentUser, busyTick]);
-  const BUSY_THRESHOLD = 4;
+  const BUSY_THRESHOLD = 3;
   /** いまの時刻(0時からの分)。一覧で、時刻を過ぎた案件を赤くするのに使う */
   const busyNowMin = (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); })();
   const [busyPromptOpen, setBusyPromptOpen] = useState(false);
