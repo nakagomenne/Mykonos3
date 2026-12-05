@@ -3490,10 +3490,11 @@ const App: React.FC = () => {
           {/* グロー装飾（dark header 時） */}
           <div className="absolute inset-0 transition-opacity duration-500" style={{ opacity: isDarkHeader ? 0.15 : 0, background: 'radial-gradient(ellipse at 50% -20%, rgba(255,255,255,0.5) 0%, transparent 60%)' }} />
         </div>
-        <div className="relative px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4">
-          <div className="flex-shrink-0 flex items-end gap-2">
+        {/* スマホ幅では2段にする(1段目=ロゴとアイコン / 2段目=検索) */}
+        <div data-app-header className="relative px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-4 max-sm:flex-wrap max-sm:gap-x-1 max-sm:gap-y-2">
+          <div className="flex-shrink-0 flex items-end gap-2 max-sm:mr-auto">
             <h1
-              className={`text-5xl font-bold font-inconsolata transition-colors duration-500 cursor-pointer select-none ${headerTextClass}`}
+              className={`text-5xl max-sm:text-3xl font-bold font-inconsolata transition-colors duration-500 cursor-pointer select-none ${headerTextClass}`}
               onClick={() => {
                 // 再生中でも押せる(連打できる)。新しく始まったアニメーションが、再生中のものに置き換わる
                 // 3連打カウント（0.6秒以内の連続クリック）
@@ -3557,11 +3558,11 @@ const App: React.FC = () => {
                 );
               })}
             </h1>
-            <span className={`text-xs font-inconsolata transition-colors duration-500 ${isDarkHeader ? 'text-white/60' : 'text-[#0193be]/50'}`}>{appVersion}</span>
+            <span className={`text-xs font-inconsolata transition-colors duration-500 max-sm:hidden ${isDarkHeader ? 'text-white/60' : 'text-[#0193be]/50'}`}>{appVersion}</span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="relative w-72" ref={searchRef}>
+          <div className="flex items-center gap-4 max-sm:contents">
+            <div className="relative w-72 max-sm:order-last max-sm:w-full" ref={searchRef}>
                 <input
                   type="text"
                   value={searchQuery}
@@ -4152,7 +4153,7 @@ const App: React.FC = () => {
                         )
                     })()}
                   </div>
-                  <span className="text-lg pr-2">{currentUser.name}</span>
+                  <span className="text-lg pr-2 max-sm:hidden">{currentUser.name}</span>
               </button>
               {isUserMenuOpen && (
                   <div 

@@ -594,7 +594,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
   };
 
   const customerIdButtonClasses = [
-    "flex-grow", "truncate", "text-center", "p-1", "-m-1", "rounded", "transition", "font-bold",
+    "flex-grow", "truncate", "text-center", "max-sm:text-left", "max-sm:flex-grow-0", "p-1", "-m-1", "rounded", "transition", "font-bold",
     "cursor-pointer",
     isDuplicate && !isCompleted
         ? (isDarkMode ? 'bg-yellow-500/20 text-yellow-300 ring-1 ring-yellow-500/50 hover:bg-yellow-500/30' : 'bg-yellow-400 text-white hover:bg-yellow-500')
@@ -639,9 +639,12 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           }}>NEW</div>
         </>
       )}
-      <div className="px-2 py-1 flex items-center gap-1.5 text-sm">
+      {/* スマホ幅では折り返して、3段のカードにする(1段目=顧客ID・日時 / 2段目=種別・ランク・留守・★・依頼者 / 3段目=備考)。並びは order で決める */}
+      <div data-call-row className="px-2 py-1 flex items-center gap-1.5 text-sm max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-2">
+          <div className="hidden max-sm:block basis-full h-0 order-2" aria-hidden="true" />
+          <div className="hidden max-sm:block basis-full h-0 order-4" aria-hidden="true" />
           {/* col-1: w-7 固定 — ヘッダー完了トグルコンテナと幅を一致 */}
-          <div className="w-7 flex-shrink-0 flex justify-center items-center">
+          <div className="w-7 flex-shrink-0 flex justify-center items-center max-sm:order-1">
             <div className="relative h-5 w-5">
               <input
                   type="checkbox"
@@ -658,14 +661,14 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
             </div>
           </div>
           {isAllMembersView && (
-            <div className={`w-20 flex-shrink-0 truncate ${isCompleted ? 'line-through' : 'text-current/80'}`}>
+            <div className={`w-20 flex-shrink-0 truncate max-sm:order-3 ${isCompleted ? 'line-through' : 'text-current/80'}`}>
                 <button onClick={(e) => handleEditClick(e, 'assignee')} disabled={isFieldDisabled} className={`${editableFieldClasses} text-center`} title="担当者を編集">
                   {call.assignee}
                 </button>
             </div>
           )}
 
-          <div className="w-28 flex-shrink-0 flex items-center gap-1 group">
+          <div className="w-28 flex-shrink-0 flex items-center gap-1 group max-sm:order-1 max-sm:w-auto max-sm:flex-1 max-sm:basis-0 max-sm:min-w-0">
               <button 
                   onClick={(e) => { 
                       e.stopPropagation();
@@ -687,7 +690,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           </div>
 
           {(isPrecheckTheme || isElecTheme) && (
-            <div className="w-28 flex-shrink-0 flex items-center gap-1 group">
+            <div className="w-28 flex-shrink-0 flex items-center gap-1 group max-sm:order-3">
               <button
                 onClick={(e) => handleEditClick(e, 'applicationNumber')}
                 disabled={isFieldDisabled}
@@ -711,7 +714,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
             </div>
           )}
 
-          <div className={`w-24 flex-shrink-0 whitespace-nowrap ${isCompleted ? 'line-through' : ''}`}>
+          <div className={`w-24 flex-shrink-0 whitespace-nowrap max-sm:order-1 ${isCompleted ? 'line-through' : ''}`}>
              <button
                onClick={(e) => handleEditClick(e, 'dateTime')}
                disabled={isFieldDisabled}
@@ -724,14 +727,14 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           </div>
 
           {!isPrecheckTheme && !isElecTheme && (
-            <div className={`w-12 flex-shrink-0 truncate ${isCompleted ? 'line-through' : 'text-current/80'}`}>
+            <div className={`w-12 flex-shrink-0 truncate max-sm:order-3 max-sm:w-auto max-sm:pl-1 ${isCompleted ? 'line-through' : 'text-current/80'}`}>
               <button onClick={(e) => handleEditClick(e, 'listType')} disabled={isFieldDisabled} className={`${editableFieldClasses} text-center`} title="種別を編集">
                 {call.listType}
               </button>
             </div>
           )}
 
-          <div className="w-24 flex-shrink-0">
+          <div className="w-24 flex-shrink-0 max-sm:order-3">
             <button
               ref={rankButtonRef}
               type="button"
@@ -831,7 +834,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
             )}
           </div>
           
-          <div className={`w-16 flex-shrink-0 text-center ${isCompleted ? 'line-through' : 'text-current/80'}`}>
+          <div className={`w-16 flex-shrink-0 text-center max-sm:order-3 max-sm:w-auto ${isCompleted ? 'line-through' : 'text-current/80'}`}>
             {showAbsenceCount ? (
               <div className="flex items-center justify-center gap-0.5">
                 {/* ☎ボタン：+1 */}
@@ -907,7 +910,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           </div>
 
           {/* 絵文字列（前確・通常共通） */}
-          <div className="w-8 flex-shrink-0 flex items-center justify-center">
+          <div className="w-8 flex-shrink-0 flex items-center justify-center max-sm:order-3">
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -939,7 +942,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
             </div>
 
           {isPrecheckTheme && !isElecTheme && (
-            <div className="w-14 flex-shrink-0 flex items-center justify-center">
+            <div className="w-14 flex-shrink-0 flex items-center justify-center max-sm:order-3">
               {call.imported ? (
                 <button
                   onClick={handleImportClick}
@@ -969,7 +972,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           )}
 
           {!isPrecheckTheme && !isElecTheme && (
-            <div className={`flex-1 min-w-0 truncate ${isCompleted ? 'line-through' : 'text-current/80'}`}>
+            <div data-call-notes className={`flex-1 min-w-0 truncate max-sm:order-5 max-sm:basis-full max-sm:flex-none max-sm:pl-1 max-sm:text-xs ${(call.notes ?? '').trim() ? '' : 'max-sm:hidden'} ${isCompleted ? 'line-through' : 'text-current/80'}`}>
               <button 
                 onClick={(e) => {
                     e.stopPropagation();
@@ -986,7 +989,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           )}
 
           {(isPrecheckTheme || isElecTheme) && (
-            <div className="w-20 flex-shrink-0 flex items-center justify-center">
+            <div className="w-20 flex-shrink-0 flex items-center justify-center max-sm:order-3">
               {call.prechecker ? (
                 <button
                   onClick={handlePrecheckerClick}
@@ -1014,14 +1017,14 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           )}
 
           {showRequesterColumn && (
-            <div className={`w-20 flex-shrink-0 truncate text-center ${isCompleted ? 'line-through' : 'text-current/80'}`}>
+            <div className={`w-20 flex-shrink-0 truncate text-center max-sm:order-3 max-sm:w-auto max-sm:flex-1 max-sm:basis-0 max-sm:min-w-0 max-sm:text-right ${isCompleted ? 'line-through' : 'text-current/80'}`}>
                 <button onClick={(e) => handleEditClick(e, 'requester')} disabled={isFieldDisabled} className={`${editableFieldClasses} text-center`} title="依頼者を編集">
                   {call.requester === call.assignee ? '' : call.requester}
                 </button>
             </div>
           )}
           
-          <div className="w-8 flex-shrink-0 flex items-center justify-center">
+          <div className="w-8 flex-shrink-0 flex items-center justify-center max-sm:order-1">
               <button
                   onClick={(e) => {
                       e.stopPropagation();

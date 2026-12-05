@@ -188,7 +188,7 @@ const CallList: React.FC<CallListProps> = ({
         </div>
         {/* Header */}
         {/* ヘッダーとデータ行(px-2 gap-1.5)の縦軸を揃えるため px-2 gap-1.5 を使用 */}
-        <div className={`px-2 py-1.5 border-b text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${headerBg} ${mainColorClass60}`}>
+        <div data-call-list-header className={`px-2 py-1.5 border-b text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 max-sm:hidden ${headerBg} ${mainColorClass60}`}>
             {/* col-1: w-7 固定 — データ行チェックボックス列と幅を一致 */}
             <div className="w-7 flex-shrink-0" aria-hidden="true" />
             {isAllMembersView && <div className="w-20 flex-shrink-0 text-center">担当者</div>}
