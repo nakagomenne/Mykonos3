@@ -589,7 +589,7 @@ const App: React.FC = () => {
   // ── 立て込みの確認: 「受付可」のまま、すぐ対応する案件が4件以上たまったら、「一時受付不可」にするかを聞く ──
   //   数えるもの(自分が担当の、今日の、追客中の案件):
   //     ・時間が「至急」「このあとOK」の、留守入電・見込
-  //     ・時間が今から90分以内の、見込(時刻を過ぎていても、過ぎてから60分以内なら数える)
+  //     ・時間が今から90分以内の、留守入電・見込(時刻を過ぎていても、過ぎてから60分以内なら数える)
   const [busyTick, setBusyTick] = useState(0);
   useEffect(() => {
     // 時計が進むと「90分以内」に入る案件が変わるので、1分ごとに数え直す
@@ -615,7 +615,7 @@ const App: React.FC = () => {
         if (isMikomi || rank === '留守入電') out.push({ call: c, time, order: time === '至急' ? -2 : -1 });
         continue;
       }
-      if (!isMikomi) continue;
+      if (!isMikomi && rank !== '留守入電') continue;
       const m = /^(\d{1,2}):(\d{2})/.exec(time);
       if (!m) continue;
       const at = Number(m[1]) * 60 + Number(m[2]);
