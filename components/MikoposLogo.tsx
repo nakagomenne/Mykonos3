@@ -10,11 +10,12 @@
 //   - 粒やハートは、いちばん近い [data-mikopos-header] の中に出す(その外にははみ出さない)
 //     ただし「carnival」だけは別格で、画面全体を使う(花火などは画面にかぶせた透明な板の上に出す)。
 //     Mykonos 側のヘッダー・フッターも Mikopos の色(ピンク〜紫〜藍)に変わって、その中を光や星が流れ、
-//     ヘッダーのボタンやステータスの丸も踊る。押す操作のじゃまはしない。
+//     ヘッダーのボタンやステータスの丸も同じ色で踊る。押す操作のじゃまはしない。
 //     終わったとき・途中でパネルを閉じたときは、足したものを全部消して元に戻す
 //   - OS の「動きを減らす」がオンの人には流さない
 //   - 動きを確かめるときは、ブラウザのコンソールで window.__mikoposRare = 'fire' などと入れると、
-//     ロゴを押したときに必ずその種類が出る('none' で必ず起動時のもの)
+//     ロゴを押したときに必ずその種類が出る('none' で必ず起動時のもの)。
+//     アドレスの末尾に ?mikoposRare=carnival のように付けても同じ
 // ============================================================
 import React, { useCallback, useEffect, useRef } from 'react';
 import { SpeechBubbleIcon } from './icons';
@@ -46,7 +47,10 @@ const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 function pickRare(): MikoposRareAnimation | null {
-  const forced = typeof window !== 'undefined' ? (window as any).__mikoposRare : undefined;
+  let forced = typeof window !== 'undefined' ? (window as any).__mikoposRare : undefined;
+  if (forced == null && typeof window !== 'undefined') {
+    try { forced = new URLSearchParams(window.location.search).get('mikoposRare') ?? undefined; } catch { /* 読めなければ、ふつうに決める */ }
+  }
   if (forced === 'none') return null;
   if ((MIKOPOS_RARE_ANIMATIONS as readonly string[]).includes(forced)) return forced as MikoposRareAnimation;
   const r = Math.random();
@@ -669,27 +673,32 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
       paint(appHeader?.closest('header') as HTMLElement | null | undefined);
       paint(document.querySelector<HTMLElement>('footer'));
 
+      // ボタンは、Mikopos の色(明るめのピンク・紫・藍)の光をまとって跳ねる
+      const THEME = ['#f472b6', '#a855f7', '#6366f1'];
+      const THEME_LIGHT = ['#fbcfe8', '#e9d5ff', '#c7d2fe'];
+      const glowOff = 'drop-shadow(0 0 0 rgba(255,255,255,0)) brightness(1)';
+      const glowOn = (c: string, r = 8, b = 1.2) => `drop-shadow(0 0 ${r}px ${c}) brightness(${b})`;
       const all = appHeader ? Array.from(appHeader.querySelectorAll<HTMLElement>('button, a')) : [];
       const icons = all.filter(b => b.offsetParent !== null && !b.querySelector('[data-mikopos-panel]') && !all.some(o => o !== b && o.contains(b))).slice(0, 30);
       icons.forEach((el, i) => {
         const start = T.blast + 100 + i * 70;
         keep(el.animate([
-          { transform: 'none', filter: 'hue-rotate(0deg) saturate(1)' },
-          { transform: `translateY(-9px) rotate(${i % 2 ? 12 : -12}deg) scale(1.18)`, filter: 'hue-rotate(120deg) saturate(1.8)', offset: 0.3 },
-          { transform: 'translateY(2px) scale(1.06,.92)', filter: 'hue-rotate(240deg) saturate(1.8)', offset: 0.6 },
-          { transform: 'none', filter: 'hue-rotate(360deg) saturate(1)' },
+          { transform: 'none', filter: glowOff },
+          { transform: `translateY(-9px) rotate(${i % 2 ? 12 : -12}deg) scale(1.18)`, filter: glowOn(THEME_LIGHT[i % 3]), offset: 0.3 },
+          { transform: 'translateY(2px) scale(1.06,.92)', filter: glowOn(THEME_LIGHT[(i + 1) % 3]), offset: 0.6 },
+          { transform: 'none', filter: glowOff },
         ], { duration: 620, delay: start, iterations: Math.max(1, Math.floor((T.finale - start) / 620)), easing: 'ease-in-out' }));
         // 大フィナーレ: 全員そろってジャンプして1回転
         keep(el.animate([
-          { transform: 'none', filter: 'hue-rotate(0deg) saturate(1)' },
-          { transform: 'translateY(-16px) scale(1.35) rotate(360deg)', filter: 'hue-rotate(180deg) saturate(2)', offset: 0.4 },
-          { transform: 'translateY(3px) scale(1.1,.88) rotate(360deg)', filter: 'hue-rotate(300deg) saturate(1.5)', offset: 0.75 },
-          { transform: 'rotate(360deg)', filter: 'hue-rotate(360deg) saturate(1)' },
+          { transform: 'none', filter: glowOff },
+          { transform: 'translateY(-16px) scale(1.35) rotate(360deg)', filter: glowOn('#ffffff', 14, 1.35), offset: 0.4 },
+          { transform: 'translateY(3px) scale(1.1,.88) rotate(360deg)', filter: glowOn(THEME_LIGHT[i % 3], 10), offset: 0.75 },
+          { transform: 'rotate(360deg)', filter: glowOff },
         ], { duration: 950, delay: T.finale, easing: 'ease-out' }));
       });
       appHeader?.querySelectorAll<HTMLElement>('[title^="稼働ステータス"]').forEach(dot => {
         keep(dot.animate(
-          [...RAINBOW, RAINBOW[0]].map((c, k) => ({ backgroundColor: c, transform: k % 2 ? 'scale(1.9)' : 'scale(1)' })),
+          [0, 1, 2, 1, 0, 1, 2, 1, 0].map((c, k) => ({ backgroundColor: THEME[c], boxShadow: k % 2 ? `0 0 10px 3px ${THEME_LIGHT[c]}` : '0 0 0 0 rgba(255,255,255,0)', transform: k % 2 ? 'scale(1.9)' : 'scale(1)' })),
           { duration: 900, delay: T.blast, iterations: Math.floor(span / 900), easing: 'linear' },
         ));
       });
