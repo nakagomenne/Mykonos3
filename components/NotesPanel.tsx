@@ -1802,6 +1802,13 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const readCount = recipients.filter(name => readNames.has(name)).length;
     const chip = 'inline-flex items-center gap-1 text-xs rounded-full px-2.5 py-1 border transition whitespace-nowrap';
     const chipIdle = `${border} ${hoverRow}`;
+    /** 操作の行のボタン(情報の印より大きく、押しやすく) */
+    const act = `inline-flex items-center gap-1.5 text-sm font-semibold rounded-lg px-3 py-1.5 border transition whitespace-nowrap ${d ? 'bg-[#1a2234]' : 'bg-white'}`;
+    /** 見る側のノートで、操作の行に出すボタンが1つでもあるか */
+    const viewerHasActions = !isOwner && (
+      (api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)))
+      || (!n.isAnnouncement && n.visibility !== 'private' && api.laterAvailable)
+      || (!canEdit && n.visibility !== 'private' && api.editRequestsAvailable));
     const chipOn = 'border-[#0193be] bg-[#0193be]/10 text-[#0193be]';
     const tagCls = `text-xs rounded-full px-2 py-0.5 ${d ? 'bg-slate-700' : 'bg-slate-200'}`;
     /** フォルダを選ぶ一覧。current: 今のフォルダ / noneLabel: 「入れない」の表示 / onPick: 選んだとき */
@@ -1902,9 +1909,28 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 ><NoteIcon name="clock" /><span className="hidden sm:inline"> 履歴</span></button>
               )}
               {!isOwner && (
-                <button onClick={handleCopy} disabled={busy} className={`${canEdit ? `border ${border} ${hoverRow}` : 'text-white bg-[#0193be] hover:bg-[#017a9c]'} text-sm px-3 py-1.5 rounded-md font-semibold disabled:opacity-50 whitespace-nowrap`}>
-                  <NoteIcon name="copy" /><span className="hidden sm:inline"> {canEdit ? '自分用にコピー' : '自分用にコピーして編集'}</span><span className="sm:hidden"> コピー</span>
-                </button>
+                <div className="relative">
+                  <button
+                    data-note-more
+                    onClick={() => setMenuOpen(o => !o)}
+                    aria-label="その他の操作" aria-expanded={menuOpen} title="その他の操作(自分用にコピー)"
+                    className={`text-lg leading-none px-2.5 py-1.5 rounded-md border ${border} ${hoverRow}`}
+                  >⋯</button>
+                  {menuOpen && (
+                    <>
+                      <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+                      <div className={`absolute right-0 top-full mt-1 z-40 w-60 rounded-lg border shadow-xl py-1 ${d ? 'bg-[#1a2234] border-slate-600' : 'bg-white border-slate-200'}`}>
+                        <button
+                          data-note-copy
+                          onClick={() => { setMenuOpen(false); handleCopy(); }}
+                          disabled={busy}
+                          title="このノートの写しを、自分のノートとして作ります(元のノートは変わりません)"
+                          className={`w-full text-left text-sm px-3 py-2 ${hoverRow} flex items-center gap-2 disabled:opacity-50`}
+                        ><NoteIcon name="copy" />{canEdit ? '自分用にコピー' : '自分用にコピーして編集'}</button>
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
               {isOwner && (
                 <div className="relative">
@@ -2199,7 +2225,73 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             </div>
           ) : (
             <div className={`px-4 py-2 border-b ${border} ${surface2}`}>
-            <div className="flex flex-wrap gap-1.5 items-center">
+            {/* 操作の行: よく使うボタン(自分のフォルダに入れる・後で確認・共同編集を申請)を、大きめに並べる */}
+            {viewerHasActions && (
+            <div data-note-actions className="flex flex-wrap gap-2 items-center">
+              {api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
+                <button
+                  data-note-place
+                  onClick={() => setFolderOpen(o => !o)}
+                  title="このノートを、自分のフォルダに入れます(自分にだけそう見えます。作った人の置き場所や内容は変わりません)"
+                  aria-expanded={folderOpen}
+                  className={`${act} ${folderOpen || folderOf(n) ? chipOn : chipIdle}`}
+                >
+                  <NoteIcon name="folder" />
+                  <span className="truncate max-w-[13rem]">{(folderOf(n) && folders.find(f => f.id === folderOf(n))?.name) || '自分のフォルダに入れる'}</span>
+                  <AccordionArrow open={folderOpen} size={9} />
+                </button>
+              )}
+              {!isOwner && !n.isAnnouncement && n.visibility !== 'private' && api.laterAvailable && (
+                api.laterIds.has(n.id) ? (
+                  <button
+                    data-note-check-later="on"
+                    onClick={() => run(() => api.setLater(n.id, false))}
+                    disabled={busy}
+                    aria-pressed="true"
+                    title="「後で確認」を付けています。押すと解除します(確認が済んだら押してください)"
+                    className={`${act} ${d ? 'border-amber-500/70 bg-amber-500/20 text-amber-200' : 'border-amber-400 bg-amber-50 text-amber-700'} disabled:opacity-50`}
+                  ><NoteIcon name="clock" /> <span className="font-bold">後で確認中</span><span className="opacity-70">(解除)</span></button>
+                ) : (
+                  <button
+                    data-note-check-later="off"
+                    onClick={() => run(() => api.setLater(n.id, true))}
+                    disabled={busy}
+                    aria-pressed="false"
+                    title="あとで読み直したいノートに付けます。解除するまで、まだ開いていないノートと同じように印と件数が出ます"
+                    className={`${act} ${chipIdle} disabled:opacity-50`}
+                  ><NoteIcon name="clock" /> 後で確認</button>
+                )
+              )}
+              {!canEdit && n.visibility !== 'private' && api.editRequestsAvailable && (
+                api.myEditRequestIds.has(n.id) ? (
+                  <button
+                    data-note-edit-request="pending"
+                    onClick={() => run(() => api.dropEditRequest(n.id, me.name))}
+                    disabled={busy}
+                    title="共同編集を申請中です。押すと、申請を取り消します"
+                    className={`${act} ${d ? 'border-violet-500/60 bg-violet-900/30 text-violet-200' : 'border-violet-300 bg-violet-50 text-violet-700'} disabled:opacity-50`}
+                  ><NoteIcon name="users" /> <span className="font-bold">共同編集を申請中</span><span className="opacity-70">(取り消す)</span></button>
+                ) : (
+                  <button
+                    data-note-edit-request="new"
+                    onClick={() => run(() => api.requestEdit(n.id))}
+                    disabled={busy}
+                    title={`このノートを編集できるように、${n.owner} さんたち(作った人と、すでに編集できる人)に申請します`}
+                    className={`${act} ${chipIdle} disabled:opacity-50`}
+                  ><NoteIcon name="users" /> 共同編集を申請</button>
+                )
+              )}
+            </div>
+            )}
+              {api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
+                <NoteAccordion open={folderOpen} gap={8}>
+                  {folderChoices(folderOf(n), '自分のフォルダに入れない',
+                    'このノートを入れる、自分のフォルダを選びます。自分にだけそう見えます(作った人の置き場所や内容は変わりません)。',
+                    id => { void run(() => api.placeNote(n.id, id)); })}
+                </NoteAccordion>
+              )}
+            {/* 情報の行: 公開範囲・タグなど */}
+            <div className={`flex flex-wrap gap-1.5 items-center ${viewerHasActions ? 'mt-2' : ''}`}>
               <span className={`${chip} ${border}`}><VisibilityIcon visibility={n.visibility} /> {VISIBILITY_LABELS[n.visibility]}{n.visibility === 'members' ? `(${sharedLabel(n.sharedWith)})` : ''}</span>
               {canEdit && n.visibility !== 'private' && <span className={`${chip} ${border}`}><NoteIcon name="users" /> 共同編集</span>}
               {/* 共同編集できる人は、アナウンスも出せる */}
@@ -2237,61 +2329,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   >フォルダから外す</button>
                 </>
               )}
-              {api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
-                <button
-                  data-note-place
-                  onClick={() => setFolderOpen(o => !o)}
-                  title="このノートを、自分のフォルダに入れます(自分にだけそう見えます。作った人の置き場所や内容は変わりません)"
-                  aria-expanded={folderOpen}
-                  className={`${chip} ${folderOpen ? chipOn : chipIdle}`}
-                >
-                  <NoteIcon name="folder" />
-                  <span className="truncate max-w-[11rem]">{(folderOf(n) && folders.find(f => f.id === folderOf(n))?.name) || '自分のフォルダに入れる'}</span>
-                  <AccordionArrow open={folderOpen} size={9} />
-                </button>
-              )}
               {n.tags.map(t => <span key={t} className={tagCls}>#{t}</span>)}
-              {!isOwner && !n.isAnnouncement && n.visibility !== 'private' && api.laterAvailable && (
-                api.laterIds.has(n.id) ? (
-                  <button
-                    data-note-check-later="on"
-                    onClick={() => run(() => api.setLater(n.id, false))}
-                    disabled={busy}
-                    aria-pressed="true"
-                    title="「後で確認」を付けています。押すと解除します(確認が済んだら押してください)"
-                    className={`${chip} ${d ? 'border-amber-500/70 bg-amber-500/20 text-amber-200' : 'border-amber-400 bg-amber-50 text-amber-700'} disabled:opacity-50`}
-                  ><NoteIcon name="clock" /> <span className="font-bold">後で確認中</span><span className="opacity-70">(解除)</span></button>
-                ) : (
-                  <button
-                    data-note-check-later="off"
-                    onClick={() => run(() => api.setLater(n.id, true))}
-                    disabled={busy}
-                    aria-pressed="false"
-                    title="あとで読み直したいノートに付けます。解除するまで、まだ開いていないノートと同じように印と件数が出ます"
-                    className={`${chip} ${chipIdle} disabled:opacity-50`}
-                  ><NoteIcon name="clock" /> 後で確認</button>
-                )
-              )}
               {!canEdit && <span className={`text-xs ${muted}`}>読み取り専用です</span>}
-              {!canEdit && n.visibility !== 'private' && api.editRequestsAvailable && (
-                api.myEditRequestIds.has(n.id) ? (
-                  <button
-                    data-note-edit-request="pending"
-                    onClick={() => run(() => api.dropEditRequest(n.id, me.name))}
-                    disabled={busy}
-                    title="共同編集を申請中です。押すと、申請を取り消します"
-                    className={`${chip} ${d ? 'border-violet-500/60 bg-violet-900/30 text-violet-200' : 'border-violet-300 bg-violet-50 text-violet-700'} disabled:opacity-50`}
-                  ><NoteIcon name="users" /> <span className="font-bold">共同編集を申請中</span><span className="opacity-70">(取り消す)</span></button>
-                ) : (
-                  <button
-                    data-note-edit-request="new"
-                    onClick={() => run(() => api.requestEdit(n.id))}
-                    disabled={busy}
-                    title={`このノートを編集できるように、${n.owner} さんたち(作った人と、すでに編集できる人)に申請します`}
-                    className={`${chip} ${chipIdle} disabled:opacity-50`}
-                  ><NoteIcon name="users" /> 共同編集を申請</button>
-                )
-              )}
               {!isEditing && linkChip(n, `${chip} ${chipIdle}`)}
             </div>
               {canEdit && n.visibility !== 'private' && (
@@ -2322,13 +2361,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       <NoteReadStatus note={n} users={users} reads={reads} isDarkMode={d} defaultOpen />
                     )}
                   </div>
-                </NoteAccordion>
-              )}
-              {api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
-                <NoteAccordion open={folderOpen} gap={8}>
-                  {folderChoices(folderOf(n), '自分のフォルダに入れない',
-                    'このノートを入れる、自分のフォルダを選びます。自分にだけそう見えます(作った人の置き場所や内容は変わりません)。',
-                    id => { void run(() => api.placeNote(n.id, id)); })}
                 </NoteAccordion>
               )}
             </div>
