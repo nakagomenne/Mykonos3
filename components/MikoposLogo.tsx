@@ -4,8 +4,9 @@
 //       1. 吹き出しが落ちてきて弾み、「・・・」を打って、ふくらむ
 //       2. 吹き出しが弾けて、文字が1つずつ飛び出して着地する
 //       3. 文字が左から順に光って波打ち、キラキラが出る
-//   - ロゴを押すと、8回に7回は起動時と同じもの、8回に1回はスペシャル(6種類のどれか)
+//   - ロゴを押すと、8回に7回は起動時と同じもの、8回に1回はスペシャル(7種類のどれか)
 //   - 粒やハートは、いちばん近い [data-mikopos-header] の中に出す(その外にははみ出さない)
+//     ただし「carnival」だけは別格で、パネル全体([data-mikopos-panel])を使う。押す操作のじゃまはしない
 //   - OS の「動きを減らす」がオンの人には流さない
 //   - 動きを確かめるときは、ブラウザのコンソールで window.__mikoposRare = 'fire' などと入れると、
 //     ロゴを押したときに必ずその種類が出る('none' で必ず起動時のもの)
@@ -13,7 +14,7 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { SpeechBubbleIcon } from './icons';
 
-export const MIKOPOS_RARE_ANIMATIONS = ['fire', 'confetti', 'heart', 'disco', 'coaster', 'star'] as const;
+export const MIKOPOS_RARE_ANIMATIONS = ['fire', 'confetti', 'heart', 'disco', 'coaster', 'star', 'carnival'] as const;
 /**
  * fire     : 文字が打ち上がって消え、花火が弾けてから戻ってくる
  * confetti : 紙ふぶきが降って、文字が順番に跳ねる
@@ -21,6 +22,8 @@ export const MIKOPOS_RARE_ANIMATIONS = ['fire', 'confetti', 'heart', 'disco', 'c
  * disco    : 文字が色を変えながら、互い違いに踊る
  * coaster  : 1文字ずつ順番に宙返りして着地する
  * star     : 星が左から右へ流れ、通った文字が金色にきらめく
+ * carnival : ほかよりずっと派手。文字が力をためて四方に飛び散り、パネル全体に花火・紙ふぶき・ハート・流れ星が出て、
+ *            文字が大きく色つきで戻ってくる(約4.5秒)
  */
 export type MikoposRareAnimation = typeof MIKOPOS_RARE_ANIMATIONS[number];
 
@@ -57,6 +60,8 @@ interface ParticleOptions {
   dur?: number;
   delay?: number;
   ease?: string;
+  /** 粒を出す場所(なければ見出しの帯) */
+  host?: HTMLElement | null;
 }
 
 interface MikoposLogoProps {
@@ -78,13 +83,20 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
     return (root.closest('[data-mikopos-header]') as HTMLElement | null) ?? root;
   }, []);
 
+  /** パネル全体(carnival 用)。見つからなければ見出しの帯 */
+  const panel = useCallback((): HTMLElement | null => {
+    const root = rootRef.current;
+    if (!root) return null;
+    return (root.closest('[data-mikopos-panel]') as HTMLElement | null) ?? stage();
+  }, [stage]);
+
   const letters = useCallback((): HTMLElement[] => (
     logoRef.current ? Array.from(logoRef.current.querySelectorAll<HTMLElement>('[data-mikopos-char]')) : []
   ), []);
 
   /** el の中心が、帯の左上から見てどこにあるか */
-  const center = useCallback((el: HTMLElement) => {
-    const st = stage();
+  const center = useCallback((el: HTMLElement, host?: HTMLElement | null) => {
+    const st = host ?? stage();
     const a = el.getBoundingClientRect();
     const h = st ? st.getBoundingClientRect() : { left: 0, top: 0 };
     return { x: a.left - h.left + a.width / 2, y: a.top - h.top + a.height / 2 };
@@ -96,7 +108,7 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
 
   /** 粒を1つ出す。(x, y) から (x+dx, y+dy) へ動いて消える */
   const particle = useCallback((x: number, y: number, o: ParticleOptions = {}) => {
-    const st = stage();
+    const st = o.host ?? stage();
     if (!st) return;
     const d = document.createElement('span');
     d.setAttribute('data-mikopos-particle', '');
@@ -152,7 +164,8 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
     const els: (HTMLElement | null)[] = [...letters(), iconRef.current, subRef.current];
     els.forEach(el => el?.getAnimations?.().forEach(a => a.cancel()));
     stage()?.querySelectorAll('[data-mikopos-particle]').forEach(p => p.remove());
-  }, [letters, stage]);
+    panel()?.querySelectorAll('[data-mikopos-particle]').forEach(p => p.remove());
+  }, [letters, panel, stage]);
 
   // ── 起動時(約3秒) ──
   const playOpening = useCallback(() => {
@@ -317,6 +330,90 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
           burst(p.x, p.y + 9, 5, 22, { dur: 500, size: 4 });
         }, i * 110 + 640);
       });
+    } else if (kind === 'carnival') {
+      const host = panel() ?? st;
+      const W = host.clientWidth;
+      const H = host.clientHeight;
+      const mid = center(chars[Math.floor(chars.length / 2)], host);
+      const RAINBOW = ['#f87171', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#f472b6'];
+
+      // 1. 力をためる(ぷるぷる震えながら大きく、金色に)
+      chars.forEach((el, i) => {
+        const frames: Keyframe[] = [{ transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' }];
+        for (let k = 1; k <= 7; k++) {
+          const sc = 1 + k * 0.05;
+          frames.push({ transform: `translate(${k % 2 ? 2 : -2}px,${k % 2 ? -1 : 1}px) rotate(${(k % 2 ? 1 : -1) * (i % 2 ? 7 : -7)}deg) scale(${sc})`, color: k > 3 ? '#fde047' : '#fff', textShadow: `0 0 ${k * 3}px rgba(255,255,255,.9)` });
+        }
+        el.animate(frames, { duration: 620, easing: 'ease-in' });
+      });
+      [0, 200, 400].forEach(d => particle(mid.x, mid.y, { host, ring: true, size: 30, color: '#fde047', s0: 3.2, s1: 0.3, dur: 420, delay: d, ease: 'ease-in' }));
+
+      // 2. 四方に飛び散る → 大きく色つきで戻ってくる
+      chars.forEach((el, i) => {
+        const ang = Math.PI * 2 * i / chars.length - Math.PI / 2;
+        const ax = Math.cos(ang) * 170;
+        const ay = Math.sin(ang) * 120 + 60;
+        const spin = (i % 2 ? 1 : -1) * 720;
+        const col = RAINBOW[i % RAINBOW.length];
+        el.animate([
+          { transform: 'scale(1.35)', opacity: 1, color: '#fde047', offset: 0 },
+          { transform: `translate(${ax}px,${ay}px) rotate(${spin}deg) scale(.5)`, opacity: 0, color: col, offset: 0.28 },
+          { transform: `translate(${ax}px,${ay}px) rotate(${spin}deg) scale(.5)`, opacity: 0, color: col, offset: 0.62 },
+          { transform: 'translateY(-26px) scale(2.3) rotate(-14deg)', opacity: 1, color: col, textShadow: '0 0 16px rgba(255,255,255,.95)', offset: 0.76 },
+          { transform: 'translateY(8px) scale(1.5,1.05) rotate(8deg)', opacity: 1, color: col, offset: 0.86 },
+          { transform: 'translateY(-6px) scale(1.15)', color: col, offset: 0.93 },
+          { transform: 'none', opacity: 1, color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)', offset: 1 },
+        ], { duration: 2900, delay: 620 + i * 70, easing: 'ease-out' });
+      });
+      later(() => {
+        particle(mid.x, mid.y, { host, ring: true, size: 60, s0: 0.3, s1: 9, dur: 800 });
+        particle(mid.x, mid.y, { host, ring: true, size: 60, color: '#fde047', s0: 0.2, s1: 6, dur: 900, delay: 80 });
+        burst(mid.x, mid.y, 28, 170, { host, dur: 1000, size: 7 });
+      }, 620);
+
+      // 3. パネル全体に、花火・紙ふぶき・ハート・流れ星
+      for (let j = 0; j < 9; j++) {
+        later(() => {
+          const x = rand(30, W - 30);
+          const y = rand(40, Math.max(80, H * 0.7));
+          particle(x, y, { host, ring: true, size: 24, color: RAINBOW[j % RAINBOW.length], s0: 0.3, s1: 5, dur: 700 });
+          for (let n = 0; n < 20; n++) {
+            const a = Math.PI * 2 * n / 20 + rand(-0.2, 0.2);
+            const q = rand(40, 95);
+            particle(x, y, { host, dx: Math.cos(a) * q, dy: Math.sin(a) * q + 14, color: n % 3 ? RAINBOW[(j + n) % RAINBOW.length] : '#fff', size: rand(4, 8), s1: 0.3, dur: rand(800, 1200) });
+          }
+        }, 760 + j * 260);
+      }
+      const pieces = Math.round(Math.min(90, W / 4.5));
+      for (let i = 0; i < pieces; i++) {
+        particle(rand(0, W), -14, { host, dy: H + rand(20, 60), dx: rand(-60, 60), rot: rand(-720, 720), square: true, size: rand(5, 9), height: rand(8, 14), color: RAINBOW[i % RAINBOW.length], dur: rand(1700, 2700), delay: rand(650, 2500), ease: 'linear' });
+      }
+      for (let k = 0; k < 16; k++) {
+        particle(rand(10, W - 10), H + 10, { host, char: '♥', size: rand(14, 26), color: k % 2 ? '#fecdd3' : '#f472b6', dy: -rand(H * 0.45, H * 0.85), dx: rand(-30, 30), rot: rand(-30, 30), s0: 0.5, s1: 1.3, dur: rand(1600, 2400), delay: rand(900, 2600), ease: 'ease-out' });
+      }
+      [900, 1700, 2500].forEach((d, n) => {
+        const y0 = rand(30, Math.max(60, H * 0.35));
+        const dur = 900;
+        particle(-20, y0, { host, char: '★', size: 22, color: '#fde047', dx: W + 60, dy: 90, rot: 540, dur, delay: d, ease: 'linear', s1: 1 });
+        for (let k = 0; k < 18; k++) {
+          const t = k / 18;
+          particle(-20 + (W + 60) * t, y0 + 90 * t + rand(-4, 4), { host, size: rand(3, 6), color: (k + n) % 2 ? '#fde047' : '#fff', dy: rand(10, 28), s1: 0, dur: 700, delay: d + dur * t });
+        }
+      });
+
+      // 4. しめ: 文字が金色に波打って、キラキラ
+      later(() => {
+        chars.forEach((el, i) => {
+          el.animate([
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+            { transform: `translateY(-10px) scale(1.25) rotate(${i % 2 ? 7 : -7}deg)`, color: '#fde047', textShadow: '0 0 16px rgba(255,255,255,.95)' },
+            { transform: 'none', color: '#fff', textShadow: '0 0 0 rgba(255,255,255,0)' },
+          ], { duration: 460, delay: i * 55, easing: 'ease-in-out' });
+        });
+        for (let j = 0; j < 10; j++) {
+          particle(rand(first.x - 14, last.x + 14), rand(first.y - 18, first.y + 16), { char: '✦', size: rand(10, 18), color: '#fde047', s0: 0, s1: 1.6, rot: 90, dur: 650, delay: j * 60 });
+        }
+      }, 620 + 2900 + 6 * 70 + 60);
     } else {
       // star
       const dur = 1100;
@@ -335,7 +432,7 @@ const MikoposLogo: React.FC<MikoposLogoProps> = ({ count }) => {
         ], { duration: 900, delay: 120 + i * (dur / 9), easing: 'ease-out' });
       });
     }
-  }, [burst, center, later, letters, particle, stage]);
+  }, [burst, center, later, letters, panel, particle, stage]);
 
   /** 流してよい状態か(「動きを減らす」がオフで、ブラウザがこの動かし方に対応している) */
   const canAnimate = useCallback((): boolean => {

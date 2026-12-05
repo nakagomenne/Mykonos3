@@ -3786,6 +3786,7 @@ const App: React.FC = () => {
                     return createPortal(
                       <div
                         ref={commentPopupRef}
+                        data-mikopos-panel
                         className="fixed z-[200] flex flex-col animate-fade-in-up"
                         style={{
                           top, right: 16,
