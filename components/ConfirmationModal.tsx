@@ -10,6 +10,8 @@ interface ConfirmationModalProps {
   titleClassName?: string;
   children: React.ReactNode;
   confirmLabel?: string;
+  /** OK のボタンの色(指定しなければ、いつもの青) */
+  confirmClassName?: string;
   cancelLabel?: string;
   /** もう1つの選択肢のボタン(指定したときだけ、右端に目立つ色で出す) */
   extraLabel?: string;
@@ -18,7 +20,7 @@ interface ConfirmationModalProps {
   extraDisabled?: boolean;
 }
 
-const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, titleClassName = 'text-slate-800', children, confirmLabel = 'OK', cancelLabel = 'キャンセル', extraLabel, onExtra, extraDisabled = false }) => {
+const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, titleClassName = 'text-slate-800', children, confirmLabel = 'OK', confirmClassName = 'bg-[#0193be] text-white hover:bg-[#017a9a]', cancelLabel = 'キャンセル', extraLabel, onExtra, extraDisabled = false }) => {
   if (!isOpen) return null;
 
   return createPortal(
@@ -50,7 +52,8 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
             </button>
             <button 
               onClick={onConfirm} 
-              className="bg-[#0193be] text-white font-bold py-2 px-5 rounded-lg hover:bg-[#017a9a] transition"
+              data-confirm-ok
+              className={`${confirmClassName} font-bold py-2 px-5 rounded-lg transition`}
             >
                 {confirmLabel}
             </button>

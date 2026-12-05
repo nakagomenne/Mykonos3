@@ -589,7 +589,7 @@ const App: React.FC = () => {
   // ── 立て込みの確認: 「受付可」のまま、すぐ対応する案件が4件以上たまったら、「一時受付不可」にするかを聞く ──
   //   数えるもの(自分が担当の、今日の、追客中の案件):
   //     ・時間が「至急」「このあとOK」の、留守入電・見込
-  //     ・時間が今から90分以内の、見込
+  //     ・時間が今から90分以内の、見込(時刻を過ぎていても、過ぎてから60分以内なら数える)
   const [busyTick, setBusyTick] = useState(0);
   useEffect(() => {
     // 時計が進むと「90分以内」に入る案件が変わるので、1分ごとに数え直す
@@ -619,12 +619,14 @@ const App: React.FC = () => {
       const m = /^(\d{1,2}):(\d{2})/.exec(time);
       if (!m) continue;
       const at = Number(m[1]) * 60 + Number(m[2]);
-      if (at >= nowMin && at <= nowMin + 90) out.push({ call: c, time: `${m[1].padStart(2, '0')}:${m[2]}`, order: at });
+      if (at >= nowMin - 60 && at <= nowMin + 90) out.push({ call: c, time: `${m[1].padStart(2, '0')}:${m[2]}`, order: at });
     }
     return out.sort((a, b) => a.order - b.order);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [calls, users, currentUser, busyTick]);
   const BUSY_THRESHOLD = 4;
+  /** いまの時刻(0時からの分)。一覧で、時刻を過ぎた案件を赤くするのに使う */
+  const busyNowMin = (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); })();
   const [busyPromptOpen, setBusyPromptOpen] = useState(false);
   /** すでに聞いた案件(「受付可のまま」を選んだあとは、新しい案件が加わるまで、もう聞かない) */
   const busyAskedRef = useRef<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() });
@@ -5559,6 +5561,7 @@ const App: React.FC = () => {
         onConfirm={() => { rememberBusyAsked(); setBusyPromptOpen(false); void handleUpdateUserStatus(currentUser.name, '一時受付不可'); }}
         title="稼働ステータスの確認"
         confirmLabel="一時受付不可にする"
+        confirmClassName="bg-yellow-500 text-white hover:bg-yellow-600"
         cancelLabel="受付可のまま"
       >
         <div data-busy-prompt>
@@ -5568,7 +5571,7 @@ const App: React.FC = () => {
           </p>
           <p className="mt-1 text-xs text-slate-500">「一時受付不可」は、90分たつと自動で「受付可」に戻ります。</p>
           <ul data-busy-list className="mt-3 max-h-[40vh] overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-200">
-            {busyCalls.map(({ call, time }) => (
+            {busyCalls.map(({ call, time, order }) => (
               <li key={call.id} data-busy-item={call.id}>
                 <button
                   type="button"
@@ -5576,7 +5579,7 @@ const App: React.FC = () => {
                   title="この案件を開きます"
                   className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-50 transition"
                 >
-                  <span className={`w-[5.5rem] flex-shrink-0 text-sm font-bold tabular-nums ${time === '至急' ? 'text-red-600' : time === 'このあとOK' ? 'text-amber-600' : 'text-slate-700'}`}>{time}</span>
+                  <span className={`w-[5.5rem] flex-shrink-0 text-sm font-bold tabular-nums ${time === '至急' ? 'text-red-600' : time === 'このあとOK' ? 'text-amber-600' : order < busyNowMin ? 'text-red-600' : 'text-slate-700'}`} title={order >= 0 && order < busyNowMin ? '時刻を過ぎています' : undefined}>{time}</span>
                   <span className="flex-shrink-0 text-xs font-bold rounded px-1.5 py-0.5 whitespace-nowrap" style={RANK_STYLES[call.rank] ?? { backgroundColor: '#64748b', color: '#fff' }}>{call.rank}</span>
                   <span className="flex-1 min-w-0 truncate text-sm text-slate-800">{call.customerId}</span>
                   <span className="flex-shrink-0 text-xs text-slate-500 truncate max-w-[6rem]">{call.requester}</span>
