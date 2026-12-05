@@ -5563,14 +5563,15 @@ const App: React.FC = () => {
         title="稼働ステータスの確認"
         confirmLabel="一時受付不可にする"
         confirmClassName="bg-yellow-500 text-white hover:bg-yellow-600"
+        brandHeader
         cancelLabel="受付可のまま"
       >
         <div data-busy-prompt>
           <p>
-            すぐに対応する案件が<strong className="text-slate-800 mx-1">{busyCalls.length}件</strong>あります。
+            時設が直近の案件が<strong className="text-slate-800 mx-1">{busyCalls.length}件</strong>あります。
             稼働ステータスを<strong className="text-slate-800 mx-1">「一時受付不可」</strong>にしますか？
           </p>
-          <p className="mt-1 text-xs text-slate-500">「一時受付不可」は、90分たつと自動で「受付可」に戻ります。</p>
+          <p className="mt-3 text-xs text-slate-500">「一時受付不可」は、90分たつと自動で「受付可」に戻ります。</p>
           <ul data-busy-list className="mt-3 max-h-[40vh] overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-200">
             {busyCalls.map(({ call, time, order }) => (
               <li key={call.id} data-busy-item={call.id}>
@@ -5580,10 +5581,10 @@ const App: React.FC = () => {
                   title="この案件を開きます"
                   className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-50 transition"
                 >
+                  <span className="flex-1 min-w-0 truncate text-sm font-semibold text-slate-800">{call.customerId}</span>
                   <span className={`w-[5.5rem] flex-shrink-0 text-sm font-bold tabular-nums ${time === '至急' ? 'text-red-600' : time === 'このあとOK' ? 'text-amber-600' : order < busyNowMin ? 'text-red-600' : 'text-slate-700'}`} title={order >= 0 && order < busyNowMin ? '時刻を過ぎています' : undefined}>{time}</span>
-                  <span className="flex-shrink-0 text-xs font-bold rounded px-1.5 py-0.5 whitespace-nowrap" style={RANK_STYLES[call.rank] ?? { backgroundColor: '#64748b', color: '#fff' }}>{call.rank}</span>
-                  <span className="flex-1 min-w-0 truncate text-sm text-slate-800">{call.customerId}</span>
-                  <span className="flex-shrink-0 text-xs text-slate-500 truncate max-w-[6rem]">{call.requester}</span>
+                  <span className="w-[4.75rem] flex-shrink-0 text-center text-xs font-bold rounded px-1.5 py-0.5 whitespace-nowrap" style={RANK_STYLES[call.rank] ?? { backgroundColor: '#64748b', color: '#fff' }}>{call.rank}</span>
+                  <span className="w-[5.5rem] flex-shrink-0 text-xs text-slate-500 truncate">{call.requester}</span>
                 </button>
               </li>
             ))}

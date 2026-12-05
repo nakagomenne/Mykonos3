@@ -12,6 +12,8 @@ interface ConfirmationModalProps {
   confirmLabel?: string;
   /** OK のボタンの色(指定しなければ、いつもの青) */
   confirmClassName?: string;
+  /** 見出しの帯を、ブランドの青に白い文字にする */
+  brandHeader?: boolean;
   cancelLabel?: string;
   /** もう1つの選択肢のボタン(指定したときだけ、右端に目立つ色で出す) */
   extraLabel?: string;
@@ -20,7 +22,7 @@ interface ConfirmationModalProps {
   extraDisabled?: boolean;
 }
 
-const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, titleClassName = 'text-slate-800', children, confirmLabel = 'OK', confirmClassName = 'bg-[#0193be] text-white hover:bg-[#017a9a]', cancelLabel = 'キャンセル', extraLabel, onExtra, extraDisabled = false }) => {
+const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, onConfirm, title, titleClassName = 'text-slate-800', children, confirmLabel = 'OK', confirmClassName = 'bg-[#0193be] text-white hover:bg-[#017a9a]', cancelLabel = 'キャンセル', brandHeader = false, extraLabel, onExtra, extraDisabled = false }) => {
   if (!isOpen) return null;
 
   return createPortal(
@@ -32,9 +34,9 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
         className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col transform transition-all duration-300 scale-95 animate-fade-in-up" 
         onClick={e => e.stopPropagation()}
       >
-        <div className="p-5 border-b border-slate-200 flex justify-between items-center">
-          <h2 className={`text-lg font-bold ${titleClassName}`}>{title}</h2>
-          <button onClick={onClose} className="text-slate-500 hover:text-slate-800 transition">
+        <div data-confirm-header className={`p-5 border-b flex justify-between items-center ${brandHeader ? 'bg-[#0193be] border-[#0193be] rounded-t-xl' : 'border-slate-200'}`}>
+          <h2 className={`text-lg font-bold ${brandHeader ? 'text-white' : titleClassName}`}>{title}</h2>
+          <button onClick={onClose} className={`transition ${brandHeader ? 'text-white/80 hover:text-white' : 'text-slate-500 hover:text-slate-800'}`}>
             <XMarkIcon className="w-6 h-6" />
           </button>
         </div>
