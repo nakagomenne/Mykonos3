@@ -5557,7 +5557,7 @@ const App: React.FC = () => {
 
       {/* 立て込みの確認: すぐ対応する案件がたまっているので、「一時受付不可」にするかを聞く(非稼働日・アナウンスの画面が出ている間は待つ) */}
       <ConfirmationModal
-        isOpen={busyPromptOpen && busyCalls.length >= BUSY_THRESHOLD && scheduleWarnChecked && !scheduleWarn && !showAnnounceDialog}
+        isOpen={busyPromptOpen && busyCalls.length >= BUSY_THRESHOLD && scheduleWarnChecked && !scheduleWarn && !showAnnounceDialog && !selectedCall}
         onClose={() => { rememberBusyAsked(); setBusyPromptOpen(false); }}
         onConfirm={() => { rememberBusyAsked(); setBusyPromptOpen(false); void handleUpdateUserStatus(currentUser.name, '一時受付不可'); }}
         title="稼働ステータスの確認"
@@ -5577,8 +5577,9 @@ const App: React.FC = () => {
               <li key={call.id} data-busy-item={call.id}>
                 <button
                   type="button"
-                  onClick={() => { rememberBusyAsked(); setBusyPromptOpen(false); handleSelectCall(call); }}
-                  title="この案件を開きます"
+                  // 案件の詳細を開いている間だけ、この確認は隠す(詳細を閉じると、ここに戻る)
+                  onClick={() => handleSelectCall(call)}
+                  title="この案件を開きます(閉じると、この確認に戻ります)"
                   className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-50 transition"
                 >
                   <span className="flex-1 min-w-0 truncate text-sm font-semibold text-slate-800">{call.customerId}</span>
