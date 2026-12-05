@@ -10,6 +10,7 @@ import { setNoteLinkApi, replaceNoteLinks } from './components/noteLinks';
 import { useMikopos } from './hooks/useMikopos';
 import type { MikoposNotice } from './hooks/useMikopos';
 import MikoposTimeline from './components/MikoposTimeline';
+import MikoposLogo from './components/MikoposLogo';
 import { MIKOPOS_LIKE } from './services/mikoposService';
 const NotesPanel = lazy(() => import('./components/NotesPanel'));
 const MoveToNoteModal = lazy(() => import('./components/MoveToNoteModal'));
@@ -3797,22 +3798,15 @@ const App: React.FC = () => {
                         }}
                       >
                         {/* ── ヘッダー ── */}
-                        <div className="flex-shrink-0 relative overflow-hidden" style={{
+                        <div data-mikopos-header className="flex-shrink-0 relative overflow-hidden" style={{
                           background: 'linear-gradient(135deg, #f472b6 0%, #a855f7 50%, #6366f1 100%)',
                           padding: '16px 18px 14px',
                         }}>
                           <div className="absolute rounded-full" style={{ width: 120, height: 120, top: -45, right: -30, background: 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 70%)' }} />
                           <div className="absolute rounded-full" style={{ width: 70, height: 70, bottom: -28, left: -16, background: 'radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%)' }} />
                           <div className="relative flex justify-between items-center">
-                            <div className="flex items-center gap-3">
-                              <div className="flex items-center justify-center rounded-xl flex-shrink-0" style={{ width: 40, height: 40, background: 'rgba(255,255,255,0.2)', backdropFilter: 'blur(4px)' }}>
-                                <SpeechBubbleIcon className="w-5 h-5 text-white" />
-                              </div>
-                              <div>
-                                <h3 className="font-ribeye text-xl text-white tracking-wide drop-shadow leading-tight">Mikopos</h3>
-                                <p style={{ color: 'rgba(255,255,255,0.65)', fontSize: 11, marginTop: 2 }}>{mikopos.available ? mikopos.posts.length : commentedUsers.length}件のポスト</p>
-                              </div>
-                            </div>
+                            {/* 吹き出しアイコン + ロゴ + 件数。開くたびにアニメーションが流れる(components/MikoposLogo.tsx) */}
+                            <MikoposLogo count={mikopos.available ? mikopos.posts.length : commentedUsers.length} />
                             <button
                               onClick={() => setIsCommentPopupOpen(false)}
                               className="flex items-center justify-center rounded-full text-white transition-colors"
