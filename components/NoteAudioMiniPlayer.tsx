@@ -1,0 +1,280 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+/**
+ * ノートの音声の、小さなプレーヤー。
+ *  - ノートの中で音声を再生している最中に、そのノートを閉じる(ほかのノートに移る・Mikonote を閉じる)と、
+ *    再生をここに引き継いで、続きから鳴らし続ける
+ *  - 画面の上に浮かんで出て、つかんで好きな場所に動かせる(場所は覚えておく)
+ *  - 再生/停止・再生する場所・再生の速さ・閉じる、を操作できる
+ *  - ノートの中で別の音声を再生し始めたら、こちらは止めて閉じる(二重に鳴らさない)
+ *  - 自分で一時停止してからノートを閉じたときは、出さない
+ */
+
+const POS_KEY = 'mykonos_note_audio_pos';
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const WIDTH = 320;
+
+interface Current { src: string; name: string }
+
+function fmt(sec: number): string {
+  if (!isFinite(sec) || sec < 0) return '0:00';
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+function clampPos(x: number, y: number, w = WIDTH, h = 96) {
+  const maxX = Math.max(8, window.innerWidth - w - 8);
+  const maxY = Math.max(8, window.innerHeight - h - 8);
+  return { x: Math.min(Math.max(8, x), maxX), y: Math.min(Math.max(8, y), maxY) };
+}
+
+function loadPos(): { x: number; y: number } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+    if (raw && typeof raw.x === 'number' && typeof raw.y === 'number') return clampPos(raw.x, raw.y);
+  } catch { /* 覚えていなければ、右下に出す */ }
+  return clampPos(window.innerWidth - WIDTH - 24, window.innerHeight - 96 - 24);
+}
+
+const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode }) => {
+  const d = !!isDarkMode;
+  const [current, setCurrent] = useState<Current | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [rate, setRate] = useState(1);
+  const [pos, setPos] = useState(loadPos);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  /** いま、ノートの中で鳴っている音声 */
+  const trackedRef = useRef<HTMLAudioElement | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ dx: number; dy: number } | null>(null);
+  /** つかんで動かしている最中の、いちばん新しい場所(離したときに覚える) */
+  const lastPosRef = useRef(pos);
+
+  const stop = useCallback(() => {
+    const a = audioRef.current;
+    audioRef.current = null;
+    if (a) { a.pause(); a.removeAttribute('src'); a.load(); }
+    setCurrent(null);
+    setPlaying(false);
+  }, []);
+
+  /** ノートの中の音声から、再生を引き継ぐ */
+  const takeOver = useCallback((from: HTMLAudioElement) => {
+    const src = from.currentSrc || from.getAttribute('src') || '';
+    if (!src) return;
+    const wrap = from.closest('.note-audio');
+    const name = wrap?.getAttribute('data-name') || wrap?.querySelector('.note-audio-name')?.textContent || '音声';
+    const startAt = from.currentTime || 0;
+    const startRate = from.playbackRate || 1;
+
+    const old = audioRef.current;
+    if (old) { old.pause(); old.removeAttribute('src'); old.load(); }
+
+    const a = new Audio();
+    a.preload = 'auto';
+    audioRef.current = a;
+    const mine = () => audioRef.current === a;
+    let seeked = false;
+    a.addEventListener('loadedmetadata', () => {
+      if (!mine()) return;
+      setDuration(isFinite(a.duration) ? a.duration : 0);
+      if (!seeked) { seeked = true; try { a.currentTime = startAt; } catch { /* 頭から再生する */ } }
+      a.playbackRate = startRate;
+    });
+    a.addEventListener('durationchange', () => { if (mine()) setDuration(isFinite(a.duration) ? a.duration : 0); });
+    a.addEventListener('timeupdate', () => { if (mine()) setTime(a.currentTime); });
+    a.addEventListener('play', () => { if (mine()) setPlaying(true); });
+    a.addEventListener('pause', () => { if (mine()) setPlaying(false); });
+    a.addEventListener('ended', () => { if (mine()) setPlaying(false); });
+    a.src = src;
+    a.playbackRate = startRate;
+    setCurrent({ src, name });
+    setTime(startAt);
+    setDuration(isFinite(from.duration) ? from.duration : 0);
+    setRate(startRate);
+    setPos(p => clampPos(p.x, p.y));
+    a.play().catch(() => { if (mine()) setPlaying(false); });
+  }, []);
+
+  // ノートの中の音声を見張る(再生・停止は document まで上がってこないので、capture で受ける)
+  useEffect(() => {
+    const isNoteAudio = (t: EventTarget | null): t is HTMLAudioElement =>
+      t instanceof HTMLAudioElement && !!t.closest('.note-audio');
+    const onPlay = (e: Event) => {
+      if (!isNoteAudio(e.target)) return;
+      trackedRef.current = e.target;
+      // ノートの中で再生し始めたら、小さなプレーヤーは止める
+      if (audioRef.current) stop();
+    };
+    const onPause = (e: Event) => {
+      const t = e.target;
+      if (t !== trackedRef.current || !(t instanceof HTMLAudioElement)) return;
+      trackedRef.current = null;
+      // 画面から外されて止まった(= ノートを閉じた)ときだけ、引き継ぐ。自分で止めたとき・最後まで再生したときは何もしない
+      if (!t.isConnected && !t.ended) takeOver(t);
+    };
+    const onEnded = (e: Event) => { if (e.target === trackedRef.current) trackedRef.current = null; };
+    document.addEventListener('play', onPlay, true);
+    document.addEventListener('pause', onPause, true);
+    document.addEventListener('ended', onEnded, true);
+
+    // 画面から外された音声の「止まった」知らせは document まで届かないので、外れたこと自体を見張る。
+    // (自分で止めたときは、その時点で trackedRef を空にしてある。ここに残っている = 外される直前まで再生していた)
+    const mo = new MutationObserver(() => {
+      const t = trackedRef.current;
+      if (!t || t.isConnected) return;
+      trackedRef.current = null;
+      if (t.ended) return;
+      takeOver(t);
+      t.pause();
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      document.removeEventListener('play', onPlay, true);
+      document.removeEventListener('pause', onPause, true);
+      document.removeEventListener('ended', onEnded, true);
+      mo.disconnect();
+    };
+  }, [stop, takeOver]);
+
+  // 画面を離れるとき(ログアウトなど)は止める
+  useEffect(() => () => {
+    const a = audioRef.current;
+    audioRef.current = null;
+    if (a) { a.pause(); a.removeAttribute('src'); }
+  }, []);
+
+  // 画面の大きさが変わったら、はみ出さない場所に戻す
+  useEffect(() => {
+    if (!current) return;
+    const onResize = () => setPos(p => clampPos(p.x, p.y, WIDTH, boxRef.current?.offsetHeight));
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [current]);
+
+  if (!current) return null;
+
+  const toggle = () => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (a.paused) {
+      if (a.ended) a.currentTime = 0;
+      a.play().catch(() => setPlaying(false));
+    } else a.pause();
+  };
+  const seek = (v: number) => {
+    const a = audioRef.current;
+    if (!a) return;
+    try { a.currentTime = v; } catch { /* まだ読み込み中 */ }
+    setTime(v);
+  };
+  const changeRate = (v: number) => {
+    setRate(v);
+    if (audioRef.current) audioRef.current.playbackRate = v;
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // ボタン・つまみ・速さの選択は、そのまま操作する(つかんで動かさない)
+    if ((e.target as HTMLElement).closest('button, input, select')) return;
+    dragRef.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
+    lastPosRef.current = pos;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = dragRef.current;
+    if (!g) return;
+    const next = clampPos(e.clientX - g.dx, e.clientY - g.dy, WIDTH, boxRef.current?.offsetHeight);
+    lastPosRef.current = next;
+    setPos(next);
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* すでに離れている */ }
+    try { localStorage.setItem(POS_KEY, JSON.stringify(lastPosRef.current)); } catch { /* 覚えられなくても動く */ }
+  };
+
+  const btn = `inline-flex items-center justify-center rounded-md transition ${d ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`;
+
+  return createPortal(
+    <div
+      ref={boxRef}
+      data-note-audio-mini
+      role="region"
+      aria-label="音声のプレーヤー"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      title="つかんで動かせます"
+      style={{ position: 'fixed', left: pos.x, top: pos.y, width: WIDTH, maxWidth: 'calc(100vw - 16px)', zIndex: 2147483000, touchAction: 'none' }}
+      className={`select-none cursor-grab active:cursor-grabbing rounded-xl border shadow-2xl px-3 pt-2 pb-2.5 ${d ? 'bg-[#1a2234] border-slate-600 text-slate-100' : 'bg-white border-slate-200 text-slate-800'}`}
+    >
+      <div className="flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" className="opacity-40 flex-shrink-0" aria-hidden="true">
+          <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
+        </svg>
+        <span data-note-audio-mini-name className="flex-1 min-w-0 truncate text-xs font-semibold" title={current.name}>{current.name}</span>
+        <button
+          data-note-audio-mini-close
+          onClick={stop}
+          aria-label="音声を止めて閉じる"
+          title="音声を止めて閉じる"
+          className={`${btn} w-6 h-6 text-base leading-none cursor-pointer`}
+        >×</button>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <button
+          data-note-audio-mini-toggle={playing ? 'playing' : 'paused'}
+          onClick={toggle}
+          aria-label={playing ? '一時停止' : '再生'}
+          title={playing ? '一時停止' : '再生'}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-full text-white bg-[#0193be] hover:bg-[#017a9c] flex-shrink-0 cursor-pointer"
+        >
+          {playing ? (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+          ) : (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          )}
+        </button>
+        <input
+          type="range"
+          data-note-audio-mini-seek
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={Math.min(time, duration || time)}
+          disabled={!duration}
+          onChange={e => seek(Number(e.target.value))}
+          aria-label="再生する場所"
+          className="flex-1 min-w-0 h-1.5 accent-[#0193be] cursor-pointer"
+        />
+        <select
+          data-note-audio-mini-rate
+          value={rate}
+          onChange={e => changeRate(Number(e.target.value))}
+          aria-label="再生の速さ"
+          title="再生の速さ"
+          className={`text-xs font-semibold rounded-md border px-1 py-1 cursor-pointer ${d ? 'bg-[#0f1623] border-slate-600 text-slate-100' : 'bg-white border-slate-300 text-slate-700'}`}
+        >
+          {(RATES.includes(rate) ? RATES : [...RATES, rate].sort((a, b) => a - b)).map(r => <option key={r} value={r}>{r}x</option>)}
+        </select>
+      </div>
+      <div data-note-audio-mini-time className={`mt-1 text-[11px] tabular-nums ${d ? 'text-slate-400' : 'text-slate-500'}`}>
+        {fmt(time)} / {fmt(duration)}
+      </div>
+    </div>,
+    document.body
+  );
+};
+
+export default NoteAudioMiniPlayer;

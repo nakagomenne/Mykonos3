@@ -21,6 +21,7 @@ import Login from './components/Login';
 import AdminMenu from './components/AdminMenu';
 import FeedbackModal from './components/FeedbackModal';
 import ScheduleModal from './components/ScheduleModal';
+import NoteAudioMiniPlayer from './components/NoteAudioMiniPlayer';
 import ConfirmationModal from './components/ConfirmationModal';
 import ShiftCalendar from './components/ShiftCalendar';
 import CommentModal from './components/CommentModal';
@@ -3398,6 +3399,8 @@ const App: React.FC = () => {
 
   return (
     <div className={`min-h-screen font-sans page-bg ${isDarkMode ? 'page-bg-dark' : 'page-bg-light'}`}>
+      {/* ノートの音声を、ノートを閉じたあとも鳴らし続ける小さなプレーヤー */}
+      <NoteAudioMiniPlayer isDarkMode={isDarkMode} />
       <header className={`sticky top-0 z-20 relative overflow-visible ${isDarkHeader ? 'shadow-lg' : 'shadow-sm'}`}
         style={{ ...(isDarkHeader ? { boxShadow: '0 4px 20px rgba(0,0,0,0.15), 0 1px 4px rgba(0,0,0,0.1)' } : {}), ['--dk-header-ring' as any]: isElecModeActive ? '#183260' : isPrecheckModeActive ? '#094b45' : isMineModeActive ? '#0a4862' : '#161b27' }}
       >
