@@ -609,7 +609,8 @@ const App: React.FC = () => {
       const [date, timeRaw = ''] = (c.dateTime || '').split('T');
       if (date !== todayKey) continue;
       const rank = String(c.rank || '');
-      const isMikomi = rank.includes('見込');
+      // 見込は、見込C・B・A・S だけ(見込〇留守と LL見込は数えない)
+      const isMikomi = ['見込C', '見込B', '見込A', '見込S'].includes(rank);
       const time = timeRaw.replace(/\s/g, '');
       if (time === '至急' || time === 'このあとOK') {
         if (isMikomi || rank === '留守入電') out.push({ call: c, time, order: time === '至急' ? -2 : -1 });
