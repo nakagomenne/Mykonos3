@@ -95,6 +95,8 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
+            // 確認の画面(「時設なし」の確認など)の中を押したときは、閉じない(「戻って直す」で、この窓に戻れるように)
+            if ((event.target as Element | null)?.closest?.('[data-confirmation-modal]')) return;
             if (
                 popupRef.current && !popupRef.current.contains(event.target as Node) &&
                 (!calendarRef.current || !calendarRef.current.contains(event.target as Node))

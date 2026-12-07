@@ -7,7 +7,8 @@ import { PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, ELEC_TRACKING_RANKS, LINE
 interface CallListProps {
   calls: CallRequest[];
   selectedMember: string | undefined;
-  onUpdateCall: (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>) => void;
+  /** opts.onApplied: 保存に進んだときに呼ばれる(確認で「戻って直す」を選んだときは呼ばれない) */
+  onUpdateCall: (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts?: { onApplied?: () => void }) => void;
   onCreateCall?: (data: Partial<Omit<CallRequest, 'id'>>) => void;
   onSelectCall: (call: CallRequest) => void;
   highlightedCallId: string | null;

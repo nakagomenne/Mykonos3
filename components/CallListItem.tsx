@@ -12,7 +12,8 @@ import { rankStyleFor, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RA
 
 interface CallListItemProps {
   call: CallRequest;
-  onUpdateCall: (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>) => void;
+  /** opts.onApplied: 保存に進んだときに呼ばれる(確認で「戻って直す」を選んだときは呼ばれない) */
+  onUpdateCall: (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts?: { onApplied?: () => void }) => void;
   onCreateCall?: (data: Partial<Omit<CallRequest, 'id'>>) => void;
   onSelectCall: (call: CallRequest) => void;
   selectedMember: string | undefined;
@@ -451,8 +452,8 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
               ...(call.prechecker ? { prechecker: '' } : {}),
           };
       }
-      onUpdateCall(call.id, updatedData);
-      setEditingState(null);
+      // 保存に進んだら閉じる。確認で「戻って直す」を選んだときは、書きかけのまま開いておく
+      onUpdateCall(call.id, updatedData, { onApplied: () => setEditingState(null) });
   };
 
   const handleClosePopup = () => {
@@ -465,8 +466,8 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
     if (effectiveAssignee !== currentUser.name && effectiveAssignee !== PRECHECKER_ASSIGNEE_NAME && effectiveAssignee !== ELEC_ASSIGNEE_NAME) {
       updatedData = { ...updatedData, requester: currentUser.name };
     }
-    onUpdateCall(call.id, updatedData);
-    setIsEditing(false);
+    // 保存に進んだら閉じる。確認で「戻って直す」を選んだときは、書きかけのまま開いておく
+    onUpdateCall(call.id, updatedData, { onApplied: () => setIsEditing(false) });
   };
 
   const handleCreateCallFromEdit = (data: Partial<Omit<CallRequest, 'id'>>) => {

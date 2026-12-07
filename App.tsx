@@ -247,10 +247,12 @@ const App: React.FC = () => {
    * 自分以外のメンバーの案件を「時設なし」「待機中」にしようとしたときの確認。
    * (時刻が無いので相手に通知が届かず、気づかれないおそれがある。原則禁止)
    * already: もともと「時設なし」「待機中」の案件の、備考などを編集しようとしたとき
+   * onApplied: 編集画面から来たときの「編集画面を閉じる」合図。確認で「戻って直す」を選んだら呼ばないので、
+   *            編集画面は書きかけのまま残る。「このまま進める」で保存するときに呼ぶ
    */
   const [pendingNoTime, setPendingNoTime] = useState<
     | { kind: 'create'; assignee: string; time: string; data: Omit<CallRequest, 'id' | 'status' | 'createdAt'> }
-    | { kind: 'update'; assignee: string; time: string; id: string; data: Partial<Omit<CallRequest, 'id'>>; already?: boolean }
+    | { kind: 'update'; assignee: string; time: string; id: string; data: Partial<Omit<CallRequest, 'id'>>; already?: boolean; onApplied?: () => void }
     | null
   >(null);
   const [pendingUnavailableTodayConfirmation, setPendingUnavailableTodayConfirmation] = useState<Omit<CallRequest, 'id' | 'status' | 'createdAt'> | null>(null);
@@ -2018,11 +2020,11 @@ const App: React.FC = () => {
       const created = await handleAddCall(pending.data, { noTimeConfirmed: true });
       if (created) setFormResetCounter(c => c + 1);
     } else {
-      await handleUpdateCall(pending.id, pending.data, { noTimeConfirmed: true });
+      await handleUpdateCall(pending.id, pending.data, { noTimeConfirmed: true, onApplied: pending.onApplied });
     }
   };
 
-  const handleUpdateCall = async (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts: { noTimeConfirmed?: boolean } = {}) => {
+  const handleUpdateCall = async (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts: { noTimeConfirmed?: boolean; onApplied?: () => void } = {}) => {
     const currentCall = calls.find(c => c.id === id);
     if (!currentCall) return;
     // 自分以外のメンバーの案件を、新しく「時設なし」「待機中」にしようとしたら、先に確かめる。
@@ -2033,7 +2035,7 @@ const App: React.FC = () => {
       const nextNoTime = noTimeLabelOf(updatedData.dateTime ?? currentCall.dateTime);
       const changed = nextAssignee !== currentCall.assignee || nextNoTime !== noTimeLabelOf(currentCall.dateTime);
       if (nextNoTime && changed && isOtherMemberAssignee(nextAssignee)) {
-        setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData });
+        setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData, onApplied: opts.onApplied });
         return;
       }
       const norm = (v: unknown) => String(v ?? '').trim();
@@ -2041,10 +2043,12 @@ const App: React.FC = () => {
       const edited = (['customerId', 'listType', 'rank', 'notes', 'applicationNumber', 'dateTime'] as const)
         .some(k => k in updatedData && norm(updatedData[k]) !== norm(currentCall[k]));
       if (nextNoTime && !changed && !isAction && edited && isOtherMemberAssignee(nextAssignee)) {
-        setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData, already: true });
+        setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData, already: true, onApplied: opts.onApplied });
         return;
       }
     }
+    // ここまで来たら保存に進む。編集画面から来ていたら、閉じてもらう
+    opts.onApplied?.();
     // 回線前確の「後確」(SB光後確・AIR後確)の案件に、69 から始まる申込番号が入ったら、ランクを「本確」にする
     // (同じ保存でランクも自分で変えていたら、そちらを優先する)
     if (
@@ -5575,7 +5579,7 @@ const App: React.FC = () => {
         title={`「${pendingNoTime?.time ?? ''}」の確認`}
         titleClassName="text-red-600"
         confirmLabel="このまま進める"
-        cancelLabel={pendingNoTime?.kind === 'update' ? 'やめる' : '戻って選び直す'}
+        cancelLabel={pendingNoTime?.kind === 'update' ? (pendingNoTime.onApplied ? '戻って直す' : 'やめる') : '戻って選び直す'}
       >
         {pendingNoTime && (
           <div data-no-time-confirm>
