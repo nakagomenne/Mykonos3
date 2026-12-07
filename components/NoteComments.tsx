@@ -16,7 +16,7 @@ interface NoteCommentsProps {
   note: Note;
   me: User;
   isDarkMode?: boolean;
-  /** コメントを使うか(「自分だけ」のノートと、編集中は false。このときは本文だけを出す) */
+  /** コメントを使うか(編集中は false。このときは本文だけを出す) */
   enabled: boolean;
   /**
    * 「どこまで見たか」(人ごと)。null のときは、まだ見ていないコメントの案内を出さない(SQL 未実行)。

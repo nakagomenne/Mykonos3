@@ -2397,9 +2397,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           )}
 
           {/* 本文(ノートごとに作り直す)。ノートの枠の中に、そのまま置く。
-              コメント(「自分だけ」のノートと、編集中は出さない)は、本文の文字を選んで付けるものと、本文の下の欄がある */}
+              コメント(編集中は出さない。「自分だけ」のノートにも、自分用のメモとして付けられる)は、本文の文字を選んで付けるものと、本文の下の欄がある */}
           <NoteComments
-            key={n.id} note={n} me={me} isDarkMode={d} enabled={!isEditing && n.visibility !== 'private'}
+            key={n.id} note={n} me={me} isDarkMode={d} enabled={!isEditing}
             seen={api.commentSeenAvailable ? { ready: api.commentSeenLoaded, at: api.commentSeen[n.id] ?? null, watching: api.commentInfo.watching.has(n.id) } : null}
             onSeen={latest => { void api.markCommentsSeen(n.id, latest); }}
             onChanged={() => { void api.reloadCommentMeta(); }}
