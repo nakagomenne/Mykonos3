@@ -4375,6 +4375,45 @@ const App: React.FC = () => {
       </header>
       
       <main className="px-4 sm:px-6 lg:px-8 py-4">
+        {/* 回線後確の対応待ち: 当日の「至急」「順次」の後確(SB光後確・AIR後確)が残っている間、回線前確者にだけ出す帯。
+            押すと回線前確の一覧に切り替わる。色は、下の Mikonote のアナウンスの帯(青)に対応した淡い赤 */}
+        {currentUser.isLinePrechecker && (() => {
+          const now = new Date();
+          const todayKey = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+          const waiting = calls
+            .filter(c => {
+              if (c.assignee !== PRECHECKER_ASSIGNEE_NAME || c.status === '完了') return false;
+              if (!(LINE_KOUKAKU_RANKS as string[]).includes(c.rank)) return false;
+              const [date, timeRaw = ''] = (c.dateTime || '').split('T');
+              const time = timeRaw.replace(/\s/g, '');
+              return date === todayKey && (time === '至急' || time === '順次');
+            })
+            .map(c => ({ call: c, time: (c.dateTime || '').split('T')[1].replace(/\s/g, '') }))
+            // 至急 → 順次 の順。同じなら、先に入ったものから
+            .sort((a, b) => (Number(b.time === '至急') - Number(a.time === '至急')) || String(a.call.createdAt ?? '').localeCompare(String(b.call.createdAt ?? '')));
+          if (waiting.length === 0) return null;
+          const text = `回線後確の対応待ちがあります(${waiting.length}件)　` +
+            waiting.map(w => `【${w.time}】${w.call.rank}　顧客ID: ${w.call.customerId || '(未入力)'}　依頼者: ${w.call.requester || '-'}`).join('　／　');
+          return (
+            <button
+              type="button"
+              data-koukaku-banner
+              onClick={() => handleViewModeChange('precheck')}
+              title="クリックすると、回線前確の一覧を開きます"
+              className="mb-4 block w-full overflow-hidden rounded-xl shadow-sm text-left cursor-pointer"
+              style={isDarkMode
+                ? { background: 'linear-gradient(135deg, #36100f 0%, #421413 100%)', border: '1px solid rgba(239,68,68,0.5)' }
+                : { background: 'linear-gradient(135deg, #fde8e8 0%, #fbd5d5 100%)', border: '1px solid rgba(239,68,68,0.45)' }}
+            >
+              <div className="py-2 overflow-hidden">
+                <NoteAnnounceMarquee
+                  text={text}
+                  className={`font-semibold tracking-wider px-12 flex-shrink-0 ${isDarkMode ? 'text-red-200' : 'text-[#9b1c1c]'}`}
+                />
+              </div>
+            </button>
+          );
+        })()}
         {/* Mikonote の未確認アナウンス(確認すると消える。押すとそのノートを開く) */}
         {notesApi.readsLoaded && notesApi.unreadAnnouncements.length > 0 && (() => {
           // 重要なもの → 期限の近いもの の順に並べる
