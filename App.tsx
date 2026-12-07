@@ -246,10 +246,11 @@ const App: React.FC = () => {
   /**
    * 自分以外のメンバーの案件を「時設なし」「待機中」にしようとしたときの確認。
    * (時刻が無いので相手に通知が届かず、気づかれないおそれがある。原則禁止)
+   * already: もともと「時設なし」「待機中」の案件の、備考などを編集しようとしたとき
    */
   const [pendingNoTime, setPendingNoTime] = useState<
     | { kind: 'create'; assignee: string; time: string; data: Omit<CallRequest, 'id' | 'status' | 'createdAt'> }
-    | { kind: 'update'; assignee: string; time: string; id: string; data: Partial<Omit<CallRequest, 'id'>> }
+    | { kind: 'update'; assignee: string; time: string; id: string; data: Partial<Omit<CallRequest, 'id'>>; already?: boolean }
     | null
   >(null);
   const [pendingUnavailableTodayConfirmation, setPendingUnavailableTodayConfirmation] = useState<Omit<CallRequest, 'id' | 'status' | 'createdAt'> | null>(null);
@@ -2024,14 +2025,23 @@ const App: React.FC = () => {
   const handleUpdateCall = async (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts: { noTimeConfirmed?: boolean } = {}) => {
     const currentCall = calls.find(c => c.id === id);
     if (!currentCall) return;
-    // 自分以外のメンバーの案件を、新しく「時設なし」「待機中」にしようとしたら、先に確かめる
-    // (もともとそうだった案件の、ほかの項目を直すだけなら確かめない)
-    if (!opts.noTimeConfirmed && ('assignee' in updatedData || 'dateTime' in updatedData)) {
+    // 自分以外のメンバーの案件を、新しく「時設なし」「待機中」にしようとしたら、先に確かめる。
+    // もともとそうだった案件の、備考などの中身を編集しようとしたときも確かめる(already)
+    // (完了にする・留守を数える・対応者やインポートのチェック・絵文字は「編集」ではないので、確かめない)
+    if (!opts.noTimeConfirmed) {
       const nextAssignee = updatedData.assignee ?? currentCall.assignee;
       const nextNoTime = noTimeLabelOf(updatedData.dateTime ?? currentCall.dateTime);
       const changed = nextAssignee !== currentCall.assignee || nextNoTime !== noTimeLabelOf(currentCall.dateTime);
       if (nextNoTime && changed && isOtherMemberAssignee(nextAssignee)) {
         setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData });
+        return;
+      }
+      const norm = (v: unknown) => String(v ?? '').trim();
+      const isAction = 'status' in updatedData || 'absenceCount' in updatedData;
+      const edited = (['customerId', 'listType', 'rank', 'notes', 'applicationNumber', 'dateTime'] as const)
+        .some(k => k in updatedData && norm(updatedData[k]) !== norm(currentCall[k]));
+      if (nextNoTime && !changed && !isAction && edited && isOtherMemberAssignee(nextAssignee)) {
+        setPendingNoTime({ kind: 'update', assignee: nextAssignee, time: nextNoTime, id, data: updatedData, already: true });
         return;
       }
     }
@@ -5572,11 +5582,19 @@ const App: React.FC = () => {
             <p className="font-bold text-red-600">
               自分以外のメンバーの案件に「時設なし」「待機中」を立てるのは、原則禁止です。
             </p>
-            <p className="mt-2">
-              <strong className="text-slate-800">{pendingNoTime.assignee}</strong>さんの案件を
-              <strong className="text-slate-800 mx-1">「{pendingNoTime.time}」</strong>
-              {pendingNoTime.kind === 'create' ? 'で作成しようとしています。' : 'にしようとしています。'}
-            </p>
+            {pendingNoTime.kind === 'update' && pendingNoTime.already ? (
+              <p className="mt-2" data-no-time-confirm-already>
+                <strong className="text-slate-800">{pendingNoTime.assignee}</strong>さんの
+                <strong className="text-slate-800 mx-1">「{pendingNoTime.time}」</strong>
+                の案件を、そのまま編集しようとしています。
+              </p>
+            ) : (
+              <p className="mt-2">
+                <strong className="text-slate-800">{pendingNoTime.assignee}</strong>さんの案件を
+                <strong className="text-slate-800 mx-1">「{pendingNoTime.time}」</strong>
+                {pendingNoTime.kind === 'create' ? 'で作成しようとしています。' : 'にしようとしています。'}
+              </p>
+            )}
             <p className="mt-2">時刻が無いため、{pendingNoTime.assignee}さんに通知が届かず、気づかれないおそれがあります。</p>
             <p className="mt-2">やむを得ない場合だけ、「このまま進める」を押してください。</p>
           </div>
