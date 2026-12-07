@@ -4375,7 +4375,7 @@ const App: React.FC = () => {
       </header>
       
       <main className="px-4 sm:px-6 lg:px-8 py-4">
-        {/* 回線後確の対応待ち: 当日の「至急」「順次」の後確(SB光後確・AIR後確)が残っている間、回線前確者にだけ出す帯。
+        {/* 回線後確の対応待ち: 当日の「至急」「順次」の後確(SB光後確・AIR後確)で、まだ対応者が入っていないものがある間、回線前確者にだけ出す帯。
             押すと回線前確の一覧に切り替わる。色は、下の Mikonote のアナウンスの帯(青)に対応した淡い赤 */}
         {currentUser.isLinePrechecker && (() => {
           const now = new Date();
@@ -4383,6 +4383,7 @@ const App: React.FC = () => {
           const waiting = calls
             .filter(c => {
               if (c.assignee !== PRECHECKER_ASSIGNEE_NAME || c.status === '完了') return false;
+              if (c.prechecker) return false; // 対応者が入ったものは、もう知らせなくてよい
               if (!(LINE_KOUKAKU_RANKS as string[]).includes(c.rank)) return false;
               const [date, timeRaw = ''] = (c.dateTime || '').split('T');
               const time = timeRaw.replace(/\s/g, '');
