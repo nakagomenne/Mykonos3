@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
  *    再生をここに引き継いで、続きから鳴らし続ける
  *  - 画面の上に浮かんで出て、つかんで好きな場所に動かせる(場所は覚えておく)
  *  - 再生/停止・再生する場所・再生の速さ・閉じる、を操作できる
+ *  - 「元のノートを開く」で、その音声が入っているノートに戻れる(再生は止めずに、そのまま続ける)
  *  - ノートの中で別の音声を再生し始めたら、こちらは止めて閉じる(二重に鳴らさない)
  *  - 自分で一時停止してからノートを閉じたときは、出さない
  */
@@ -15,7 +16,7 @@ const POS_KEY = 'mykonos_note_audio_pos';
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const WIDTH = 360;
 
-interface Current { src: string; name: string }
+interface Current { src: string; name: string; noteId: string | null }
 
 function fmt(sec: number): string {
   if (!isFinite(sec) || sec < 0) return '0:00';
@@ -40,7 +41,7 @@ function loadPos(): { x: number; y: number } {
   return clampPos(window.innerWidth - WIDTH - 24, window.innerHeight - 92 - 24);
 }
 
-const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode }) => {
+const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId: string) => void }> = ({ isDarkMode, onOpenNote }) => {
   const d = !!isDarkMode;
   const [current, setCurrent] = useState<Current | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -52,6 +53,8 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
   const audioRef = useRef<HTMLAudioElement | null>(null);
   /** いま、ノートの中で鳴っている音声 */
   const trackedRef = useRef<HTMLAudioElement | null>(null);
+  /** その音声が入っているノート(画面から外されたあとは調べられないので、再生し始めたときに控えておく) */
+  const trackedNoteIdRef = useRef<string | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
   /** つかんで動かしている最中の、いちばん新しい場所(離したときに覚える) */
@@ -95,7 +98,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
     a.addEventListener('ended', () => { if (mine()) setPlaying(false); });
     a.src = src;
     a.playbackRate = startRate;
-    setCurrent({ src, name });
+    setCurrent({ src, name, noteId: trackedNoteIdRef.current });
     setTime(startAt);
     setDuration(isFinite(from.duration) ? from.duration : 0);
     setRate(startRate);
@@ -110,6 +113,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
     const onPlay = (e: Event) => {
       if (!isNoteAudio(e.target)) return;
       trackedRef.current = e.target;
+      trackedNoteIdRef.current = e.target.closest('[data-note-body-id]')?.getAttribute('data-note-body-id') || null;
       // ノートの中で再生し始めたら、小さなプレーヤーは止める
       if (audioRef.current) stop();
     };
@@ -239,6 +243,19 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean }> = ({ isDarkMode })
           title={current.name}
           className="flex-1 min-w-0 truncate text-xs font-semibold rounded-md bg-[#0193be] text-white px-2.5 py-1"
         >{current.name}</span>
+        {current.noteId && onOpenNote && (
+          <button
+            data-note-audio-mini-open
+            onClick={() => onOpenNote(current.noteId!)}
+            aria-label="元のノートを開く"
+            title="元のノートを開く(音声はそのまま続きます)"
+            className={`inline-flex items-center justify-center w-6 h-6 rounded-md cursor-pointer transition flex-shrink-0 ${d ? 'text-slate-300 hover:bg-white/10' : 'text-slate-600 hover:bg-slate-300'}`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6" /><path d="M9 17h4" />
+            </svg>
+          </button>
+        )}
         <button
           data-note-audio-mini-close
           onClick={stop}

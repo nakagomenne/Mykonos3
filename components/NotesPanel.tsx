@@ -2404,7 +2404,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             onSeen={latest => { void api.markCommentsSeen(n.id, latest); }}
             onChanged={() => { void api.reloadCommentMeta(); }}
           >
-          <div data-note-body className={isEditing ? 'p-3' : 'px-5 py-4 min-h-[10rem]'}>
+          <div data-note-body data-note-body-id={n.id} className={isEditing ? 'p-3' : 'px-5 py-4 min-h-[10rem]'}>
             {(isEditing || n.body) && <NoteEditor
               key={n.id + (isEditing ? ':e' : ':r')}
               value={e ? e.body : n.body}
