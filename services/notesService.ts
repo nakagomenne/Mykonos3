@@ -232,6 +232,8 @@ export function rowToNote(row: any): Note {
     createdAt:       row.created_at,
     updatedAt:       row.updated_at,
     updatedBy:       row.updated_by ?? null,
+    contentUpdatedAt: row.content_updated_at ?? null,
+    contentUpdatedBy: row.content_updated_by ?? null,
     allowEdit:       row.allow_edit ?? false,
     editors:         Array.isArray(row.editors) ? row.editors : [],
     sharedAt:        row.shared_at ?? null,
@@ -1199,23 +1201,25 @@ export async function fetchNoteCommentSeen(userName: string): Promise<Record<str
 }
 
 /**
- * 自分が開いたことのある共有ノートのID。
- * 覚えるテーブル(note_share_seen)がまだ無いときは null(このときは「NEW」の印を出さない)
+ * 自分が開いたことのある共有ノートと、最後に開いた日時(ノートのID → 日時)。
+ * 覚えるテーブル(note_share_seen)がまだ無いときは null(このときは「NEW」「更新」の印を出さない)
  */
-export async function fetchNoteShareSeen(userName: string): Promise<Set<string> | null> {
-  const { data, error } = await supabase.from('note_share_seen').select('note_id').eq('user_name', userName).limit(5000);
+export async function fetchNoteShareSeen(userName: string): Promise<Record<string, string> | null> {
+  const { data, error } = await supabase.from('note_share_seen').select('note_id, seen_at').eq('user_name', userName).limit(5000);
   if (error) {
     if (isMissingTableError(error)) return null;
     throw new Error(`共有ノートの確認状況の取得に失敗しました: ${error?.message ?? error}`);
   }
-  return new Set((data ?? []).map((r: any) => r.note_id).filter(Boolean));
+  const map: Record<string, string> = {};
+  for (const r of (data ?? []) as any[]) if (r.note_id) map[r.note_id] = r.seen_at ?? '';
+  return map;
 }
 
-/** 共有されたノートを「開いた」と記録する */
-export async function markNoteShareSeen(noteId: string, userName: string): Promise<void> {
+/** 共有されたノートを「開いた」と記録する(seenAt: 開いた日時) */
+export async function markNoteShareSeen(noteId: string, userName: string, seenAt: string = new Date().toISOString()): Promise<void> {
   const { error } = await supabase
     .from('note_share_seen')
-    .upsert({ note_id: noteId, user_name: userName, seen_at: new Date().toISOString() }, { onConflict: 'note_id,user_name' });
+    .upsert({ note_id: noteId, user_name: userName, seen_at: seenAt }, { onConflict: 'note_id,user_name' });
   if (error && !isMissingTableError(error)) throw new Error(`共有ノートの確認状況を保存できませんでした: ${error?.message ?? error}`);
 }
 

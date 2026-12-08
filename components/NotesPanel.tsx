@@ -862,8 +862,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   }, [selectedId, hiddenAnnouncements]);
 
   const selected = notes.find(n => n.id === selectedId) ?? null;
-  // 共有されたノートを開いたら「開いた」と記録する(「NEW」の印が消える)
-  const selectedIsNewShare = !!selectedId && api.newShareIds.has(selectedId);
+  // 共有されたノートを開いたら「開いた」と記録する(「NEW」「更新」の印が消える)
+  const selectedIsNewShare = !!selectedId && (api.newShareIds.has(selectedId) || api.editedShareIds.has(selectedId));
   useEffect(() => {
     if (selectedId && selectedIsNewShare) void api.markShareSeen(selectedId);
   }, [selectedId, selectedIsNewShare, api.markShareSeen]);
@@ -1284,7 +1284,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         <span className="truncate flex-1">{label}</span>
         {badge ? <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badge}</span> : null}
         {/* 自分あてに共有されて、まだ開いていないノートの件数 */}
-        {newCount ? <span data-new-share-count title={`まだ開いていない(または「後で確認」を付けた)共有ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
+        {newCount ? <span data-new-share-count title={`まだ開いていない・編集された(または「後で確認」を付けた)共有ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
         {/* 0件は数字を出さない(数字が並びすぎて見づらくなるため) */}
         {count !== undefined && count > 0 && !badge ? <span className={`text-xs ${isViewActive(v) ? '' : muted}`}>{count}</span> : null}
       </button>
@@ -1498,6 +1498,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           )}
           {api.newShareIds.has(n.id) && (
             <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
+          )}
+          {api.editedShareIds.has(n.id) && (
+            <span data-edited-share className="bg-emerald-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title={`前に開いたあとで、${n.contentUpdatedBy || n.owner}さんが内容を編集しました(ノートを開くと、この印は消えます)`}>更新</span>
           )}
           {n.expiresOn && (
             <span data-expiry-mark className="self-center flex-shrink-0 text-xs text-rose-500" title={`${formatAnnounceDue(n.expiresOn)} を過ぎると、自動で削除されます`} aria-label="自動で削除される日が決まっています"><NoteIcon name="clock" /></span>
@@ -2638,7 +2641,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 )}
               </div>
               <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス(お知らせ)" badge={unreadAnnouncements.length} count={announceNotes.length} />
-              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id) || api.laterIds.has(n.id)).length} />
+              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id) || api.editedShareIds.has(n.id) || api.laterIds.has(n.id)).length} />
               {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
 
               {/* スマホでは右上の「？」が出ないので、ここから使い方を開けるようにしておく */}

@@ -192,6 +192,12 @@ export interface Note {
   createdAt: string;
   updatedAt: string;
   updatedBy: string | null;
+  /**
+   * 題名か本文が最後に変わった日時と、変えた人(ピン留め・フォルダ・公開範囲などの変更では変わらない)。
+   * データベースが自動で入れる。まだ一度も変わっていない・この仕組みを入れる前のときは null
+   */
+  contentUpdatedAt?: string | null;
+  contentUpdatedBy?: string | null;
   /** 共同編集: true なら、見られる人(公開範囲に入っている人)も本文を編集できる */
   allowEdit: boolean;
   /** 人ごとの共同編集: ここに名前がある人は、共同編集がオフでも編集できる(申請を承認された人) */
