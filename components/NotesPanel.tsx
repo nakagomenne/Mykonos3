@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import NotesMiniChip from './NotesMiniChip';
 import { Note, NoteFolder, NoteTemplate, NoteVisibility, User } from '../types';
 import type { NotesApi } from '../hooks/useNotes';
 import {
@@ -77,6 +78,10 @@ interface NotesPanelProps {
   /** 開いたときに最初に選択するノート(通知・バッジから) */
   initialNoteId?: string | null;
   onClose: () => void;
+  /** 小さくたたんでいるか(たたんでいる間は、画面を隠して、小さな窓だけを出す。中身はそのまま持っておく) */
+  minimized?: boolean;
+  onMinimize?: () => void;
+  onExpand?: () => void;
 }
 
 /** 一覧の並び順(ピン留めは常に先頭) */
@@ -405,7 +410,7 @@ const MikonoteLogo: React.FC<{ turns?: number; playIntro?: boolean; onPlay?: (sp
   );
 };
 
-const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = false, initialNoteId = null, onClose }) => {
+const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = false, initialNoteId = null, onClose, minimized = false, onMinimize, onExpand }) => {
   const {
     notes, folders, reads, loading, unavailable, error, saveState, myReadIds, myHiddenIds, unreadAnnouncements,
   } = api;
@@ -865,8 +870,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   // 共有されたノートを開いたら「開いた」と記録する(「NEW」「更新」の印が消える)
   const selectedIsNewShare = !!selectedId && (api.newShareIds.has(selectedId) || api.editedShareIds.has(selectedId));
   useEffect(() => {
-    if (selectedId && selectedIsNewShare) void api.markShareSeen(selectedId);
-  }, [selectedId, selectedIsNewShare, api.markShareSeen]);
+    // 小さくたたんでいる間は、見ていないので記録しない(元に戻したときに記録する)
+    if (selectedId && selectedIsNewShare && !minimized) void api.markShareSeen(selectedId);
+  }, [selectedId, selectedIsNewShare, api.markShareSeen, minimized]);
   const isOwner = !!selected && selected.owner === me.name;
   /** 本文を編集できるか(オーナー、または共同編集がオンのノート) */
   const canEdit = !!selected && (isOwner || selected.allowEdit || selected.editors.includes(me.name));
@@ -2474,7 +2480,16 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const saveLabel: React.ReactNode = saveState === 'saving' ? '保存中…' : saveState === 'saved' ? '✓ 保存しました' : saveState === 'error' ? <><NoteIcon name="warning" /> 保存に失敗</> : '';
 
   return createPortal(
-    <div className="fixed inset-0 z-[55] bg-black/60 flex items-stretch justify-center md:p-4" onClick={requestClose}>
+    <>
+    {minimized && (
+      <NotesMiniChip
+        title={selected ? (selected.title || '(無題)') : null}
+        status={isEditing ? '編集中' : null}
+        isDarkMode={d}
+        onExpand={() => onExpand?.()}
+      />
+    )}
+    <div data-notes-panel-root className="fixed inset-0 z-[55] bg-black/60 flex items-stretch justify-center md:p-4" style={minimized ? { display: 'none' } : undefined} onClick={requestClose}>
       <div data-logo-spin={logoSpin ?? undefined} style={{ ['--mk-fold-spin' as any]: `${logoSpinAt.toFixed(2)}s`, ['--mk-fold-deg' as any]: logoSpinBig ? '1080deg' : '360deg', ['--mk-fold-dur' as any]: logoSpinBig ? '1s' : '0.6s' }} className={`${surface} w-full max-w-7xl md:rounded-xl shadow-2xl flex flex-col min-h-0 overflow-hidden`} onClick={e => e.stopPropagation()}>
         {/* ヘッダー */}
         <div className="px-3 md:px-4 py-2.5 flex items-center gap-2 md:gap-3 text-white" style={{ backgroundColor: d ? '#0e5a78' : '#0193be', ['--mk-header-bg' as any]: d ? '#0e5a78' : '#0193be' }}>
@@ -2505,6 +2520,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               className="inline-flex items-center gap-1 bg-white text-[#01607a] font-bold text-sm px-3 py-1.5 rounded-md hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
             ><PlusIcon className="w-4 h-4" /><span className="hidden sm:inline">新規ノート</span><span className="sm:hidden">新規</span></button>
             <button onClick={() => setHelpOpen(true)} className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/70 text-sm font-bold hover:bg-white/20" title="ノートの使い方" aria-label="ノートの使い方">?</button>
+            {onMinimize && (
+              <button data-notes-minimize onClick={onMinimize} className="p-1 hover:bg-white/20 rounded" aria-label="小さくする" title="小さくする(ノートの画面をたたんで、小さな窓にします。押すと元のまま戻ります)">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 18h12" /></svg>
+              </button>
+            )}
             <button onClick={requestClose} className="p-1 hover:bg-white/20 rounded" aria-label="閉じる"><XMarkIcon className="w-6 h-6" /></button>
           </div>
         </div>
@@ -3115,7 +3135,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           </>
         )}
       </ConfirmationModal>
-    </div>,
+    </div>
+    </>,
     document.body
   );
 };

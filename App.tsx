@@ -413,7 +413,11 @@ const App: React.FC = () => {
   }, [updateSnoozedUntil]);
 
   // ── ノート機能 ──
-  const [isNotesOpen, setIsNotesOpen] = useState(false);
+  const [isNotesOpen, setIsNotesOpenRaw] = useState(false);
+  /** Mikonote を小さくたたんでいるか(開いたまま、画面だけ隠して小さな窓にしている) */
+  const [isNotesMinimized, setIsNotesMinimized] = useState(false);
+  /** 開く・閉じるときは、たたんだ状態を必ず解く(どこから開いても、元の大きさで出る) */
+  const setIsNotesOpen = useCallback((open: boolean) => { setIsNotesOpenRaw(open); setIsNotesMinimized(false); }, []);
   const [notesInitialId, setNotesInitialId] = useState<string | null>(null);
   const [moveToNoteCall, setMoveToNoteCall] = useState<CallRequest | null>(null);
   const handleNoteAnnounce = useCallback((note: Note, isReminder = false) => {
@@ -663,7 +667,7 @@ const App: React.FC = () => {
     if (busyCalls.some(b => !asked.ids.has(b.call.id))) setBusyPromptOpen(true);
   }, [busyCalls, currentUser, isLoading, busyAsked]);
 
-  const showAnnounceDialog = !isNotesOpen && scheduleWarnChecked && !scheduleWarn && unreadForDialog.length > 0 && (hasImportantToShow || !openDialogDone);
+  const showAnnounceDialog = (!isNotesOpen || isNotesMinimized) && scheduleWarnChecked && !scheduleWarn && unreadForDialog.length > 0 && (hasImportantToShow || !openDialogDone);
   const closeAnnounceDialog = () => { setImportantDismissedKey(importantKey); setOpenDialogDone(true); };
 
   // Mykonos を開いたとき、閉じていた間に出た未確認のアナウンスがあれば1回だけ通知する
@@ -5548,6 +5552,9 @@ const App: React.FC = () => {
             isDarkMode={isDarkMode}
             initialNoteId={notesInitialId}
             onClose={() => { void notesApi.flushAll(); setIsNotesOpen(false); setNotesInitialId(null); }}
+            minimized={isNotesMinimized}
+            onMinimize={() => { void notesApi.flushAll(); setIsNotesMinimized(true); }}
+            onExpand={() => setIsNotesMinimized(false)}
           />
         </Suspense>
       )}
