@@ -15,6 +15,8 @@ import { createPortal } from 'react-dom';
 const POS_KEY = 'mykonos_note_audio_pos';
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const WIDTH = 360;
+/** だいたいの高さ(まだ画面に出していないときに、はみ出さない場所を決めるのに使う) */
+const HEIGHT = 124;
 
 interface Current { src: string; name: string; noteId: string | null }
 
@@ -27,7 +29,7 @@ function fmt(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-function clampPos(x: number, y: number, w = WIDTH, h = 92) {
+function clampPos(x: number, y: number, w = WIDTH, h = HEIGHT) {
   const maxX = Math.max(8, window.innerWidth - w - 8);
   const maxY = Math.max(8, window.innerHeight - h - 8);
   return { x: Math.min(Math.max(8, x), maxX), y: Math.min(Math.max(8, y), maxY) };
@@ -38,7 +40,7 @@ function loadPos(): { x: number; y: number } {
     const raw = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
     if (raw && typeof raw.x === 'number' && typeof raw.y === 'number') return clampPos(raw.x, raw.y);
   } catch { /* 覚えていなければ、右下に出す */ }
-  return clampPos(window.innerWidth - WIDTH - 24, window.innerHeight - 92 - 24);
+  return clampPos(window.innerWidth - WIDTH - 24, window.innerHeight - HEIGHT - 24);
 }
 
 const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId: string) => void }> = ({ isDarkMode, onOpenNote }) => {
@@ -221,7 +223,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
   };
   const pct = duration ? Math.min(100, (time / duration) * 100) : 0;
   const track = d ? 'rgba(255,255,255,0.25)' : '#94a3b8';
-  /** 再生/停止と速さのボタン(同じ大きさの丸) */
+  /** 再生/停止のボタン(丸) */
   const round = 'inline-flex items-center justify-center w-9 h-9 rounded-full flex-shrink-0 cursor-pointer transition';
   /** 10秒戻る・送るのボタン(少し小さい丸。ぐるっと回る矢印の中に 10) */
   const skipCls = `inline-flex items-center justify-center w-7 h-7 rounded-full flex-shrink-0 cursor-pointer transition text-[#0193be] ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`;
@@ -282,8 +284,8 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
           className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-lg leading-none cursor-pointer transition flex-shrink-0 ${d ? 'text-slate-300 hover:bg-white/10' : 'text-slate-600 hover:bg-slate-300'}`}
         >×</button>
       </div>
-      {/* 2列目: 再生する場所・時間・再生/停止・速さ */}
-      <div className="mt-2 flex items-center gap-1.5">
+      {/* 2列目: 再生する場所と、時間 */}
+      <div className="mt-2 flex items-center gap-2 px-0.5">
         <input
           type="range"
           data-note-audio-mini-seek
@@ -300,39 +302,45 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
         <span data-note-audio-mini-time className={`text-[11px] tabular-nums whitespace-nowrap flex-shrink-0 ${d ? 'text-slate-300' : 'text-slate-600'}`}>
           {fmt(time)} / {fmt(duration)}
         </span>
-        <button
-          data-note-audio-mini-skip="-10"
-          onClick={() => skip(-10)}
-          aria-label="10秒戻る"
-          title="10秒戻る"
-          className={skipCls}
-        >{skipIcon(false)}</button>
-        <button
-          data-note-audio-mini-toggle={playing ? 'playing' : 'paused'}
-          onClick={toggle}
-          aria-label={playing ? '一時停止' : '再生'}
-          title={playing ? '一時停止' : '再生'}
-          className={`${round} text-white bg-[#0193be] hover:bg-[#017a9c]`}
-        >
-          {playing ? (
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-          ) : (
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
-          )}
-        </button>
-        <button
-          data-note-audio-mini-skip="10"
-          onClick={() => skip(10)}
-          aria-label="10秒送る"
-          title="10秒送る"
-          className={skipCls}
-        >{skipIcon(true)}</button>
+      </div>
+      {/* 3列目: 10秒戻る・再生/停止・10秒送る(再生/停止が真ん中)。右の端に、再生の速さ(再生/停止より一回り小さい丸) */}
+      <div data-note-audio-mini-controls className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center">
+        <span />
+        <div className="flex items-center gap-2">
+          <button
+            data-note-audio-mini-skip="-10"
+            onClick={() => skip(-10)}
+            aria-label="10秒戻る"
+            title="10秒戻る"
+            className={skipCls}
+          >{skipIcon(false)}</button>
+          <button
+            data-note-audio-mini-toggle={playing ? 'playing' : 'paused'}
+            onClick={toggle}
+            aria-label={playing ? '一時停止' : '再生'}
+            title={playing ? '一時停止' : '再生'}
+            className={`${round} text-white bg-[#0193be] hover:bg-[#017a9c]`}
+          >
+            {playing ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+            )}
+          </button>
+          <button
+            data-note-audio-mini-skip="10"
+            onClick={() => skip(10)}
+            aria-label="10秒送る"
+            title="10秒送る"
+            className={skipCls}
+          >{skipIcon(true)}</button>
+        </div>
         <button
           data-note-audio-mini-rate={rate}
           onClick={nextRate}
           aria-label={`再生の速さ ${rate}倍(押すと変わります)`}
           title="再生の速さ(押すたびに 0.5 → 0.75 → 1 → 1.25 → 1.5 → 2倍 と変わります)"
-          className={`${round} border-2 border-[#0193be] text-[#0193be] text-[10px] font-bold tabular-nums ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
+          className={`justify-self-end inline-flex items-center justify-center w-7 h-7 rounded-full flex-shrink-0 cursor-pointer transition border-2 border-[#0193be] text-[#0193be] text-[9px] font-bold tabular-nums ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
         >{rate}x</button>
       </div>
     </div>,
