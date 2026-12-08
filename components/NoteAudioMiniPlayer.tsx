@@ -282,24 +282,8 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
           className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-lg leading-none cursor-pointer transition flex-shrink-0 ${d ? 'text-slate-300 hover:bg-white/10' : 'text-slate-600 hover:bg-slate-300'}`}
         >×</button>
       </div>
-      {/* 2列目: 再生する場所・時間・再生/停止・速さ */}
+      {/* 2列目: 10秒戻る・再生/停止・10秒送る → 再生する場所・時間 → 速さ(右の端) */}
       <div className="mt-2 flex items-center gap-1.5">
-        <input
-          type="range"
-          data-note-audio-mini-seek
-          min={0}
-          max={duration || 0}
-          step={0.1}
-          value={Math.min(time, duration || time)}
-          disabled={!duration}
-          onChange={e => seek(Number(e.target.value))}
-          aria-label="再生する場所"
-          className="note-audio-mini-seek flex-1 min-w-0"
-          style={{ background: `linear-gradient(to right, #0193be ${pct}%, ${track} ${pct}%)` }}
-        />
-        <span data-note-audio-mini-time className={`text-[11px] tabular-nums whitespace-nowrap flex-shrink-0 ${d ? 'text-slate-300' : 'text-slate-600'}`}>
-          {fmt(time)} / {fmt(duration)}
-        </span>
         <button
           data-note-audio-mini-skip="-10"
           onClick={() => skip(-10)}
@@ -327,12 +311,28 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
           title="10秒送る"
           className={skipCls}
         >{skipIcon(true)}</button>
+        <input
+          type="range"
+          data-note-audio-mini-seek
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={Math.min(time, duration || time)}
+          disabled={!duration}
+          onChange={e => seek(Number(e.target.value))}
+          aria-label="再生する場所"
+          className="note-audio-mini-seek flex-1 min-w-0"
+          style={{ background: `linear-gradient(to right, #0193be ${pct}%, ${track} ${pct}%)` }}
+        />
+        <span data-note-audio-mini-time className={`text-[11px] tabular-nums whitespace-nowrap flex-shrink-0 ${d ? 'text-slate-300' : 'text-slate-600'}`}>
+          {fmt(time)} / {fmt(duration)}
+        </span>
         <button
           data-note-audio-mini-rate={rate}
           onClick={nextRate}
           aria-label={`再生の速さ ${rate}倍(押すと変わります)`}
           title="再生の速さ(押すたびに 0.5 → 0.75 → 1 → 1.25 → 1.5 → 2倍 と変わります)"
-          className={`inline-flex items-center justify-center w-[25px] h-[25px] rounded-full flex-shrink-0 cursor-pointer transition border-[1.5px] border-[#0193be] text-[#0193be] text-[7.5px] leading-none font-bold tabular-nums tracking-tighter${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
+          className={`${round} border-2 border-[#0193be] text-[#0193be] text-[10px] font-bold tabular-nums ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
         >{rate}x</button>
       </div>
     </div>,
