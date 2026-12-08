@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
  *  - ノートの中で音声を再生している最中に、そのノートを閉じる(ほかのノートに移る・Mikonote を閉じる)と、
  *    再生をここに引き継いで、続きから鳴らし続ける
  *  - 画面の上に浮かんで出て、つかんで好きな場所に動かせる(場所は覚えておく)
- *  - 再生/停止・再生する場所・再生の速さ・閉じる、を操作できる
+ *  - 再生/停止・10秒戻る/10秒送る・再生する場所・再生の速さ・閉じる、を操作できる
  *  - 「元のノートを開く」で、その音声が入っているノートに戻れる(再生は止めずに、そのまま続ける)
  *  - ノートの中で別の音声を再生し始めたら、こちらは止めて閉じる(二重に鳴らさない)
  *  - 自分で一時停止してからノートを閉じたときは、出さない
@@ -180,6 +180,13 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
     try { a.currentTime = v; } catch { /* まだ読み込み中 */ }
     setTime(v);
   };
+  /** 10秒戻る・10秒送る(頭より前・終わりより後ろには行かない) */
+  const skip = (delta: number) => {
+    const a = audioRef.current;
+    if (!a) return;
+    const end = isFinite(a.duration) && a.duration > 0 ? a.duration : (duration || Infinity);
+    seek(Math.min(Math.max(0, a.currentTime + delta), end));
+  };
   const changeRate = (v: number) => {
     setRate(v);
     if (audioRef.current) audioRef.current.playbackRate = v;
@@ -216,6 +223,17 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
   const track = d ? 'rgba(255,255,255,0.25)' : '#94a3b8';
   /** 再生/停止と速さのボタン(同じ大きさの丸) */
   const round = 'inline-flex items-center justify-center w-9 h-9 rounded-full flex-shrink-0 cursor-pointer transition';
+  /** 10秒戻る・送るのボタン(少し小さい丸。ぐるっと回る矢印の中に 10) */
+  const skipCls = `inline-flex items-center justify-center w-7 h-7 rounded-full flex-shrink-0 cursor-pointer transition text-[#0193be] ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`;
+  const skipIcon = (forward: boolean) => (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <g transform={forward ? 'translate(24 0) scale(-1 1)' : undefined}>
+        <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5" />
+        <path d="M4 3.5v4h4" />
+      </g>
+      <text x="12" y="15.2" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="currentColor" stroke="none">10</text>
+    </svg>
+  );
 
   return createPortal(
     <div
@@ -265,7 +283,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
         >×</button>
       </div>
       {/* 2列目: 再生する場所・時間・再生/停止・速さ */}
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex items-center gap-1.5">
         <input
           type="range"
           data-note-audio-mini-seek
@@ -283,6 +301,13 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
           {fmt(time)} / {fmt(duration)}
         </span>
         <button
+          data-note-audio-mini-skip="-10"
+          onClick={() => skip(-10)}
+          aria-label="10秒戻る"
+          title="10秒戻る"
+          className={skipCls}
+        >{skipIcon(false)}</button>
+        <button
           data-note-audio-mini-toggle={playing ? 'playing' : 'paused'}
           onClick={toggle}
           aria-label={playing ? '一時停止' : '再生'}
@@ -295,6 +320,13 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
           )}
         </button>
+        <button
+          data-note-audio-mini-skip="10"
+          onClick={() => skip(10)}
+          aria-label="10秒送る"
+          title="10秒送る"
+          className={skipCls}
+        >{skipIcon(true)}</button>
         <button
           data-note-audio-mini-rate={rate}
           onClick={nextRate}
