@@ -332,7 +332,7 @@ const NoteAudioMiniPlayer: React.FC<{ isDarkMode?: boolean; onOpenNote?: (noteId
           onClick={nextRate}
           aria-label={`再生の速さ ${rate}倍(押すと変わります)`}
           title="再生の速さ(押すたびに 0.5 → 0.75 → 1 → 1.25 → 1.5 → 2倍 と変わります)"
-          className={`${round} border-2 border-[#0193be] text-[#0193be] text-[10px] font-bold tabular-nums ${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
+          className={`inline-flex items-center justify-center w-[25px] h-[25px] rounded-full flex-shrink-0 cursor-pointer transition border-[1.5px] border-[#0193be] text-[#0193be] text-[7.5px] leading-none font-bold tabular-nums tracking-tighter${d ? 'hover:bg-[#0193be]/20' : 'hover:bg-[#0193be]/10'}`}
         >{rate}x</button>
       </div>
     </div>,
