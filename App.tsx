@@ -3722,7 +3722,7 @@ const App: React.FC = () => {
             <button
               onClick={() => { setNotesInitialId(null); setIsNotesOpen(true); }}
               className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass}`}
-              title={notesApi.pendingEditRequests.length > 0 ? `ノート(共同編集の申請が${notesApi.pendingEditRequests.length}件あります)` : notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない・編集された、または「後で確認」を付けた共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
+              title={notesApi.pendingEditRequests.length > 0 ? `ノート(共同編集の申請が${notesApi.pendingEditRequests.length}件あります)` : notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない・編集された、または「あとで読む」を付けた共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
             >
               <NotebookIcon className="w-6 h-6" />
               {/* 数字 = まだ確認していないアナウンス + 自分あてに共有されて、まだ開いていないノート + 自分が承認できる共同編集の申請 */}

@@ -1290,7 +1290,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         <span className="truncate flex-1">{label}</span>
         {badge ? <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badge}</span> : null}
         {/* 自分あてに共有されて、まだ開いていないノートの件数 */}
-        {newCount ? <span data-new-share-count title={`まだ開いていない・編集された(または「後で確認」を付けた)共有ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
+        {newCount ? <span data-new-share-count title={`まだ開いていない・編集された(または「あとで読む」を付けた)共有ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
         {/* 0件は数字を出さない(数字が並びすぎて見づらくなるため) */}
         {count !== undefined && count > 0 && !badge ? <span className={`text-xs ${isViewActive(v) ? '' : muted}`}>{count}</span> : null}
       </button>
@@ -1500,7 +1500,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             );
           })()}
           {api.laterIds.has(n.id) && (
-            <span data-check-later-mark className="bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="「後で確認」を付けているノートです(ノートを開いて、ボタンをもう一度押すと解除できます)">後で確認</span>
+            <span data-check-later-mark className="bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="「あとで読む」を付けているノートです(ノートを開いて、ボタンをもう一度押すと解除できます)">あとで読む</span>
           )}
           {api.newShareIds.has(n.id) && (
             <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
@@ -2269,16 +2269,16 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               )}
             {/* 左 = 押せるもの(同じ形の枠つきボタン) / 右 = 見るだけの情報(枠なしの文字) */}
             <div data-note-viewbar className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-              {!n.isAnnouncement && n.visibility !== 'private' && api.laterAvailable && (
+              {n.visibility !== 'private' && api.laterAvailable && (
                 api.laterIds.has(n.id) ? (
                   <button
                     data-note-check-later="on"
                     onClick={() => run(() => api.setLater(n.id, false))}
                     disabled={busy}
                     aria-pressed="true"
-                    title="「後で確認」を付けています。押すと解除します(確認が済んだら押してください)"
+                    title="「あとで読む」を付けています。押すと解除します(読み終わったら押してください)"
                     className={`${vbtn} ${d ? 'border-amber-500/70 bg-amber-500/20 text-amber-200' : 'border-amber-400 bg-amber-50 text-amber-700'} disabled:opacity-50`}
-                  ><NoteIcon name="bookmark" /> <span className="font-bold">後で確認中</span><span className="opacity-70">(解除)</span></button>
+                  ><NoteIcon name="bookmark" /> <span className="font-bold">あとで読む</span><span className="opacity-70">(解除)</span></button>
                 ) : (
                   <button
                     data-note-check-later="off"
@@ -2287,7 +2287,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     aria-pressed="false"
                     title="あとで読み直したいノートに付けます。解除するまで、まだ開いていないノートと同じように印と件数が出ます"
                     className={`${vbtn} ${vbtnIdle} disabled:opacity-50`}
-                  ><NoteIcon name="bookmark" /> 後で確認</button>
+                  ><NoteIcon name="bookmark" /> あとで読む</button>
                 )
               )}
               {!canEdit && n.visibility !== 'private' && api.editRequestsAvailable && (

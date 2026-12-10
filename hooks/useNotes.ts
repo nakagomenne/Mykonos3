@@ -732,9 +732,9 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     try { await svc.markNoteShareSeen(noteId, name, iso); } catch { /* 記録できなくても、表示は続ける */ }
   }, []);
 
-  // ── 「後で確認」(共有されたノートに自分で付ける印。解除するまで、まだ開いていないノートと同じ扱い) ──
+  // ── 「あとで読む」(共有されたノートに自分で付ける印。解除するまで、まだ開いていないノートと同じ扱い) ──
   const [laterIdsRaw, setLaterIdsRaw] = useState<Set<string>>(new Set());
-  /** 「後で確認」を覚えるテーブルがあるか(SQL 未実行なら false。このときはボタンを出さない) */
+  /** 「あとで読む」を覚えるテーブルがあるか(SQL 未実行なら false。このときはボタンを出さない) */
   const [laterAvailable, setLaterAvailable] = useState(false);
   useEffect(() => {
     if (!viewer || unavailable) { setLaterIdsRaw(new Set()); setLaterAvailable(false); return; }
@@ -744,7 +744,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
       .catch(() => {});
     return () => { stopped = true; };
   }, [viewer, unavailable]);
-  /** 「後で確認」を付けているノート(いま見られる、ほかの人のノートだけ) */
+  /** 「あとで読む」を付けているノート(いま見られる、ほかの人のノートだけ) */
   const laterIds = useMemo(
     () => new Set(notes.filter(n => laterIdsRaw.has(n.id) && n.owner !== meName).map(n => n.id)),
     [notes, laterIdsRaw, meName]
@@ -826,7 +826,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   /** ヘッダーの数字に足す件数(未確認のアナウンスとして、すでに数えているノートは除く) */
   const newShareBadgeCount = useMemo(() => {
     const announced = new Set(unreadAnnouncements.map(n => n.id));
-    // まだ開いていない共有ノート + 編集された共有ノート + 「後で確認」を付けているノート(同じノートは1件と数える)
+    // まだ開いていない共有ノート + 編集された共有ノート + 「あとで読む」を付けているノート(同じノートは1件と数える)
     const ids = new Set(newShares.map(n => n.id));
     editedShares.forEach(n => ids.add(n.id));
     laterIds.forEach(id => ids.add(id));
