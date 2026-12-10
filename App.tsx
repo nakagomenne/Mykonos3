@@ -2144,9 +2144,9 @@ const App: React.FC = () => {
   const handleIconFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !currentUser) return;
-    // ファイルサイズ上限チェック(写真などは3MBまで。このあと小さく作り直してから保存する。動く GIF は1MBまでで、processProfileImage が確かめる)
+    // ファイルサイズ上限チェック(写真などは3MBまで。このあと小さく作り直してから保存する。動く GIF は2.5MBまでで、processProfileImage が確かめる)
     if (file.size > 3 * 1024 * 1024) {
-      alert('ファイルサイズは3MB以下にしてください。\n※動くGIFの場合は1MB以下が必要です。');
+      alert('ファイルサイズは3MB以下にしてください。\n※動くGIFの場合は2.5MB以下が必要です。');
       e.target.value = '';
       return;
     }
