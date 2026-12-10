@@ -4,8 +4,8 @@ export const LIST_TYPE_OPTIONS: ListType[] = ['回線', 'MF', 'OK', 'NG', '保�
 
 // 回線前確専用ランク（通常ランクの選択肢からは除外される）
 export const PRECHECK_ONLY_RANK_OPTIONS: Rank[] = ['SB光前確', 'SB光後確', 'SB光本確', 'AIR前確', 'AIR後確', 'AIR本確', '賃ね前確', 'IMP依頼', '決済待ち', 'ET待ち', 'CB対応', 'キャンセル依頼'];
-// 回線前確タブの選択肢（専用ランク + 通常ランクと共通の「対応」「共有」）
-export const PRECHECK_RANK_OPTIONS: Rank[] = [...PRECHECK_ONLY_RANK_OPTIONS, '対応', '共有'];
+// 回線前確タブの選択肢（専用ランク + 通常ランクと共通の「対応」「共有」「クレーム」）
+export const PRECHECK_RANK_OPTIONS: Rank[] = [...PRECHECK_ONLY_RANK_OPTIONS, '対応', '共有', 'クレーム'];
 
 export const RANK_OPTIONS: Rank[] = [
   '留守入電',
@@ -100,7 +100,7 @@ export const isMaekakuToKoukaku = (assignee: string, fromRank: string | undefine
   (LINE_MAEKAKU_RANKS as string[]).includes(fromRank) &&
   (LINE_KOUKAKU_RANKS as string[]).includes(toRank);
 export const ELEC_ASSIGNEE_NAME = '電気契確';
-export const ELEC_RANK_OPTIONS: Rank[] = ['ジライフ契確', 'ジラ同意追跡', 'ジラ決済追跡', 'ジラ両方追跡', 'プラチナIMP', 'プラ同意追跡', 'プラ決済追跡', 'プラ両方追跡', '不備解消', '番号重複', 'キャンセル依頼', '対応', '共有'];
+export const ELEC_RANK_OPTIONS: Rank[] = ['ジライフ契確', 'ジラ同意追跡', 'ジラ決済追跡', 'ジラ両方追跡', 'プラチナIMP', 'プラ同意追跡', 'プラ決済追跡', 'プラ両方追跡', '不備解消', '番号重複', 'キャンセル依頼', '対応', '共有', 'クレーム'];
 export const ELEC_TRACKING_RANKS: Rank[] = ['ジラ同意追跡', 'ジラ決済追跡', 'ジラ両方追跡', 'プラ同意追跡', 'プラ決済追跡', 'プラ両方追跡'];
 // 電気契確タブで「ジライフ契確」から変更された際に日時自動更新・対応者リセットの対象となるランク
 export const JIRA_TRACKING_TARGET_RANKS: Rank[] = ['ジラ両方追跡', 'ジラ同意追跡', 'ジラ決済追跡'];
