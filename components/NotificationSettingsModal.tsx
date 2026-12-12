@@ -28,6 +28,8 @@ export interface NotificationSettings {
   noteAnnounceNotify: boolean;
   /** ミコポス(Mikopos)で、メンションされた・自分のポストに返信やリアクションが付いたときに通知するか */
   mikoposNotify: boolean;
+  /** 「受付可」のまま、時設が直近の案件がたまったときに、稼働ステータスの確認(「一時受付不可」にするか)を出すか */
+  busyPromptEnabled: boolean;
 }
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
@@ -41,6 +43,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   elecCallNotifyTimings: ['exact'],
   noteAnnounceNotify: true,
   mikoposNotify: true,
+  busyPromptEnabled: true,
 };
 
 const TIMING_LABELS: Record<NotifyTiming, string> = {
@@ -347,6 +350,36 @@ const NotificationSettingsModal: React.FC<Props> = ({
                   aria-hidden="true"
                   className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                     settings.mikoposNotify ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          </section>
+
+          {/* ── 直近の案件が多いときの確認(画面に出る確認。ブラウザの通知ではないので、通知の許可はいらない) ── */}
+          <section className="border-t border-slate-100 pt-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold text-slate-800">直近の案件が多いときの確認</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  「受付可」のまま、時設が直近の案件が3件以上たまったときに、「一時受付不可」にするかを聞く画面を出します
+                </p>
+              </div>
+              <button
+                type="button"
+                data-busy-prompt-toggle
+                onClick={() => onChange({ ...settings, busyPromptEnabled: settings.busyPromptEnabled === false })}
+                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#0193be] focus:ring-offset-2 ${
+                  settings.busyPromptEnabled !== false ? 'bg-[#0193be]' : 'bg-slate-200'
+                }`}
+                role="switch"
+                aria-checked={settings.busyPromptEnabled !== false}
+                aria-label="直近の案件が多いときの確認"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                    settings.busyPromptEnabled !== false ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>

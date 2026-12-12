@@ -5650,7 +5650,7 @@ const App: React.FC = () => {
 
       {/* 立て込みの確認: すぐ対応する案件がたまっているので、「一時受付不可」にするかを聞く(非稼働日・アナウンスの画面が出ている間は待つ) */}
       <ConfirmationModal
-        isOpen={busyPromptOpen && busyCalls.length >= BUSY_THRESHOLD && scheduleWarnChecked && !scheduleWarn && !showAnnounceDialog && !selectedCall}
+        isOpen={busyPromptOpen && notificationSettings.busyPromptEnabled !== false && busyCalls.length >= BUSY_THRESHOLD && scheduleWarnChecked && !scheduleWarn && !showAnnounceDialog && !selectedCall}
         onClose={() => { rememberBusyAsked(); setBusyPromptOpen(false); }}
         onConfirm={() => { rememberBusyAsked(); setBusyPromptOpen(false); void handleUpdateUserStatus(currentUser.name, '一時受付不可'); }}
         title="稼働ステータスの確認"
