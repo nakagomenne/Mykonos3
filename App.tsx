@@ -5665,6 +5665,7 @@ const App: React.FC = () => {
             稼働ステータスを<strong className="text-slate-800 mx-1">「一時受付不可」</strong>にしますか？
           </p>
           <p className="mt-3 text-xs text-slate-500">「一時受付不可」は、90分たつと自動で「受付可」に戻ります。</p>
+          <p data-busy-prompt-hint className="mt-1 text-xs text-slate-500">この確認は、マイメニューの「通知設定」→「直近の案件が多いときの確認」でオフにできます。</p>
           <ul data-busy-list className="mt-3 max-h-[40vh] overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-200">
             {busyCalls.map(({ call, time, order }) => (
               <li key={call.id} data-busy-item={call.id}>
