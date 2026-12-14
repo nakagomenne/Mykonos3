@@ -1597,6 +1597,8 @@ const App: React.FC = () => {
 
   useEffect(() => {
     setSearchSuggestIndex(-1);
+    // 文字を打ち直したあとに、前の文字での検索結果が遅れて届いても、候補に混ぜない
+    let stale = false;
     if (searchQuery.trim().length >= 1) {
       const trimmedQuery = searchQuery.trim().toLowerCase();
       
@@ -1654,12 +1656,13 @@ const App: React.FC = () => {
           return { type: 'user', value: user.name, user, _count: userCallCount } as SearchResultItem & { _count: number };
         });
 
-      // 既にアクティブ案件に含まれていない顧客IDの削除済み案件をサジェストに追加（非同期で後から追加）
-      const activeCustomerIds = new Set(uniqueCustomerIds.map(id => id.toLowerCase()));
+      // 前の日までに完了した案件(一覧から外れて「完了・削除済み」として残っているもの)も候補に足す(あとから届く)。
+      // 同じ顧客IDに、いま一覧にある案件があっても、別の行として出す(以前は出していなかったので、完了済みが見つからなかった)
+      const baseResults = [...customerResults, ...appResults, ...userResults];
       searchDeletedCallRequests(trimmedQuery).then(deletedCalls => {
-        const uniqueDeletedIds = [...new Set<string>(deletedCalls.map(c => c.customerId))]
-          .filter(cid => !activeCustomerIds.has(cid.toLowerCase()));
-        const deletedResults: SearchResultItem[] = uniqueDeletedIds.slice(0, 3).map(customerId => {
+        if (stale) return;
+        const uniqueDeletedIds = [...new Set<string>(deletedCalls.map(c => c.customerId))];
+        const deletedResults: SearchResultItem[] = uniqueDeletedIds.slice(0, 5).map(customerId => {
           const relatedDeleted = deletedCalls.filter(c => c.customerId === customerId);
           const call = relatedDeleted[0];
           // 顧客IDではなく申込番号で当たった削除済み案件は、その申込番号も見せる
@@ -1669,17 +1672,16 @@ const App: React.FC = () => {
           return { type: 'customer', value: customerId, call, isDeleted: true, appNumber: deletedApp, _count: relatedDeleted.length, _assignee: call?.assignee, _activeCount: 0, _completedCount: relatedDeleted.length, _allCompleted: true } as SearchResultItem & { _count: number; _assignee: string; _activeCount: number; _completedCount: number; _allCompleted: boolean };
         });
         if (deletedResults.length > 0) {
-          setSearchResultsList(prev => {
-            const combined = [...prev, ...deletedResults].slice(0, 12);
-            return combined;
-          });
+          // いまの案件・メンバーが多くても、完了・削除済みの行が押し出されないように、その分の場所を空ける
+          setSearchResultsList([...baseResults.slice(0, 12 - deletedResults.length), ...deletedResults]);
         }
       }).catch(() => {/* 削除済み検索エラーは無視 */});
 
-      setSearchResultsList([...customerResults, ...appResults, ...userResults].slice(0, 12));
+      setSearchResultsList(baseResults.slice(0, 12));
     } else {
       setSearchResultsList([]);
     }
+    return () => { stale = true; };
   }, [searchQuery, calls, users]);
 
   const alerts = useMemo((): Alert[] => {
@@ -3679,7 +3681,7 @@ const App: React.FC = () => {
                                     </div>
                                   </div>
                                   {item.isDeleted ? (
-                                    <span className="flex-shrink-0 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">削除済み</span>
+                                    <span data-search-suggest-deleted className="flex-shrink-0 text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full" title="前の日までに完了した案件、または削除した案件です(見るだけ)">完了・削除済み</span>
                                   ) : item.appNumber ? (
                                     <span data-search-suggest-app className="flex-shrink-0 text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">申込番号</span>
                                   ) : ext._allCompleted ? (

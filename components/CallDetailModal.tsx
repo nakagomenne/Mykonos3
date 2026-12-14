@@ -140,7 +140,7 @@ const CallDetailModal: React.FC<CallDetailModalProps> = ({
         {isDeletedSearch && (
           <div className="mb-3 px-3 py-2 bg-slate-100 border border-slate-300 rounded-md flex items-center gap-2 text-sm text-slate-500">
             <span className="text-lg">🗑️</span>
-            <span>この案件は削除済みです。参照のみ可能です。</span>
+            <span>この案件は、完了済み(前の日までに完了)または削除済みです。参照のみ可能です。</span>
           </div>
         )}
         <div className="grid grid-cols-2 gap-x-3 gap-y-3 sm:gap-4 text-sm">
@@ -334,7 +334,7 @@ const CallDetailModal: React.FC<CallDetailModalProps> = ({
                 {isDeletedSearch && (
                   <div className="mb-3 px-3 py-2 bg-slate-100 border border-slate-300 rounded-md flex items-center gap-2 text-sm text-slate-500">
                     <span className="text-lg">🗑️</span>
-                    <span>これらは削除済みの案件です。参照のみ可能です。</span>
+                    <span>これらは、完了済み(前の日までに完了)または削除済みの案件です。参照のみ可能です。</span>
                   </div>
                 )}
                 <div className="flex justify-between items-baseline mb-3">
