@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { CallRequest, User } from '../types';
 import CallListItem from './CallListItem';
 import { CalendarIcon } from './icons';
@@ -56,6 +56,21 @@ const CallList: React.FC<CallListProps> = ({
   const [hideHonkaku, setHideHonkaku] = useState(true);
   /** 回線前確タブか(電気契確タブは含めない) */
   const isLinePrecheckTab = isPrecheckTheme && !isElecTheme;
+
+  // 検索からのジャンプ先が「〜非表示」で隠れているときは、その切り替えを自動で「表示」にする。
+  // 1回のジャンプにつき1回だけ(その後に自分で隠し直しても、勝手に戻さない)
+  const revealedForJumpRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!highlightedCallId) { revealedForJumpRef.current = null; return; }
+    if (revealedForJumpRef.current === highlightedCallId) return;
+    const target = calls.find(c => c.id === highlightedCallId);
+    if (!target) return;
+    revealedForJumpRef.current = highlightedCallId;
+    if (target.status === '完了') setHideCompleted(false);
+    if (isElecTheme && ELEC_TRACKING_RANKS.includes(target.rank as any)) setHideTracking(false);
+    if (isElecTheme && target.dateTime.split('T')[1] === '待機中') setHideWaiting(false);
+    if (isLinePrecheckTab && LINE_HONKAKU_RANKS.includes(target.rank)) setHideHonkaku(false);
+  }, [highlightedCallId, calls, isElecTheme, isLinePrecheckTab]);
 
   const mainColor = isElecTheme ? '#2d5a9e' : isPrecheckTheme ? '#118f82' : '#0193be';
   const mainColorClass = isElecTheme ? 'text-[#2d5a9e]' : isPrecheckTheme ? 'text-[#118f82]' : 'text-[#0193be]';
