@@ -15,6 +15,7 @@ import { MIKOPOS_LIKE } from './services/mikoposService';
 const NotesPanel = lazy(() => import('./components/NotesPanel'));
 const MoveToNoteModal = lazy(() => import('./components/MoveToNoteModal'));
 const UsageGuideModal = lazy(() => import('./components/UsageGuideModal'));
+const SalesBoardPanel = lazy(() => import('./components/SalesBoardPanel'));
 import { DEFAULT_USERS, SUPER_ADMIN_NAMES, AVAILABILITY_STATUS_OPTIONS, AVAILABILITY_STATUS_STYLES, ADMIN_USER_NAME, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, isMaekakuToKoukaku, isChangedToHonkaku, LINE_KOUKAKU_RANKS, LINE_NEXT_RANK, isHonkakuApplicationNumber, normalizePrecheckDateTime, ELEC_RANK_OPTIONS, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD, RANK_OPTIONS, RANK_STYLES } from './constants';
 import CallRequestForm from './components/CallRequestForm';
 import CallDetailModal from './components/CallDetailModal';
@@ -213,6 +214,7 @@ const App: React.FC = () => {
   const [workRules, setWorkRules] = useState<string>('');
   const [isWorkRulesModalOpen, setIsWorkRulesModalOpen] = useState(false);
   const [isUsageGuideOpen, setIsUsageGuideOpen] = useState(false);
+  const [isSalesBoardOpen, setIsSalesBoardOpen] = useState(false);   // 営業実績ボード（通常／LIVE）
   const [appVersion, setAppVersion] = useState<string>(`ver ${__APP_VERSION__}`);
   const [isAdminMenuOpen, setIsAdminMenuOpen] = useState(false);
   const [scheduleOpenedFromAdmin, setScheduleOpenedFromAdmin] = useState(false);
@@ -3546,6 +3548,8 @@ const App: React.FC = () => {
                 // 3連打カウント（0.6秒以内の連続クリック）
                 logoClickCountRef.current += 1;
                 if (logoClickTimerRef.current) clearTimeout(logoClickTimerRef.current);
+                // 営業実績ボードを開く・閉じる（連打の1回目だけ。2回目・3回目では切り替えない）
+                if (logoClickCountRef.current === 1) setIsSalesBoardOpen(v => !v);
 
                 if (logoClickCountRef.current >= 3) {
                   // 3連打：フライアニメーション
@@ -3561,7 +3565,9 @@ const App: React.FC = () => {
                   }, 600);
                 }
               }}
-              title="Mykonos"
+              title={isSalesBoardOpen ? '営業実績ボードを閉じる' : '営業実績ボードを開く'}
+              aria-expanded={isSalesBoardOpen}
+              aria-controls="sales-board-accordion"
             >
               {'Mykonos'.split('').map((char, i) => {
                 // フライ用：文字ごとにランダムな飛び先を固定シードで生成
@@ -4393,6 +4399,13 @@ const App: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* 営業実績ボード：ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く */}
+      {currentUser && (
+        <Suspense fallback={null}>
+          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} />
+        </Suspense>
+      )}
       
       <main className="px-4 sm:px-6 lg:px-8 py-4">
         {/* 回線後確の対応待ち: 当日の「至急」「順次」の後確(SB光後確・AIR後確)で、まだ対応者が入っていないものがある間、回線前確者にだけ出す帯。
