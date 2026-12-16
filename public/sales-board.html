@@ -1652,6 +1652,14 @@ html:not(.shot) .wrap{padding:.6em .8em 1em}</style>
   new MutationObserver(fit).observe(wb, { childList: true });
   window.addEventListener("resize", fit);
   fit();
+  // 中身の高さを、外（Mykonos）に知らせる。Mykonos はそれに合わせて枠の高さを決める（下に余白を作らない）
+  var lastH = 0;
+  function tell(){
+    var h = Math.ceil(document.body.getBoundingClientRect().height); if (!h || h === lastH) return; lastH = h;
+    try { if (window.parent !== window) window.parent.postMessage({ type: "nne-board-height", height: h }, location.origin); } catch (e) {}
+  }
+  if (window.ResizeObserver) new ResizeObserver(tell).observe(document.body);
+  tell();
 })();
 </script>
 </body>

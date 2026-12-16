@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 // 営業実績ボード（通常／LIVE）。ヘッダーの Mykonos ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く。
 // 画面そのものは public/sales-board.html に置いてあり、ここでは枠に入れて見せる。
@@ -22,6 +22,19 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ op
     return () => window.clearTimeout(t);
   }, [open]);
 
+  // ボードの中身の高さ（sales-board.html が知らせてくる）。枠をそれに合わせ、下に余白を作らない
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.source !== frameRef.current?.contentWindow) return;
+      const d = e.data as { type?: string; height?: number } | null;
+      if (d && d.type === 'nne-board-height' && typeof d.height === 'number' && d.height > 0) setContentHeight(d.height);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   if (!mounted) return null;
   return (
     <div
@@ -37,7 +50,9 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ op
             src="/sales-board.html"
             title="営業実績ボード"
             className="w-full border-0 block"
-            style={{ height: 'min(78vh, 900px)' }}
+            ref={frameRef}
+            // 高さは中身に合わせる（上限は画面の高さの85%。それより長い時は、枠の中で縦に動かす）
+            style={{ height: contentHeight ? `min(${contentHeight}px, 85vh)` : 'min(60vh, 520px)' }}
             tabIndex={open ? 0 : -1}
           />
         </div>
