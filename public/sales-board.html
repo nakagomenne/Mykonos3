@@ -1140,8 +1140,8 @@ html:not(.shot) .col{min-height:11em}</style>
     window.addEventListener('message', function(e){
       if (e.origin !== location.origin || e.source !== window.parent) return;
       var x = e.data; if (!x || x.type !== 'nne-day-commits' || !Array.isArray(x.commits)) return;
-      var first = !nneDay, map = {};
-      x.commits.forEach(function(c){ if (c && c.name) map[nneKey(c.name)] = { main: Number(c.main), sub: Number(c.sub), firstMain: Number(c.firstMain), firstSub: Number(c.firstSub) }; });
+      var first = !nneDay, map = {}, num = function(v){ return v == null || v === '' ? null : Number(v); };   // 副商材は入れていないことがある（null）
+      x.commits.forEach(function(c){ if (c && c.name) map[nneKey(c.name)] = { main: num(c.main), sub: num(c.sub), firstMain: num(c.firstMain), firstSub: num(c.firstSub) }; });
       if (JSON.stringify(map) === JSON.stringify(nneDay)) return;
       nneDay = map;
       if (!lvLast) return;                 // 数字がまだ出ていない時は、出る時に入る

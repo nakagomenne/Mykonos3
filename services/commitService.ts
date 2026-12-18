@@ -12,6 +12,8 @@ import { isMissingTableError } from './notesService';
 export const COMMIT_MAIN_MAX = 20;
 export const COMMIT_SUB_MAX = 40;
 export const COMMIT_SQL_FILE = 'supabase/migrations/20261218_add_daily_commits.sql';
+/** 副商材を空のまま保存できるようにする SQL */
+export const COMMIT_SUB_OPTIONAL_SQL_FILE = 'supabase/migrations/20261219_daily_commits_sub_optional.sql';
 
 export interface DailyCommit {
   userName: string;
@@ -19,11 +21,11 @@ export interface DailyCommit {
   date: string;
   /** 今のコミット(主商材＝回線・水) */
   main: number;
-  /** 今のコミット(副商材＝電気・ガス) */
-  sub: number;
-  /** その日に最初に入れたコミット */
+  /** 今のコミット(副商材＝電気・ガス)。入れていなければ null(主商材が入っていれば「入力済み」) */
+  sub: number | null;
+  /** その日に最初に入れたコミット(副商材は、最初に入れた時の数。まだ入れていなければ null) */
   firstMain: number;
-  firstSub: number;
+  firstSub: number | null;
   updatedBy: string | null;
   updatedAt: string;
 }
@@ -38,8 +40,8 @@ export class CommitUnavailableError extends Error {
 }
 
 /** 今のコミットを、その日に最初に入れた数と比べる */
-export const commitRevision = (first: number, current: number): CommitRevision =>
-  current > first ? 'up' : current < first ? 'down' : '';
+export const commitRevision = (first: number | null, current: number | null): CommitRevision =>
+  first == null || current == null ? '' : current > first ? 'up' : current < first ? 'down' : '';
 
 /** 今日の日付 "YYYY-MM-DD"(端末の時刻で) */
 export function commitToday(now: Date = new Date()): string {
@@ -49,19 +51,24 @@ export function commitToday(now: Date = new Date()): string {
 
 const inRange = (n: number, max: number): boolean => Number.isInteger(n) && n >= 1 && n <= max;
 
-function assertRange(main: number, sub: number): void {
+function assertRange(main: number, sub: number | null): void {
   if (!inRange(main, COMMIT_MAIN_MAX)) throw new Error(`主商材のコミットは 1〜${COMMIT_MAIN_MAX} で選んでください。`);
-  if (!inRange(sub, COMMIT_SUB_MAX)) throw new Error(`副商材のコミットは 1〜${COMMIT_SUB_MAX} で選んでください。`);
+  if (sub != null && !inRange(sub, COMMIT_SUB_MAX)) throw new Error(`副商材のコミットは 1〜${COMMIT_SUB_MAX} で選んでください。`);
 }
+
+/** 副商材を空のまま保存しようとして、DB がまだ受け付けない(SQL 未実行)時のエラーか */
+const isSubRequiredError = (error: any, sub: number | null): boolean =>
+  sub == null && (error?.code === '23502' || String(error?.message ?? '').includes('null value'));
+const SUB_REQUIRED_HINT = `副商材を空のまま保存するには、データベースの更新が必要です(${COMMIT_SUB_OPTIONAL_SQL_FILE} を実行してください)。それまでは副商材も選んでください。`;
 
 export function rowToCommit(row: any): DailyCommit {
   return {
     userName:  row.user_name,
     date:      row.commit_date,
     main:      row.main_commit,
-    sub:       row.sub_commit,
+    sub:       row.sub_commit ?? null,
     firstMain: row.first_main,
-    firstSub:  row.first_sub,
+    firstSub:  row.first_sub ?? null,
     updatedBy: row.updated_by ?? null,
     updatedAt: row.updated_at,
   };
@@ -81,7 +88,7 @@ export async function fetchDailyCommits(date: string): Promise<DailyCommit[]> {
  * その日の最初のコミットを入れる(本人が入れる時)。
  * すでに入っている時は上書きせず、入っている方を返す(設定済みのコミットは本人には変えられない)。
  */
-export async function createDailyCommit(userName: string, date: string, main: number, sub: number, by: string): Promise<DailyCommit> {
+export async function createDailyCommit(userName: string, date: string, main: number, sub: number | null, by: string): Promise<DailyCommit> {
   assertRange(main, sub);
   const { data, error } = await supabase
     .from('daily_commits')
@@ -97,6 +104,7 @@ export async function createDailyCommit(userName: string, date: string, main: nu
       if (readError) throw new Error(`当日コミットの取得に失敗しました: ${readError.message}`);
       return rowToCommit(existing);
     }
+    if (isSubRequiredError(error, sub)) throw new Error(SUB_REQUIRED_HINT);
     throw new Error(`当日コミットの保存に失敗しました: ${error.message}`);
   }
   return rowToCommit(data);
@@ -106,17 +114,28 @@ export async function createDailyCommit(userName: string, date: string, main: nu
  * 管理者が当日コミットを入れる・直す。
  * まだ入っていないメンバーには、これが最初のコミットになる。
  * 入っているメンバーは今のコミットだけを変え、最初のコミットは残す(上方・下方の判定に使う)。
+ * 副商材がまだ入っていなかったメンバーに副商材を入れた時は、それが副商材の最初のコミットになる。
  */
-export async function adminSetDailyCommit(userName: string, date: string, main: number, sub: number, by: string): Promise<DailyCommit> {
+export async function adminSetDailyCommit(userName: string, date: string, main: number, sub: number | null, by: string): Promise<DailyCommit> {
   assertRange(main, sub);
+  const { data: current, error: readError } = await supabase
+    .from('daily_commits').select('*').eq('user_name', userName).eq('commit_date', date);
+  if (readError) {
+    if (isMissingTableError(readError)) throw new CommitUnavailableError();
+    throw new Error(`当日コミットの取得に失敗しました: ${readError.message}`);
+  }
+  if (!current || current.length === 0) return createDailyCommit(userName, date, main, sub, by);
+  const patch: Record<string, any> = { main_commit: main, sub_commit: sub, updated_by: by, updated_at: new Date().toISOString() };
+  if (current[0].first_sub == null && sub != null) patch.first_sub = sub;
   const { data, error } = await supabase
     .from('daily_commits')
-    .update({ main_commit: main, sub_commit: sub, updated_by: by, updated_at: new Date().toISOString() })
+    .update(patch)
     .eq('user_name', userName)
     .eq('commit_date', date)
     .select('*');
   if (error) {
     if (isMissingTableError(error)) throw new CommitUnavailableError();
+    if (isSubRequiredError(error, sub)) throw new Error(SUB_REQUIRED_HINT);
     throw new Error(`当日コミットの保存に失敗しました: ${error.message}`);
   }
   if (data && data.length > 0) return rowToCommit(data[0]);

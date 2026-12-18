@@ -14,7 +14,8 @@ interface DailyCommitModalProps {
   commit: DailyCommit | null;
   /** "YYYY-MM-DD" */
   date: string;
-  onSubmit: (main: number, sub: number) => Promise<void>;
+  /** sub は、選んでいなければ null(主商材だけで保存できる) */
+  onSubmit: (main: number, sub: number | null) => Promise<void>;
   /** 「後で入力」・キャンセル・閉じる */
   onClose: () => void;
 }
@@ -44,11 +45,11 @@ const DailyCommitModal: React.FC<DailyCommitModalProps> = ({ isOpen, mode, commi
   if (!isOpen) return null;
 
   const handleSubmit = async () => {
-    if (!main || !sub) { setError('主商材と副商材の両方を選んでください。'); return; }
+    if (!main) { setError('主商材を選んでください。'); return; }
     setSaving(true);
     setError('');
     try {
-      await onSubmit(Number(main), Number(sub));
+      await onSubmit(Number(main), sub ? Number(sub) : null);
     } catch (err: any) {
       setError(err?.message ?? '保存に失敗しました。');
       setSaving(false);
@@ -58,8 +59,16 @@ const DailyCommitModal: React.FC<DailyCommitModalProps> = ({ isOpen, mode, commi
   const selectClass = 'w-full px-3 py-2 border border-slate-300 rounded-md shadow-sm text-lg font-bold text-slate-800 bg-white focus:ring-[#0193be] focus:border-[#0193be] transition';
   const isPrompt = mode === 'prompt';
 
-  const valueRow = (label: string, current: number, first: number) => {
+  const valueRow = (label: string, current: number | null, first: number | null) => {
     const rev = commitRevision(first, current);
+    if (current == null) {
+      return (
+        <div className="flex items-baseline justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+          <span className="text-sm font-medium text-slate-600">{label}</span>
+          <span className="text-sm text-slate-400" data-commit-empty>未設定</span>
+        </div>
+      );
+    }
     return (
       <div className="flex items-baseline justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
         <span className="text-sm font-medium text-slate-600">{label}</span>
@@ -120,9 +129,9 @@ const DailyCommitModal: React.FC<DailyCommitModalProps> = ({ isOpen, mode, commi
               </select>
             </div>
             <div>
-              <label htmlFor="daily-commit-sub" className="block text-sm font-medium text-slate-700 mb-1">副商材（電気・ガス）</label>
+              <label htmlFor="daily-commit-sub" className="block text-sm font-medium text-slate-700 mb-1">副商材（電気・ガス）<span className="ml-2 text-xs font-normal text-slate-500">入れなくても保存できます</span></label>
               <select id="daily-commit-sub" value={sub} onChange={e => setSub(e.target.value)} className={selectClass}>
-                <option value="">選択してください</option>
+                <option value="">選択しない</option>
                 {range(COMMIT_SUB_MAX).map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
@@ -148,7 +157,7 @@ const DailyCommitModal: React.FC<DailyCommitModalProps> = ({ isOpen, mode, commi
               </button>
               <button
                 onClick={handleSubmit}
-                disabled={saving || !main || !sub}
+                disabled={saving || !main}
                 data-daily-commit-save
                 className="bg-[#0193be] text-white font-bold py-2 px-4 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-50 disabled:cursor-not-allowed"
               >

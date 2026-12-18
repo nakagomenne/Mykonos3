@@ -4342,7 +4342,7 @@ const App: React.FC = () => {
                               <FlagIcon className="w-5 h-5 text-slate-500 dark:text-slate-400" />
                               <span>コミット</span>
                               {myDailyCommit ? (
-                                <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">主 {myDailyCommit.main}／副 {myDailyCommit.sub}</span>
+                                <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">主 {myDailyCommit.main}／副 {myDailyCommit.sub ?? '–'}</span>
                               ) : isCommitMissing ? (
                                 <span className="ml-auto text-xs font-bold text-red-500">未設定</span>
                               ) : null}

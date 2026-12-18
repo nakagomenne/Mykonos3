@@ -50,7 +50,7 @@ interface AdminMenuProps {
     /** 今日の、全員の当日コミット */
     dailyCommits?: DailyCommit[];
     /** メンバーの今日のコミットを入れる・直す */
-    onSetDailyCommit?: (userName: string, main: number, sub: number) => Promise<void>;
+    onSetDailyCommit?: (userName: string, main: number, sub: number | null) => Promise<void>;
 }
 
 type AdminTab = 'alerts' | 'users' | 'commits' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
@@ -488,9 +488,10 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       const saved = commitOf(name);
       const draft = commitDrafts[name] ?? {};
       const main = draft.main ?? (saved ? String(saved.main) : '');
-      const sub = draft.sub ?? (saved ? String(saved.sub) : '');
-      const complete = !!main && !!sub;
-      const changed = !saved ? (!!main || !!sub) : (Number(main) !== saved.main || Number(sub) !== saved.sub);
+      const sub = draft.sub ?? (saved?.sub != null ? String(saved.sub) : '');
+      // 主商材が選ばれていれば保存できる(副商材は空でもよい)
+      const complete = !!main;
+      const changed = !saved ? (!!main || !!sub) : (Number(main) !== saved.main || (sub ? Number(sub) : null) !== saved.sub);
       return { main, sub, dirty: complete && changed, half: !complete && changed };
     };
     /** 変更があって保存できるメンバー／片方しか選んでいないメンバー */
@@ -509,7 +510,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       for (const name of commitDirtyNames) {
         const v = commitValues(name);
         try {
-          await onSetDailyCommit(name, Number(v.main), Number(v.sub));
+          await onSetDailyCommit(name, Number(v.main), v.sub ? Number(v.sub) : null);
           done.push(name);
         } catch (err: any) {
           failed.push(`${name}さん（${err?.message ?? '保存に失敗しました。'}）`);
@@ -525,8 +526,9 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       const saved = commitOf(name);
       const draft = commitDrafts[name] ?? {};
       const main = Number(draft.main ?? saved?.main ?? 0);
-      const sub = Number(draft.sub ?? saved?.sub ?? 0);
-      if (!main || !sub) { setCommitError(`${name}さん：主商材と副商材の両方を選んでください。`); return; }
+      const subText = draft.sub ?? (saved?.sub != null ? String(saved.sub) : '');
+      const sub = subText ? Number(subText) : null;
+      if (!main) { setCommitError(`${name}さん：主商材を選んでください。`); return; }
       setCommitSaving(name);
       setCommitError('');
       setCommitSavedNote('');
@@ -1170,7 +1172,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                 </p>
                                                 <div className="flex items-center gap-3">
                                                     {commitSavedNote && commitDirtyNames.length === 0 && <span className="text-xs text-emerald-600" role="status" data-commit-saved-note>{commitSavedNote}</span>}
-                                                    {commitHalfNames.length > 0 && <span className="text-xs text-amber-600" data-commit-half-note>片方だけ選んだ {commitHalfNames.length}人は保存されません</span>}
+                                                    {commitHalfNames.length > 0 && <span className="text-xs text-amber-600" data-commit-half-note>主商材が未選択の {commitHalfNames.length}人は保存されません</span>}
                                                     <button
                                                         onClick={handleSaveAllCommits}
                                                         disabled={commitDirtyNames.length === 0 || commitSavingAll || commitSaving !== null}
@@ -1188,8 +1190,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                     const off = isOffToday(user);
                                                     const draft = commitDrafts[user.name] ?? {};
                                                     const mainValue = draft.main ?? (saved ? String(saved.main) : '');
-                                                    const subValue = draft.sub ?? (saved ? String(saved.sub) : '');
-                                                    const dirty = !!mainValue && !!subValue && (!saved || Number(mainValue) !== saved.main || Number(subValue) !== saved.sub);
+                                                    const subValue = draft.sub ?? (saved?.sub != null ? String(saved.sub) : '');
+                                                    const dirty = commitValues(user.name).dirty;
                                                     const revMain = saved ? commitRevision(saved.firstMain, saved.main) : '';
                                                     const revSub = saved ? commitRevision(saved.firstSub, saved.sub) : '';
                                                     const revClass = (rev: string) => rev === 'up' ? 'text-[#a8893c] border-[#c2a45a]' : rev === 'down' ? 'text-[#e60012] border-[#e60012]' : 'text-slate-800 border-slate-300';
@@ -1213,6 +1215,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                             {revMain && revSub ? '・' : ''}
                                                                             {revNote('副 ', revSub, saved.firstSub)}
                                                                             {!revMain && !revSub && '設定済み'}
+                                                                            {saved.sub == null && <span className="text-slate-400">（副商材は未設定）</span>}
                                                                         </>
                                                                     )}
                                                                 </span>
