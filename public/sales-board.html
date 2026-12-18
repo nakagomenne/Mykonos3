@@ -397,6 +397,41 @@ html.live .col:has(.nm + .st.ok) .pl.slot::before{background:rgba(194,164,90,.85
 html.live .col .pl.slot.up::before{background:#c2a45a}
 .col .pl.slot.down{border-color:#e60012}
 html.live .col .pl.slot.down::before{background:#e60012}
+/* ===== 金だった所は、すべて LIVE の印と同じ虹色にする（上の金の決まりを、ここで上書きする） =====
+   --rb＝虹色の帯（LIVE の印の文字と同じ並び）。線や光のように帯を敷けない所は、--rbc（虹色を順にめぐる1色）を使う */
+@property --rbc{syntax:'<color>';inherits:true;initial-value:#9a86ea}
+@keyframes lv-rbc{0%,100%{--rbc:#f58aa5}14%{--rbc:#f3a96a}28%{--rbc:#d8b84a}43%{--rbc:#5fc592}57%{--rbc:#5aaee8}71%{--rbc:#9a86ea}86%{--rbc:#e27cc4}}
+:root{--rb:linear-gradient(90deg,#f58aa5,#f3a96a,#d8b84a,#5fc592,#5aaee8,#9a86ea,#e27cc4,#f58aa5)}
+/* 上方達成の名前の枠：虹色の帯が流れる枠（::after を枠の形にくり抜く） */
+html.live .col:not(.off):has(.cnt .r:first-child.ok.up) .hd{box-shadow:inset 0 0 10px rgba(205,184,255,.45);border-bottom-color:transparent}
+html.live .col:not(.off):has(.cnt .r:first-child.ok.up) .hd::after{content:"";position:absolute;left:0;right:0;top:0;bottom:-2.5px;padding:3px;pointer-events:none;background:var(--rb) 0 0 / 200% 100%;animation:lv-rainbow-t 9s linear infinite;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+/* きらきら：白い芯に、星ごとに違う虹色のにじみ（色は JS が --tw に入れる） */
+.lv-twinkle{color:#fff;text-shadow:0 0 2px var(--tw,#9a86ea),0 0 4px var(--tw,#9a86ea),0 0 10px var(--tw,#9a86ea)}
+.lv-twinkle.blue{color:#e6f8ff;text-shadow:0 0 2px #017a9e,0 0 4px #0193be,0 0 10px #4cc4ea}
+/* 本日達成の一周する光 */
+.lv-lap.gold .t{stroke:url(#lv-rb-g);opacity:.8}
+.lv-lap.gold .h{stroke:#fff;filter:drop-shadow(0 0 5px #cdb8ff) drop-shadow(0 0 2px #a8dcff)}
+.lv-lap.gold .f{stroke:url(#lv-rb-g);filter:drop-shadow(0 0 6px rgba(205,184,255,.85))}
+/* 当日達成済みの商材の OK の、札の光 */
+@keyframes lv-glow-pl-gold{0%,100%{box-shadow:0 0 0 2px transparent,0 0 0 0 transparent}
+  50%{box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 0 0 5px var(--rbc,#9a86ea),0 0 14px 5px color-mix(in srgb,var(--rbc,#9a86ea) 60%,transparent)}}
+.pl.lv-new.gold{animation:lv-pop .6s cubic-bezier(.36,.07,.19,.97) both,lv-glow-pl-gold 1.2s ease-in-out var(--sync,.5s) 5,lv-rbc 2.4s linear infinite}
+/* 月間の主商材コミットを達成した人の名前 */
+html.live .col:has(.nm + .st.ok) .nm{color:#9a86ea;background:var(--rb) 0 0 / 200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lv-rainbow-t 9s linear infinite}
+/* 必達の枠（月間達成の人・上方修正した商材）。下方修正の赤は、そのまま優先する */
+.col:has(.nm + .st.ok) .pl.slot:not(.down),.col .pl.slot.up{border-color:var(--rbc,#9a86ea);animation:lv-rbc 9s linear infinite}
+html.live .col:has(.nm + .st.ok) .pl.slot:not(.down)::before,html.live .col .pl.slot.up::before{background:var(--rb) 0 0 / 200% 100%;animation:lv-rainbow-t 9s linear infinite}
+html:not(.live) .col:has(.nm + .st.ok) .pl.slot:not(.down)::before,html:not(.live) .col .pl.slot.up::before{background:var(--rb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.col:has(.nm + .st.ok) .pl.slot.down{border-color:#e60012}
+html.live .col:has(.nm + .st.ok) .pl.slot.down::before{background:#e60012}
+html:not(.live) .col:has(.nm + .st.ok) .pl.slot.down{color:#e60012}
+/* 上方修正したコミットの数字と、通常モードの「上方達成」の印 */
+.col .cnt .r.up i{color:#9a86ea;background:var(--rb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.col .offtag .dtag.up{background:var(--rb);text-shadow:0 0 2px rgba(0,0,0,.4)}
+/* お知らせ（本日達成など）の見出しの札：1枚ずつ虹色 */
+.rb .fc.lb:nth-child(7n+1){--c:#f58aa5}.rb .fc.lb:nth-child(7n+2){--c:#f3a96a}.rb .fc.lb:nth-child(7n+3){--c:#d8b84a}.rb .fc.lb:nth-child(7n+4){--c:#5fc592}
+.rb .fc.lb:nth-child(7n+5){--c:#5aaee8}.rb .fc.lb:nth-child(7n+6){--c:#9a86ea}.rb .fc.lb:nth-child(7n){--c:#e27cc4}
 @media (prefers-reduced-motion:reduce){html.live .col:has(.nm + .st.ok) .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
 /* 名前を押した時の詳細には、本日の数字（獲得 / 当日コミット）も出す */
@@ -1150,7 +1185,7 @@ html:not(.shot) .col{min-height:11em}</style>
       lvSync(p, 500); p.classList.add('lv-new'); if (gold) p.classList.add('gold'); setTimeout(function(){ p.classList.remove('lv-new'); p.classList.remove('gold'); }, 8200);
       if (!noBurst) { var c = lvCenter(p); lvGainFx(c.x, c.y, { n: quiet ? 8 : 14, r: quiet ? 60 : 90, color: fxColor }); if (gold) lvTwinkles(p.getBoundingClientRect(), quiet ? 6 : 14, 1.6, p.parentElement.classList.contains('mini') ? 11 : 14, .4); }
     });
-    if (!quiet) lvToast('<small>OK</small>' + esc(g.name) + '　' + esc(g.p || g.k) + (g.n > 1 ? ' ×' + g.n : ''), gold ? '#a8893c' : KCOLOR[g.k]);
+    if (!quiet) lvToast('<small>OK</small>' + esc(g.name) + '　' + esc(g.p || g.k) + (g.n > 1 ? ' ×' + g.n : ''), gold ? 'rainbow' : KCOLOR[g.k]);
   }
   // 光が名前の枠の左上から時計回りに一周 → 枠全体が2回光る（cls='gold' で金）
   function lvLap(col, cls){
@@ -1161,6 +1196,11 @@ html:not(.shot) .col{min-height:11em}</style>
       var r = document.createElementNS(NS, 'rect'); r.setAttribute('class', c); r.setAttribute('x', 1.5); r.setAttribute('y', 1.5);
       r.setAttribute('width', Math.max(0, w - 3)); r.setAttribute('height', Math.max(0, h - 3)); r.setAttribute('pathLength', 100); svg.appendChild(r);
     });
+    if (cls === 'gold') {   // 虹色の線（左から右へ）
+      var gr = document.createElementNS(NS, 'linearGradient'); gr.setAttribute('id', 'lv-rb-g'); gr.setAttribute('gradientUnits', 'userSpaceOnUse'); gr.setAttribute('x1', 0); gr.setAttribute('x2', w);
+      RB.concat(RB[0]).forEach(function(c, i){ var sp = document.createElementNS(NS, 'stop'); sp.setAttribute('offset', i / RB.length); sp.setAttribute('stop-color', c); gr.appendChild(sp); });
+      svg.insertBefore(gr, svg.firstChild);
+    }
     col.appendChild(svg); setTimeout(function(){ svg.remove(); }, 3000);
   }
   /* 当日コミット達成：その更新で新しく「本日達成」になった人を見つけて、金の一周＋きらきらを出す */
@@ -1216,7 +1256,9 @@ html:not(.shot) .col{min-height:11em}</style>
     });
     try { window.parent.postMessage({ type: 'nne-board-ready' }, location.origin); } catch (e) {}
   }
-  var lvDayOk = null, lvDayPending = [], GOLD = '#c2a45a';
+  // 虹色（LIVE の印と同じ並び）。GOLD は、使うたびに次の色を返す（花火の粒が1つずつ違う色になる）
+  var RB = ['#f58aa5', '#f3a96a', '#d8b84a', '#5fc592', '#5aaee8', '#9a86ea', '#e27cc4'], rbN = 0;
+  var lvDayOk = null, lvDayPending = [], GOLD = { toString: function(){ return RB[rbN++ % RB.length]; } };
   // その列で、当日コミットを満たしている商材（主＝1段目、副＝2段目の行に ok が付く）
   function lvDayState(col){
     var r = col ? col.querySelectorAll('.cnt .r') : [];
@@ -1243,7 +1285,7 @@ html:not(.shot) .col{min-height:11em}</style>
       else if (d < 2 * r.width + r.height) { x = r.right - (d - r.width - r.height); y = r.bottom; }
       else { x = r.left; y = r.bottom - (d - 2 * r.width - r.height); }
       lvPart('lv-twinkle' + (tone ? ' ' + tone : ''), x + (Math.random() * 14 - 7), y + (Math.random() * 14 - 7), { fontSize: (size + Math.random() * size) + 'px',
-        '--dl': (wait + (i / N) * span * .5 + Math.random() * span * .5) + 's', '--t': (.7 + Math.random() * .5) + 's' }).textContent = i % 3 ? '✦' : '✧';
+        '--dl': (wait + (i / N) * span * .5 + Math.random() * span * .5) + 's', '--t': (.7 + Math.random() * .5) + 's', '--tw': RB[i % RB.length] }).textContent = i % 3 ? '✦' : '✧';
     }
   }
   // 月間の主商材コミット達成者の名前に、数秒おきに星をまたたかせる（見えている列だけ）
@@ -1282,7 +1324,7 @@ html:not(.shot) .col{min-height:11em}</style>
   function lvDayFx(x){
     var col = lvCol(x.name); if (!col || !live) return;
     lvLap(col, 'gold');
-    lvToast('<small>本日達成</small>' + esc(x.name) + '　' + x.what, '#a8893c', true);
+    lvToast('<small>本日達成</small>' + esc(x.name) + '　' + x.what, 'rainbow', true);
     var hd = col.querySelector('.hd'), k = lvDayKind(col); if (hd && k !== 'down') lvTwinkles(hd.getBoundingClientRect(), 16, 2.3, 10, .15, k === 'even' ? 'blue' : '');
   }
   function lvUp(u, isTop){
@@ -1453,7 +1495,7 @@ html:not(.shot) .col{min-height:11em}</style>
     if (m.label) chars.push({ c: ' ' });
     for (i = 0; i < m.text.length; i++) chars.push({ c: m.text.charAt(i) });
     if (!flapFrame(chars.length)) return flapEnd();
-    box.className = m.big ? 'big' : ''; box.style.setProperty('--c', m.color); box.setAttribute('aria-label', m.label + ' ' + m.text);
+    box.className = (m.big ? 'big' : '') + (m.color === 'rainbow' ? ' rb' : ''); box.style.setProperty('--c', m.color === 'rainbow' ? '#9a86ea' : m.color); box.setAttribute('aria-label', m.label + ' ' + m.text);
     flapTo(chars, m.hold || (m.big ? 6000 : (flapQ.length > 2 ? 2500 : 4200)), flapNext);
   }
   window.addEventListener('resize', function(){ if (live && !flapBusy) setTimeout(function(){ if (!flapBusy) flapIdle(); }, 250); });
