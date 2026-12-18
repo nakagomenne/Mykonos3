@@ -101,6 +101,8 @@ async function shoot(plan, scale) {
 async function main() {
   if (!['commit', 'h14', 'h18', 'last'].includes(SLOT)) throw new Error('SLOT が正しくありません');
   log(`種類=${SLOT} 送らない確認=${DRY}`);
+  // 合言葉をまだ入れていない間は、何もしないで終わる（失敗の知らせを毎回出さないため）
+  if (!SELFTEST && !MOCK && !process.env.GYOREN_AUTO_KEY) { log('GYOREN_AUTO_KEY がまだ設定されていないので、何もしません'); return; }
   const target = process.env.TARGET || '';
   if (target) {
     const left = msUntil(target);
