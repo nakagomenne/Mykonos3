@@ -330,7 +330,9 @@ html.live .col{position:relative}
 /* 列：ライブでは「順位・名前・本日の主商材の札」だけ。今月の累計とコミットは名前を押すと出る（8秒たつか、もう一度押すと戻る）。
    電気・ガスの札は、簡素な画面と同じ小さい札のまま並べる（中込さんの指定。1行にまとめる形は使わない） */
 .subsum,.okm,.rem{display:none}
-html.live .col .st{display:none}
+/* 名前を押すと開く数字は、アコーディオンで開閉する（閉じている間は高さ0で畳んでおき、開く時に高さを伸ばす） */
+html.live .col .st{display:block;max-height:0;opacity:0;overflow:hidden;font-size:1.05em;font-weight:700;line-height:1.4;color:var(--text);
+  transition:max-height .38s cubic-bezier(.4,0,.2,1),opacity .3s ease}
 /* 当日コミット：2段（主 獲得/コミット、副 獲得/コミット） */
 .col .cnt.none{display:none}
 .col .cnt .r{display:flex;justify-content:center;align-items:baseline;gap:.3em;line-height:1.45}
@@ -350,7 +352,8 @@ html.live .col .offtag .dtag{display:none}
 .pl.slot{display:none}
 html:not(.live) .only-slots{display:none}
 html:not(.live) .plates.only-slots + .mini{padding-top:.4em}
-html.live .col .cnt,html.live .col .cnt.none{display:none}
+html.live .col .cnt,html.live .col .cnt.none{display:block;max-height:0;opacity:0;overflow:hidden;padding:0;border-bottom:0 solid var(--brand);font-size:1.15em;font-weight:700;line-height:1.35;
+  transition:max-height .38s cubic-bezier(.4,0,.2,1),opacity .3s ease,padding .38s cubic-bezier(.4,0,.2,1),border-bottom-width .38s cubic-bezier(.4,0,.2,1)}
 html.live .pl.slot{display:flex;background:none;box-shadow:none;border:3.5px dashed rgba(239,68,68,.26);padding:0}
 /* 「必達！」は「たぬき油性マジック」の字形（3文字の形を画像として埋め込み、グレーで塗る） */
 html.live .pl.slot{align-items:center;justify-content:center}
@@ -382,15 +385,17 @@ html.live .col .pl.slot.down::before{background:#e60012}
 @media (prefers-reduced-motion:reduce){html.live .col:has(.nm + .st.ok) .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
 /* 名前を押した時の詳細には、本日の数字（獲得 / 当日コミット）も出す */
-html.live .col.mo .cnt{display:block;padding:.25em 0;border-bottom:2.5px solid var(--brand);font-size:1.15em;font-weight:700;line-height:1.35;animation:lv-in .22s cubic-bezier(.16,1,.3,1) both}
-html.live .col.mo .cnt::before{content:"本日の獲得 / 当日コミット";display:block;font-size:.55em;font-weight:400;color:var(--mute)}
+html.live .col.mo .cnt,html.live .col.mo .cnt.none{max-height:4.4em;opacity:1;padding:.25em 0;border-bottom-width:2.5px}
+html.live .col .cnt::before{content:"本日の獲得 / 当日コミット";display:block;font-size:.55em;font-weight:400;color:var(--mute)}
 html.live .col .cnt .r{line-height:1.12}
 html.live .col .cnt b{font-size:1.25em;line-height:1}
 html.live .col .hd{cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent;user-select:none}
 html.live .col .hd:focus-visible{outline:none;box-shadow:inset 0 0 0 3px rgba(1,147,190,.35)}
 html.live .col:not(.off) .okm{display:inline-block;margin-left:.35em;padding:0 .6em;border-radius:999px;background:var(--brand);color:#fff;letter-spacing:.05em}
-html.live .col.mo .st{display:block;font-size:1.05em;font-weight:700;line-height:1.4;color:var(--text);animation:lv-in .22s cubic-bezier(.16,1,.3,1) both}
-html.live .col.mo .nm + .st::before{content:"今月の累計 / コミット";display:block;font-size:.6em;font-weight:400;color:var(--mute)}
+html.live .col.mo .st{max-height:1.5em;opacity:1}
+html.live .col.mo .nm + .st{max-height:2.45em}   /* 1行目は、小さい見出しの分だけ高い */
+html.live .col .nm + .st::before{content:"今月の累計 / コミット";display:block;font-size:.6em;font-weight:400;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){html.live .col .st,html.live .col .cnt{transition:none}}
 /* 残りの件数は出さない（数字を大きく見せる） */
 /* 名前の下の時間ゲージは出さない（自動では閉じないため） */
 html.live .subsum.unused{display:flex;justify-content:center;flex-wrap:wrap;gap:.3em;padding:.4em .35em .5em;font-size:.78em;font-weight:700;color:var(--sub)}
