@@ -702,7 +702,7 @@ html:not(.shot) .col{min-height:11em}</style>
     // 稼動の人の一覧（onMembers）がある日は、そこに居ない人を全員グレーにする（シフト表に名前が無い人も含む）
     var off = {}; (d.offMembers || []).forEach(function(n){ off[norm(n)] = true; });
     var on = null; if (d.onMembers) { on = {}; d.onMembers.forEach(function(n){ on[norm(n)] = true; }); }
-    var isOffName = function(n){ n = norm(n); return on ? !on[n] : !!off[n]; };
+    var isOffName = function(n){ n = norm(n); if (window.nneOff && window.nneOff.hasOwnProperty(n)) return window.nneOff[n]; return on ? !on[n] : !!off[n]; };   // Mykonos の中では、Mykonos の非稼働日の予定で決める（名前が無い人はシフト表）
     var cols = [], rest = [], seen = {};
     d.members.forEach(function(m){
       seen[m.name] = true;
@@ -1168,8 +1168,11 @@ html:not(.shot) .col{min-height:11em}</style>
       var x = e.data; if (!x || x.type !== 'nne-day-commits' || !Array.isArray(x.commits)) return;
       var first = !nneDay, map = {}, num = function(v){ return v == null || v === '' ? null : Number(v); };   // 副商材は入れていないことがある（null）
       x.commits.forEach(function(c){ if (c && c.name) map[nneKey(c.name)] = { main: num(c.main), sub: num(c.sub), firstMain: num(c.firstMain), firstSub: num(c.firstSub) }; });
-      if (JSON.stringify(map) === JSON.stringify(nneDay)) return;
-      nneDay = map;
+      // 今日の稼働・非稼働（Mykonos の各メンバーの非稼働日の予定）。届いたら、名前が合うメンバーはこれで決める
+      var offMap = null;
+      if (Array.isArray(x.off)) { offMap = {}; x.off.forEach(function(o){ if (o && o.name) offMap[nneKey(o.name)] = !!o.off; }); }
+      if (JSON.stringify(map) === JSON.stringify(nneDay) && JSON.stringify(offMap) === JSON.stringify(window.nneOff || null)) return;
+      nneDay = map; window.nneOff = offMap;
       if (!lvLast) return;                 // 数字がまだ出ていない時は、出る時に入る
       if (first) lvDayOk = null;           // 初めて届いた時は、すでに達成している人の「本日達成」を鳴らさない
       renderBoard(lvLast);

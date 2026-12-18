@@ -13,15 +13,22 @@ const readLoadingHeight = (): number => {
   return 90;
 };
 
-const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommits?: DailyCommit[] }> = ({ open, isDarkMode, dayCommits }) => {
+/** そのメンバーが今日、非稼働か(Mykonos の非稼働日の予定から) */
+export interface BoardDayOff { name: string; off: boolean }
+
+const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommits?: DailyCommit[]; dayOff?: BoardDayOff[] }> = ({ open, isDarkMode, dayCommits, dayOff }) => {
   // 今日の当日コミットを、ボードに知らせる（ボードは名前で突き合わせて、必達の枠と数字に出す）
   const dayCommitsRef = useRef(dayCommits);
   dayCommitsRef.current = dayCommits;
+  // 今日の稼働・非稼働も、一緒に知らせる（ボードは、名前が合うメンバーの稼働・非稼働をこれで決める）
+  const dayOffRef = useRef(dayOff);
+  dayOffRef.current = dayOff;
   const sendDayCommits = useCallback(() => {
     const target = frameRef.current?.contentWindow;
     if (!target) return;
     const commits = (dayCommitsRef.current ?? []).map(c => ({ name: c.userName, main: c.main, sub: c.sub, firstMain: c.firstMain, firstSub: c.firstSub }));
-    target.postMessage({ type: 'nne-day-commits', commits }, window.location.origin);
+    const off = dayOffRef.current ? dayOffRef.current.map(o => ({ name: o.name, off: o.off })) : undefined;
+    target.postMessage({ type: 'nne-day-commits', commits, off }, window.location.origin);
   }, []);
   // 開いている間だけボードを読み込む。閉じ終わったら外す（閉じている間に、裏で数字を取り続けないため）
   const [mounted, setMounted] = useState(open);
@@ -63,7 +70,7 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommit
   }, [sendDayCommits]);
 
   // 当日コミットが入った・直された時も、開いているボードに渡す
-  useEffect(() => { if (mounted) sendDayCommits(); }, [dayCommits, mounted, sendDayCommits]);
+  useEffect(() => { if (mounted) sendDayCommits(); }, [dayCommits, dayOff, mounted, sendDayCommits]);
 
   if (!mounted) return null;
   const shown = open && contentHeight > 0;

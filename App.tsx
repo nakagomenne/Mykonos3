@@ -397,6 +397,10 @@ const App: React.FC = () => {
   // 「コミット取得」のチェックが入っているメンバーは、その日に初めて開いた時に入力の画面を出す。
   // 「後で入力」を選んだ日は、その日のうちはもう出さず、入れるまで右上の名前を赤く点滅させる。
   const dailyCommits = useDailyCommits(currentUser?.name ?? null);
+  // 実績ボードに渡す、今日の稼働・非稼働(各メンバーの非稼働日の予定から。ボットは除く)
+  const boardDayOff = useMemo(
+    () => users.filter(u => !u.isBot).map(u => ({ name: u.name, off: (u.nonWorkingDays || []).includes(dailyCommits.date) })),
+    [users, dailyCommits.date]);
   const [isCommitPromptOpen, setIsCommitPromptOpen] = useState(false);
   const [isCommitModalOpen, setIsCommitModalOpen] = useState(false);
   const commitMe = currentUser ? users.find(u => u.name === currentUser.name) : undefined;
@@ -4563,7 +4567,7 @@ const App: React.FC = () => {
       {/* 営業実績ボード：ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く */}
       {currentUser && (
         <Suspense fallback={null}>
-          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} dayCommits={dailyCommits.commits} />
+          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} dayCommits={dailyCommits.commits} dayOff={boardDayOff} />
         </Suspense>
       )}
       
