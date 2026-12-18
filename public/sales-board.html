@@ -374,8 +374,13 @@ html.live .col .pl.slot.down::before{aspect-ratio:2399 / 872;-webkit-mask-image:
 .plates + .plates.only-slots,.mini + .plates.only-slots{padding-top:0}
 .mini + .mini.only-slots{margin-top:-.25em}
 .hd + .mini.only-slots,.cnt + .mini.only-slots{padding-top:.4em}
-/* 当日の主商材コミットを達成した人は、その日のあいだ、名前の外枠が金（1段目＝主の行に ok が付いている列） */
-html.live .col:not(.off):has(.cnt .r:first-child.ok:not(.down)) .hd,html.live .col:not(.off):has(.cnt .r:first-child.kept) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
+/* 当日の主商材コミットを達成した人は、その日のあいだ、名前の外枠に色が付く（1段目＝主の行に ok が付いている列）。通常モードの印と同じ色分け：
+   修正なしの達成＝青（上方修正後に新しい数は未達でも、最初のコミットを達成していれば青）、上方修正して達成＝金、下方修正して達成＝赤。
+   青と金は、JS（lvDaySparkle）が数秒おきに枠のまわりへ星をまたたかせる。赤は星なし */
+html.live .col:not(.off):has(.cnt .r:first-child.ok:not(.up):not(.down)) .hd,html.live .col:not(.off):has(.cnt .r:first-child.kept) .hd{box-shadow:inset 0 0 0 3px var(--brand),inset 0 0 10px color-mix(in srgb,var(--brand) 40%,transparent);border-bottom-color:var(--brand)}
+html.live .col:not(.off):has(.cnt .r:first-child.ok.up) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
+html.live .col:not(.off):has(.cnt .r:first-child.ok.down) .hd{box-shadow:inset 0 0 0 3px #e60012,inset 0 0 10px rgba(230,0,18,.3);border-bottom-color:#e60012}
+.lv-twinkle.blue{color:#e6f8ff;text-shadow:0 0 2px #017a9e,0 0 4px #0193be,0 0 10px #4cc4ea}
 /* 当日達成済みの商材の OK は、札の光も金 */
 @keyframes lv-glow-pl-gold{0%,100%{box-shadow:0 0 0 2px rgba(194,164,90,0),0 0 0 0 rgba(194,164,90,0)}
   50%{box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 0 0 5px #c2a45a,0 0 14px 5px rgba(194,164,90,.6)}}
@@ -1227,7 +1232,7 @@ html:not(.shot) .col{min-height:11em}</style>
     lvDayOk = now; return fresh;
   }
   // きらきら：四角（名前の枠・札）の線のまわりに、時間差でまたたく星を置く
-  function lvTwinkles(r, N, span, size, wait){
+  function lvTwinkles(r, N, span, size, wait, tone){
     size = size || 10; wait = wait || .15;
     if (REDUCE) return;
     var per = 2 * (r.width + r.height), i, d, x, y;
@@ -1237,7 +1242,7 @@ html:not(.shot) .col{min-height:11em}</style>
       else if (d < r.width + r.height) { x = r.right; y = r.top + d - r.width; }
       else if (d < 2 * r.width + r.height) { x = r.right - (d - r.width - r.height); y = r.bottom; }
       else { x = r.left; y = r.bottom - (d - 2 * r.width - r.height); }
-      lvPart('lv-twinkle', x + (Math.random() * 14 - 7), y + (Math.random() * 14 - 7), { fontSize: (size + Math.random() * size) + 'px',
+      lvPart('lv-twinkle' + (tone ? ' ' + tone : ''), x + (Math.random() * 14 - 7), y + (Math.random() * 14 - 7), { fontSize: (size + Math.random() * size) + 'px',
         '--dl': (wait + (i / N) * span * .5 + Math.random() * span * .5) + 's', '--t': (.7 + Math.random() * .5) + 's' }).textContent = i % 3 ? '✦' : '✧';
     }
   }
@@ -1254,11 +1259,31 @@ html:not(.shot) .col{min-height:11em}</style>
     });
   }
   setInterval(lvNameSparkle, 6000);
+  // 当日の主商材コミットの達成のしかた（名前の枠の色）：'even'＝青、'up'＝金、'down'＝赤、''＝未達
+  function lvDayKind(col){
+    var r = col && !col.classList.contains('off') && col.querySelector('.cnt .r');
+    if (!r) return '';
+    if (r.classList.contains('kept')) return 'even';
+    if (!r.classList.contains('ok')) return '';
+    return r.classList.contains('up') ? 'up' : r.classList.contains('down') ? 'down' : 'even';
+  }
+  // 青・金の枠の人は、数秒おきに枠のまわりへ星をまたたかせる（見えている列だけ。赤の枠は星なし）
+  function lvDaySparkle(){
+    if (!live || document.hidden || REDUCE) return;
+    var wr = $('wb').getBoundingClientRect();
+    lvCols().forEach(function(c){
+      var k = lvDayKind(c), hd = k && k !== 'down' && c.querySelector('.hd'); if (!hd) return;
+      var r = hd.getBoundingClientRect();
+      if (r.right < wr.left || r.left > wr.right || !r.width) return;
+      lvTwinkles(r, 7, 1.8, 8, .05, k === 'even' ? 'blue' : '');
+    });
+  }
+  setTimeout(function(){ lvDaySparkle(); setInterval(lvDaySparkle, 6000); }, 3000);
   function lvDayFx(x){
     var col = lvCol(x.name); if (!col || !live) return;
     lvLap(col, 'gold');
     lvToast('<small>本日達成</small>' + esc(x.name) + '　' + x.what, '#a8893c', true);
-    var hd = col.querySelector('.hd'); if (hd) lvTwinkles(hd.getBoundingClientRect(), 16, 2.3);
+    var hd = col.querySelector('.hd'), k = lvDayKind(col); if (hd && k !== 'down') lvTwinkles(hd.getBoundingClientRect(), 16, 2.3, 10, .15, k === 'even' ? 'blue' : '');
   }
   function lvUp(u, isTop){
     var col = lvCol(u.name); if (!col) return;
