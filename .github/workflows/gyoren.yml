@@ -1,0 +1,71 @@
+# 業連の自動送信：実績ボードの画像を作って、チャットワークへ送る（送るのは Apps Script 側。scripts/gyoren/run.mjs）。
+# 時刻は日本時間：11:30 当日コミット業連／14:00 14時業連／18:00 18時業連／21:30 ラスト業連。
+# GitHub の定時実行は遅れる・抜けることがあるので、各時刻の25分前と10分前の2回起こす（先に起きた方が時刻まで待って送る。同じ日の同じ種類は1回だけ）。
+# 止める・再開するのは、蓄積用シートのメニュー「実績ボード」→「業連の自動送信を止める／再開する」。
+name: 業連の自動送信
+
+on:
+  schedule:
+    - cron: '5 2 * * *'     # 11:05（日本時間）→ 11:30 当日コミット業連
+    - cron: '20 2 * * *'    # 11:20
+    - cron: '35 4 * * *'    # 13:35 → 14:00 14時業連
+    - cron: '50 4 * * *'    # 13:50
+    - cron: '35 8 * * *'    # 17:35 → 18:00 18時業連
+    - cron: '50 8 * * *'    # 17:50
+    - cron: '5 12 * * *'    # 21:05 → 21:30 ラスト業連
+    - cron: '20 12 * * *'   # 21:20
+  push:                      # 【一時】画像づくりの試し（送らない）。確かめたら外す
+    branches: [feature/sales-board]
+    paths: ['.github/workflows/gyoren.yml', 'scripts/gyoren/**']
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: '種類（commit＝当日コミット業連、h14＝14時、h18＝18時、last＝ラスト）'
+        type: choice
+        options: [commit, h14, h18, last]
+        default: commit
+      dry:
+        description: '送らずに確かめるだけ'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 種類と時刻を決める
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          IN_SLOT: ${{ inputs.slot }}
+          IN_DRY: ${{ inputs.dry }}
+        run: |
+          case "$SCHEDULE" in
+            '5 2 * * *'|'20 2 * * *')   SLOT=commit; TARGET=11:30 ;;
+            '35 4 * * *'|'50 4 * * *')  SLOT=h14;    TARGET=14:00 ;;
+            '35 8 * * *'|'50 8 * * *')  SLOT=h18;    TARGET=18:00 ;;
+            '5 12 * * *'|'20 12 * * *') SLOT=last;   TARGET=21:30 ;;
+            *) SLOT="$IN_SLOT"; TARGET= ;;
+          esac
+          DRY=0; if [ -z "$SCHEDULE" ] && [ "$IN_DRY" != "false" ]; then DRY=1; fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then SLOT=commit; TARGET=; DRY=1; echo "SELFTEST=1" >> "$GITHUB_ENV"; fi
+          { echo "SLOT=$SLOT"; echo "TARGET=$TARGET"; echo "DRY=$DRY"; } >> "$GITHUB_ENV"
+      - name: 日本語の字と、画面を写す部品を入れる
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk
+          mkdir -p "$RUNNER_TEMP/pw"
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright@1.49.1
+          (cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps chromium)
+      - name: 画像を作って送る
+        env:
+          GYOREN_AUTO_KEY: ${{ secrets.GYOREN_AUTO_KEY }}
+          PW_DIR: ${{ runner.temp }}/pw
+        run: node scripts/gyoren/run.mjs

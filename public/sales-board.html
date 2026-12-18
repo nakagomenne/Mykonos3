@@ -353,7 +353,7 @@ html.live .col .cnt,html.live .col .cnt.none{display:block;max-height:0;opacity:
   transition:max-height .38s cubic-bezier(.4,0,.2,1),opacity .3s ease,padding .38s cubic-bezier(.4,0,.2,1),border-bottom-width .38s cubic-bezier(.4,0,.2,1)}
 /* 必達の枠は、通常モードにも出す。通常は明朝体の「必達」（！なし）、LIVE は手書きの「必達！」 */
 .pl.slot{display:flex;background:none;box-shadow:none;border:3.5px dashed rgba(239,68,68,.26);padding:0;align-items:center;justify-content:center;color:rgba(239,68,68,.45)}
-:root{--mincho:"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","BIZ UDPMincho","MS PMincho",serif}
+:root{--mincho:"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","Noto Serif CJK JP","BIZ UDPMincho","MS PMincho",serif}
 /* 明朝体は、字の見た目の中心が行の中心より上にある（游明朝で約0.05em）。その分を --hm-dy で下げて、枠の真ん中に置く（量は lvMinchoFix が端末の字で測る） */
 html:not(.live) .pl.slot::before{content:"必達";font-family:var(--mincho);
   font-weight:700;font-size:1.7em;letter-spacing:.18em;margin-right:-.18em;line-height:1;transform:translateY(var(--hm-dy,.05em))}
@@ -1164,13 +1164,35 @@ html:not(.shot) .col{min-height:11em}</style>
      main / sub ＝今のコミット、firstMain / firstSub ＝その日に最初に入れたコミット（上方・下方の判定に使う） */
   var nneDay = null;   // null＝まだ知らせが無い。{ 名前: {main, sub, firstMain, firstSub} }
   function nneKey(n){ return String(n == null ? '' : n).replace(/[ 　]/g, ''); }
+  /* 自動の業連：人のいない画面で画像を作る時は、開く前に window.NNE_AUTO = { commits, off, commitOnly } が置かれている。
+     commits・off は Mykonos からの知らせと同じ形。commitOnly＝当日コミット業連（今日の OK を一切出さず、当日コミットだけを見せる） */
+  var nneAuto = window.NNE_AUTO || null;
   function lvApplyDay(d){
+    if (nneAuto && d) {
+      if (nneAuto.commitOnly) { d.todayDeals = {}; (d.totals || []).forEach(function(t){ t.today = 0; }); }
+      if (d.members && d.members.length && !d.error) document.documentElement.setAttribute('data-nne-rendered', '1');
+    }
     if (!nneDay || !d || !d.members) return;
     d.members.forEach(function(m){
       var c = nneDay[nneKey(m.name)];
       m.dayMainCommit = c ? c.main : null; m.dayEgCommit = c ? c.sub : null;
       m.dayMainCommitFirst = c ? c.firstMain : null; m.dayEgCommitFirst = c ? c.firstSub : null;
     });
+  }
+  if (nneAuto) {
+    (function(){
+      var num = function(v){ return v == null || v === '' ? null : Number(v); };
+      nneDay = {};
+      (nneAuto.commits || []).forEach(function(c){ if (c && c.name) nneDay[nneKey(c.name)] = { main: num(c.main), sub: num(c.sub), firstMain: num(c.firstMain), firstSub: num(c.firstSub) }; });
+      if (Array.isArray(nneAuto.off)) { window.nneOff = {}; nneAuto.off.forEach(function(o){ if (o && o.name) window.nneOff[nneKey(o.name)] = !!o.off; }); }
+    })();
+    // 画像にする直前に呼ぶ：「画像で保存」と同じ見た目（通常モード・全メンバーの列）にする
+    window.NNE_SHOT = function(){
+      var de = document.documentElement; de.classList.remove('live'); de.classList.add('shot');
+      $('view-today').hidden = false; $('view-board').hidden = true; $('view-history').hidden = true;
+      fitNames(document);
+      return document.querySelectorAll('#wb .col').length;
+    };
   }
   if (window.NNE_API && window.parent !== window) {
     window.addEventListener('message', function(e){
@@ -1512,6 +1534,7 @@ html:not(.shot) .col{min-height:11em}</style>
     }, { passive: false });
     $('wb').addEventListener('click', lvHdHit);
     $('wb').addEventListener('keydown', lvHdHit);
+    if (nneAuto) want = false;   // 自動の業連の画像は、いつも通常モード
     setLive(want);
     // 見本の画面だけ：ボタンで実績を足して、動きを試す
     var clone = function(o){ return JSON.parse(JSON.stringify(o)); };
