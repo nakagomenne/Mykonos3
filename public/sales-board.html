@@ -1300,7 +1300,7 @@ html:not(.shot) .col{min-height:11em}</style>
       lvTwinkles({ left: r.left - 4, right: r.right + 4, top: r.top + 2, bottom: r.bottom - 2, width: r.width + 8, height: r.height - 4 }, 6, 1.4, 8, .05);
     });
   }
-  setInterval(lvNameSparkle, 6000);
+  setInterval(lvNameSparkle, 4000);
   // 当日の主商材コミットの達成のしかた（名前の枠の色）：'even'＝青、'up'＝金、'down'＝赤、''＝未達
   function lvDayKind(col){
     var r = col && !col.classList.contains('off') && col.querySelector('.cnt .r');
@@ -1320,7 +1320,7 @@ html:not(.shot) .col{min-height:11em}</style>
       lvTwinkles(r, 7, 1.8, 8, .05, k === 'even' ? 'blue' : '');
     });
   }
-  setTimeout(function(){ lvDaySparkle(); setInterval(lvDaySparkle, 6000); }, 3000);
+  setTimeout(function(){ lvDaySparkle(); setInterval(lvDaySparkle, 4000); }, 2000);
   function lvDayFx(x){
     var col = lvCol(x.name); if (!col || !live) return;
     lvLap(col, 'gold');
