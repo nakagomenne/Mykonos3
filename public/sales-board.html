@@ -652,7 +652,7 @@ html:not(.shot) .col{min-height:11em}</style>
     return '<span class="dtag ' + (rev || 'even') + '">' + (rev === 'down' ? '下方達成' : rev === 'up' ? '上方達成' : 'コミット達成') + '</span>';
   }
   function dayPlates(cls, arr, c, rev){
-    var need = Math.max(0, Math.min(12, (Number(c) || 0) - arr.length)), sl = '', i;
+    var need = Math.max(0, Math.min(60, (Number(c) || 0) - arr.length)), sl = '', i;
     if (!arr.length && !need) return '';
     for (i = 0; i < need; i++) sl += '<div class="pl slot' + (rev ? ' ' + rev : '') + '" aria-hidden="true"></div>';
     return '<div class="' + cls + (arr.length ? '' : ' only-slots') + '">' + arr.join('') + sl + '</div>';

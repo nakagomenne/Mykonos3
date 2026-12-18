@@ -1231,6 +1231,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                     >
                                                                         <option value="">–</option>
                                                                         {Array.from({ length: COMMIT_MAIN_MAX }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                                                                        {/* 上限を下げる前に入った数は、そのまま見えるように残す */}
+                                                                        {saved && saved.main > COMMIT_MAIN_MAX && <option value={saved.main}>{saved.main}</option>}
                                                                     </select>
                                                                 </label>
                                                                 <label className="flex items-center gap-1">
@@ -1243,6 +1245,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                     >
                                                                         <option value="">–</option>
                                                                         {Array.from({ length: COMMIT_SUB_MAX }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                                                                        {saved && saved.sub != null && saved.sub > COMMIT_SUB_MAX && <option value={saved.sub}>{saved.sub}</option>}
                                                                     </select>
                                                                 </label>
                                                                 <button

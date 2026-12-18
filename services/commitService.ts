@@ -9,8 +9,12 @@
 import { supabase } from '../lib/supabaseClient';
 import { isMissingTableError } from './notesService';
 
-export const COMMIT_MAIN_MAX = 20;
-export const COMMIT_SUB_MAX = 40;
+// 入力できる上限(主商材 15、副商材 20)。DB 側の制限(20・40)より小さいので、SQL の変更は要らない
+export const COMMIT_MAIN_MAX = 15;
+export const COMMIT_SUB_MAX = 20;
+// DB が受け付ける上限。上限を下げる前に入った数(例: 副商材 40)が残っていても、ほかの項目を直せるようにする
+const COMMIT_MAIN_DB_MAX = 20;
+const COMMIT_SUB_DB_MAX = 40;
 export const COMMIT_SQL_FILE = 'supabase/migrations/20261218_add_daily_commits.sql';
 /** 副商材を空のまま保存できるようにする SQL */
 export const COMMIT_SUB_OPTIONAL_SQL_FILE = 'supabase/migrations/20261219_daily_commits_sub_optional.sql';
@@ -52,8 +56,8 @@ export function commitToday(now: Date = new Date()): string {
 const inRange = (n: number, max: number): boolean => Number.isInteger(n) && n >= 1 && n <= max;
 
 function assertRange(main: number, sub: number | null): void {
-  if (!inRange(main, COMMIT_MAIN_MAX)) throw new Error(`主商材のコミットは 1〜${COMMIT_MAIN_MAX} で選んでください。`);
-  if (sub != null && !inRange(sub, COMMIT_SUB_MAX)) throw new Error(`副商材のコミットは 1〜${COMMIT_SUB_MAX} で選んでください。`);
+  if (!inRange(main, COMMIT_MAIN_DB_MAX)) throw new Error(`主商材のコミットは 1〜${COMMIT_MAIN_MAX} で選んでください。`);
+  if (sub != null && !inRange(sub, COMMIT_SUB_DB_MAX)) throw new Error(`副商材のコミットは 1〜${COMMIT_SUB_MAX} で選んでください。`);
 }
 
 /** 副商材を空のまま保存しようとして、DB がまだ受け付けない(SQL 未実行)時のエラーか */
