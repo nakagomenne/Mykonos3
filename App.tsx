@@ -471,6 +471,28 @@ const App: React.FC = () => {
       n.close();
     };
   }, []);
+  /** 共同編集の通知を、同じノートで続けて出さないための記録(ノートのID → 最後に出した時刻) */
+  const noteEditedNotifiedAtRef = useRef<Record<string, number>>({});
+  const handleNoteEdited = useCallback((note: Note) => {
+    // マイメニュー > 通知設定 の「ミコノートの通知」がオフなら出さない
+    if (notificationSettingsRef.current.noteAnnounceNotify === false) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    // 同じノートが続けて保存されても、3分に1回まで
+    const last = noteEditedNotifiedAtRef.current[note.id] ?? 0;
+    if (Date.now() - last < 3 * 60 * 1000) return;
+    noteEditedNotifiedAtRef.current[note.id] = Date.now();
+    const n = new Notification(`編集: ${note.title || '(無題)'}`, {
+      body: `${note.contentUpdatedBy ?? ''} さんが、ノートを編集しました。`,
+      tag: `note_edited_${note.id}`,
+      icon: '/favicon.ico',
+    });
+    n.onclick = () => {
+      window.focus();
+      setNotesInitialId(note.id);
+      setIsNotesOpen(true);
+      n.close();
+    };
+  }, []);
   const handleNoteEditRequest = useCallback((note: Note, kind: 'request' | 'approved', from?: string) => {
     // マイメニュー > 通知設定 の「ミコノートの通知」がオフなら出さない
     if (notificationSettingsRef.current.noteAnnounceNotify === false) return;
@@ -487,7 +509,7 @@ const App: React.FC = () => {
       n.close();
     };
   }, []);
-  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared, onEditRequest: handleNoteEditRequest });
+  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared, onEditRequest: handleNoteEditRequest, onEdited: handleNoteEdited });
 
   // ── ノートリンク(ミコポス・案件の備考・コメントなどに貼った、ノートへのリンク) ──
   /** ノートの一覧を1回は読み込み終えたか */

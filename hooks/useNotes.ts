@@ -28,11 +28,13 @@ interface UseNotesOptions {
    *   approved 自分の申請が承認された
    */
   onEditRequest?: (note: Note, kind: 'request' | 'approved', from?: string) => void;
+  /** 自分が編集できるノート(自分が作った・編集者に入っている・前に編集した)の題名か本文を、ほかの人が編集したときに呼ばれる(プッシュ通知用) */
+  onEdited?: (note: Note) => void;
 }
 
 const SAVE_DEBOUNCE_MS = 900;
 
-export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditRequest }: UseNotesOptions) {
+export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditRequest, onEdited }: UseNotesOptions) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<NoteFolder[]>([]);
   const [reads, setReads] = useState<NoteRead[]>([]);
@@ -69,6 +71,10 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const onCommentRef = useRef(onComment);
   useEffect(() => { onCommentRef.current = onComment; }, [onComment]);
   const onSharedRef = useRef(onShared);
+  const onEditedRef = useRef(onEdited);
+  useEffect(() => { onEditedRef.current = onEdited; }, [onEdited]);
+  /** 自分が編集したことのあるノートのID(下の editedNoteIds と同じ中身。通知の判定用) */
+  const editedIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => { onSharedRef.current = onShared; }, [onShared]);
 
   // 保存待ちの変更 / 保存中のノート(自分の編集を Realtime のエコーで上書きしないため)
@@ -178,6 +184,18 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
           svc.isSharedToPerson(note, v) && !(prev && svc.isSharedToPerson(prev, v))
         ) {
           onSharedRef.current?.(note);
+        }
+        // 共同編集の通知: 自分が編集できるノートの題名か本文を、ほかの人が編集したとき
+        // (全員公開の共同編集ノートは、自分が編集したことのあるものだけ。読むだけの人には「更新」の印だけ出す)
+        if (prev && note.contentUpdatedAt && note.contentUpdatedAt !== prev.contentUpdatedAt) {
+          if (note.contentUpdatedBy === v.name) {
+            if (!editedIdsRef.current.has(note.id)) setEditedNoteIds(s => new Set(s).add(note.id));
+          } else if (note.contentUpdatedBy && svc.canEditNote(note, v) && (
+            note.owner === v.name || note.editors.includes(v.name) || editedIdsRef.current.has(note.id)
+            || (note.allowEdit && svc.isSharedToPerson(note, v))
+          )) {
+            onEditedRef.current?.(note);
+          }
         }
         // 自分が編集中のノートは、エコーで古い内容に戻さない
         if (pending.current.has(note.id) || inflight.current.has(note.id)) return;
@@ -582,6 +600,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const [commentSeenLoaded, setCommentSeenLoaded] = useState(false);
   /** 自分が編集したことのあるノート */
   const [editedNoteIds, setEditedNoteIds] = useState<Set<string>>(new Set());
+  useEffect(() => { editedIdsRef.current = editedNoteIds; }, [editedNoteIds]);
   const commentMetaRef = useRef<svc.NoteCommentMeta[]>([]);
   useEffect(() => { commentMetaRef.current = commentMeta; }, [commentMeta]);
   const commentSeenAvailableRef = useRef(false);
@@ -696,7 +715,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const newShareIds = useMemo(() => new Set(newShares.map(n => n.id)), [newShares]);
 
   /**
-   * 自分あてに共有されたノートのうち、前に開いたあとで、ほかの人が題名か本文を編集したもの(「更新」の印)。
+   * 自分あてに共有されたノートと、自分が編集に関わるノート(自分が作った・編集者に入っている・前に編集した)のうち、
+   * 前に開いたあとで、ほかの人が題名か本文を編集したもの(「更新」の印)。
    *  - まだ開いていないノート(「NEW」)は、そちらの印だけにする
    *  - 自分で編集した分・自分が入る前の編集は数えない
    *  - ピン留め・フォルダ・公開範囲などの変更は「編集」に数えない(データベースが、題名か本文が変わったときだけ日時を入れる)
@@ -705,15 +725,16 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     if (!viewer || !shareSeenAvailable || !shareSeenLoaded) return [] as Note[];
     const joined = meCreatedAt ? Date.parse(meCreatedAt) : NaN;
     return notes.filter(n => {
-      if (!n.contentUpdatedAt || n.owner === viewer.name || n.contentUpdatedBy === viewer.name) return false;
-      if (!svc.isSharedToPerson(n, viewer) || newShareIds.has(n.id)) return false;
+      if (!n.contentUpdatedAt || !n.contentUpdatedBy || n.contentUpdatedBy === viewer.name) return false;
+      const involved = n.owner === viewer.name || n.editors.includes(viewer.name) || editedNoteIds.has(n.id);
+      if (!(involved || svc.isSharedToPerson(n, viewer)) || newShareIds.has(n.id)) return false;
       const edited = Date.parse(n.contentUpdatedAt);
       if (!Number.isFinite(edited)) return false;
       if (Number.isFinite(joined) && edited <= joined) return false;
       const seen = Date.parse(shareSeenAt[n.id] ?? '');
       return !Number.isFinite(seen) || edited > seen;
     });
-  }, [notes, viewer, shareSeenAt, shareSeenAvailable, shareSeenLoaded, meCreatedAt, newShareIds]);
+  }, [notes, viewer, shareSeenAt, shareSeenAvailable, shareSeenLoaded, meCreatedAt, newShareIds, editedNoteIds]);
   const editedShareIds = useMemo(() => new Set(editedShares.map(n => n.id)), [editedShares]);
 
   /** 共有されたノートを「開いた」と記録する(「NEW」「更新」の印が消える) */
