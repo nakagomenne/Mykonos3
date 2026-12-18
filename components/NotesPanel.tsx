@@ -54,6 +54,8 @@ interface NoteDraft {
   announceDue?: string;
   /** 自動で削除する日(YYYY-MM-DD。なしは空文字) */
   expiresOn?: string;
+  /** 作るときから共同編集をオンにするか(公開範囲が「自分だけ」のときは効かない) */
+  allowEdit?: boolean;
 }
 
 /** 既存ノートの「編集中」の内容(「保存」を押すまでDBには反映しない) */
@@ -968,6 +970,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       tags,
       pinned: draft.pinned,
       expiresOn: draft.expiresOn || null,
+      allowEdit: !!draft.allowEdit && draft.visibility !== 'private',
     });
     let announceFailed = false;
     if (draft.announce) {
@@ -1059,6 +1062,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         sharedWith: b.draft.sharedWith ?? [],
         tags: b.draft.tags ?? [],
         pinned: b.kind === 'new' ? !!b.draft.pinned : false,
+        allowEdit: b.kind === 'new' ? !!b.draft.allowEdit : false,
       });
     }
     foldPanes();
@@ -1290,7 +1294,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         <span className="truncate flex-1">{label}</span>
         {badge ? <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badge}</span> : null}
         {/* 自分あてに共有されて、まだ開いていないノートの件数 */}
-        {newCount ? <span data-new-share-count title={`まだ開いていない・編集された(または「あとで読む」を付けた)共有ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
+        {newCount ? <span data-new-share-count title={`まだ開いていない・ほかの人に編集された(または「あとで読む」を付けた)ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
         {/* 0件は数字を出さない(数字が並びすぎて見づらくなるため) */}
         {count !== undefined && count > 0 && !badge ? <span className={`text-xs ${isViewActive(v) ? '' : muted}`}>{count}</span> : null}
       </button>
@@ -1719,6 +1723,27 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </>
             );
           })()}
+
+          <label data-draft-allow-edit-row className={`rounded-lg border px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 cursor-pointer ${dr.allowEdit && dr.visibility !== 'private' ? (d ? 'border-sky-600 bg-sky-900/20' : 'border-sky-300 bg-sky-50') : `${border} ${surface2}`}`}>
+            <input
+              type="checkbox"
+              data-draft-allow-edit
+              checked={!!dr.allowEdit}
+              onChange={ev => {
+                const on = ev.target.checked;
+                patch({ allowEdit: on });
+                // 「自分だけ」のままでは共同編集にならないので、公開範囲を選ぶ欄を開く
+                if (on && dr.visibility === 'private') setSettingsOpen(true);
+              }}
+              className="w-4 h-4 accent-[#0193be]"
+            />
+            <span className="text-sm"><NoteIcon name="users" /> <b>共同編集にする</b></span>
+            <span className={`text-xs ${dr.allowEdit && dr.visibility === 'private' ? 'text-amber-600 font-semibold' : muted}`}>
+              {dr.allowEdit && dr.visibility === 'private'
+                ? '公開範囲を「自分だけ」以外にしてください(このままでは共同編集になりません)'
+                : 'オンにすると、このノートを見られる人もタイトルと本文を編集できます(あとからでも変えられます)'}
+            </span>
+          </label>
 
           {api.expiryAvailable && (
             <div data-draft-expiry className={`rounded-lg border px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 ${dr.expiresOn ? (d ? 'border-rose-600 bg-rose-900/20' : 'border-rose-300 bg-rose-50') : `${border} ${surface2}`}`}>
@@ -2640,7 +2665,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   フォルダをドラッグして並べ替えられます。あなたの画面だけの並びです。
                 </div>
               </NoteAccordion>
-              <SideItem v={{ kind: 'mine' }} icon={<NoteIcon name="file-text" />} label="すべて" count={myNotes.length} />
+              <SideItem v={{ kind: 'mine' }} icon={<NoteIcon name="file-text" />} label="すべて" count={myNotes.length} newCount={myNotes.filter(n => api.editedShareIds.has(n.id)).length} />
               <SideItem v={{ kind: 'pinned' }} icon={<NoteIcon name="star" />} label="ピン留め" count={myNotes.filter(n => n.pinned).length} />
               <SideItem v={{ kind: 'unsorted' }} icon={<NoteIcon name="inbox" />} label="フォルダ未設定" count={myNotes.filter(isUnsorted).length} />
               {/* 自分のフォルダと、マイノートに置くと選んだ共有フォルダ(見るだけ)。並び替えモードで、まとめて好きな順にできる */}

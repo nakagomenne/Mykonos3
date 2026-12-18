@@ -83,7 +83,11 @@ import {
 } from './services/apiService';
 
 interface SearchResultItem {
-  type: 'customer' | 'user';
+  type: 'customer' | 'user' | 'note';
+  /** ノートでヒットしたときの、そのノートと、当たった場所(title: 題名 / tag: タグ / body: 本文)・本文の抜き書き */
+  note?: Note;
+  noteHit?: 'title' | 'tag' | 'body';
+  noteSnippet?: string;
   value: string;
   call?: CallRequest;
   user?: User;
@@ -503,6 +507,28 @@ const App: React.FC = () => {
       n.close();
     };
   }, []);
+  /** 共同編集の通知を、同じノートで続けて出さないための記録(ノートのID → 最後に出した時刻) */
+  const noteEditedNotifiedAtRef = useRef<Record<string, number>>({});
+  const handleNoteEdited = useCallback((note: Note) => {
+    // マイメニュー > 通知設定 の「ミコノートの通知」がオフなら出さない
+    if (notificationSettingsRef.current.noteAnnounceNotify === false) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    // 同じノートが続けて保存されても、3分に1回まで
+    const last = noteEditedNotifiedAtRef.current[note.id] ?? 0;
+    if (Date.now() - last < 3 * 60 * 1000) return;
+    noteEditedNotifiedAtRef.current[note.id] = Date.now();
+    const n = new Notification(`編集: ${note.title || '(無題)'}`, {
+      body: `${note.contentUpdatedBy ?? ''} さんが、ノートを編集しました。`,
+      tag: `note_edited_${note.id}`,
+      icon: '/favicon.ico',
+    });
+    n.onclick = () => {
+      window.focus();
+      setNotesInitialId(note.id);
+      setIsNotesOpen(true);
+      n.close();
+    };
+  }, []);
   const handleNoteEditRequest = useCallback((note: Note, kind: 'request' | 'approved', from?: string) => {
     // マイメニュー > 通知設定 の「ミコノートの通知」がオフなら出さない
     if (notificationSettingsRef.current.noteAnnounceNotify === false) return;
@@ -519,7 +545,7 @@ const App: React.FC = () => {
       n.close();
     };
   }, []);
-  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared, onEditRequest: handleNoteEditRequest });
+  const notesApi = useNotes({ me: currentUser, users, onAnnounce: handleNoteAnnounce, onComment: handleNoteComment, onShared: handleNoteShared, onEditRequest: handleNoteEditRequest, onEdited: handleNoteEdited });
 
   // ── ノートリンク(ミコポス・案件の備考・コメントなどに貼った、ノートへのリンク) ──
   /** ノートの一覧を1回は読み込み終えたか */
@@ -1627,6 +1653,38 @@ const App: React.FC = () => {
 
   const [searchSuggestIndex, setSearchSuggestIndex] = useState(-1);
 
+  /** 検索窓からノートを探すための下ごしらえ(自分が見られるノートの、題名・タグ・本文の文字) */
+  const noteSearchIndex = useMemo(() => notesApi.notes.map(note => ({
+    note,
+    title: (note.title || '').toLowerCase(),
+    tags: note.tags.map(t => t.toLowerCase()),
+    text: (note.body || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim(),
+  })), [notesApi.notes]);
+  /** 検索語に当たるノート(題名 → タグ → 本文 の順。それぞれ新しい順)。本文は2文字以上のときだけ探す */
+  const findNoteResults = useCallback((query: string, max: number): SearchResultItem[] => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const hits: { item: SearchResultItem; rank: number; at: string }[] = [];
+    for (const e of noteSearchIndex) {
+      let hit: 'title' | 'tag' | 'body' | null = null;
+      let snippet: string | undefined;
+      if (e.title.includes(q)) hit = 'title';
+      else if (e.tags.some(t => t.includes(q))) hit = 'tag';
+      else if (q.length >= 2) {
+        const i = e.text.toLowerCase().indexOf(q);
+        if (i >= 0) {
+          hit = 'body';
+          const start = Math.max(0, i - 10);
+          snippet = `${start > 0 ? '…' : ''}${e.text.slice(start, i + q.length + 24)}${i + q.length + 24 < e.text.length ? '…' : ''}`;
+        }
+      }
+      if (!hit) continue;
+      hits.push({ item: { type: 'note', value: e.note.title || '(無題)', note: e.note, noteHit: hit, noteSnippet: snippet }, rank: hit === 'title' ? 0 : hit === 'tag' ? 1 : 2, at: e.note.updatedAt || '' });
+    }
+    hits.sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at));
+    return hits.slice(0, max).map(h => h.item);
+  }, [noteSearchIndex]);
+
   useEffect(() => {
     setSearchSuggestIndex(-1);
     // 文字を打ち直したあとに、前の文字での検索結果が遅れて届いても、候補に混ぜない
@@ -1690,7 +1748,10 @@ const App: React.FC = () => {
 
       // 前の日までに完了した案件(一覧から外れて「完了・削除済み」として残っているもの)も候補に足す(あとから届く)。
       // 同じ顧客IDに、いま一覧にある案件があっても、別の行として出す(以前は出していなかったので、完了済みが見つからなかった)
-      const baseResults = [...customerResults, ...appResults, ...userResults];
+      // ノート(題名・タグ・本文)も候補に足す。案件・メンバーが多くても押し出されないように、その分の場所を空ける
+      const noteResults = findNoteResults(trimmedQuery, 5);
+      const mainResults = [...customerResults, ...appResults, ...userResults];
+      const baseResults = [...mainResults.slice(0, 12 - noteResults.length), ...noteResults];
       searchDeletedCallRequests(trimmedQuery).then(deletedCalls => {
         if (stale) return;
         const uniqueDeletedIds = [...new Set<string>(deletedCalls.map(c => c.customerId))];
@@ -1705,7 +1766,7 @@ const App: React.FC = () => {
         });
         if (deletedResults.length > 0) {
           // いまの案件・メンバーが多くても、完了・削除済みの行が押し出されないように、その分の場所を空ける
-          setSearchResultsList([...baseResults.slice(0, 12 - deletedResults.length), ...deletedResults]);
+          setSearchResultsList([...mainResults.slice(0, Math.max(0, 12 - noteResults.length - deletedResults.length)), ...noteResults, ...deletedResults]);
         }
       }).catch(() => {/* 削除済み検索エラーは無視 */});
 
@@ -1714,7 +1775,7 @@ const App: React.FC = () => {
       setSearchResultsList([]);
     }
     return () => { stale = true; };
-  }, [searchQuery, calls, users]);
+  }, [searchQuery, calls, users, findNoteResults]);
 
   const alerts = useMemo((): Alert[] => {
     if (!currentUser?.isLoggedInAsAdmin) return [];
@@ -2258,7 +2319,18 @@ const App: React.FC = () => {
       }
     } catch {/* 削除済み検索エラーは無視 */}
 
-    alert('指定された顧客ID・申込番号・メンバー名に一致する情報は見つかりませんでした。');
+    // 案件・メンバーに無ければ、ノートを探す(いちばん合うノートを開く)
+    const noteHit = findNoteResults(trimmedQuery, 1)[0];
+    if (noteHit?.note) {
+      setSearchQuery('');
+      setSearchResultsList([]);
+      setIsSearchFocused(false);
+      setNotesInitialId(noteHit.note.id);
+      setIsNotesOpen(true);
+      return;
+    }
+
+    alert('指定された顧客ID・申込番号・メンバー名・ノートに一致する情報は見つかりませんでした。');
   };
   
   const handleSearchResultClick = async (item: SearchResultItem) => {
@@ -2266,6 +2338,11 @@ const App: React.FC = () => {
       setSearchResultsList([]);
       setIsSearchFocused(false);
 
+      if (item.type === 'note' && item.note) {
+          setNotesInitialId(item.note.id);
+          setIsNotesOpen(true);
+          return;
+      }
       if (item.type === 'customer' && item.call) {
           if (item.isDeleted) {
             // 削除済み案件：同じ顧客IDの削除済み案件を全件取得して表示
@@ -3678,7 +3755,7 @@ const App: React.FC = () => {
                     }
                   }}
                   onFocus={() => setIsSearchFocused(true)}
-                  placeholder="顧客ID・申込番号・メンバー名で検索..."
+                  placeholder="顧客ID・申込番号・メンバー名・ノートで検索..."
                   className={`w-full pl-4 pr-10 py-2 border ${isDarkMode && !isDarkHeader ? 'border-slate-600 bg-[#0f1623] text-[#0193be] placeholder-slate-500' : 'border-slate-300 text-[#0193be]'} rounded-lg shadow-sm focus:ring-[#0193be] focus:border-[#0193be] transition`}
                 />
                 <button 
@@ -3737,7 +3814,22 @@ const App: React.FC = () => {
                                   )}
                                 </>
                               );
-                            })() : (
+                            })() : item.type === 'note' ? (
+                              <>
+                                <div className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center bg-sky-50">
+                                  <NotebookIcon className="w-4 h-4 text-[#0193be]" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div data-search-suggest-title className="font-medium text-[#0193be] truncate">{item.value}</div>
+                                  <div className="text-xs text-slate-400 truncate">
+                                    {item.noteHit === 'body' && item.noteSnippet
+                                      ? item.noteSnippet
+                                      : <>{item.note?.owner && <span>作成: {item.note.owner}</span>}{item.noteHit === 'tag' && <span className="ml-2">タグ: {(item.note?.tags ?? []).join(' ')}</span>}</>}
+                                  </div>
+                                </div>
+                                <span data-search-suggest-note className="flex-shrink-0 text-xs bg-sky-50 text-sky-700 px-2 py-0.5 rounded-full" title="ノートです(押すと、Mikonote でこのノートを開きます)">ノート</span>
+                              </>
+                            ) : (
                               <>
                                 <div className="flex-shrink-0 w-8 h-8 rounded-full overflow-hidden ring-2 ring-slate-200">
                                   {userData?.profilePicture ? (

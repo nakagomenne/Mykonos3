@@ -463,6 +463,8 @@ export interface NewNoteParams {
   sourceSnapshot?: NoteSourceSnapshot | null;
   /** 自動で削除する日(YYYY-MM-DD)。決めないときは渡さない */
   expiresOn?: string | null;
+  /** 作るときから共同編集をオンにするか */
+  allowEdit?: boolean;
 }
 
 export async function createNote(params: NewNoteParams): Promise<Note> {
@@ -481,6 +483,8 @@ export async function createNote(params: NewNoteParams): Promise<Note> {
   };
   // 「自動で削除する日」は、決めたときだけ送る(追加の SQL を実行する前でも、ふつうのノートは作れるように)
   if (params.expiresOn) row.expires_on = params.expiresOn;
+  // 「共同編集」も、オンにしたときだけ送る
+  if (params.allowEdit) row.allow_edit = true;
   const { data, error } = await supabase
     .from('notes')
     .insert(row)
@@ -488,6 +492,9 @@ export async function createNote(params: NewNoteParams): Promise<Note> {
     .single();
   if (error && params.expiresOn && String(error?.message ?? '').includes('expires_on')) {
     throw new Error('ノートを作成できませんでした: データベースの更新が必要です(supabase/migrations/20261208_add_note_expiry.sql を実行してください)');
+  }
+  if (error && params.allowEdit && String(error?.message ?? '').includes('allow_edit')) {
+    throw new Error(`ノートを作成できませんでした: ${NOTE_EXT_SQL_HINT}`);
   }
   if (error) fail('ノートの作成に失敗しました', error);
   return rowToNote(data);
