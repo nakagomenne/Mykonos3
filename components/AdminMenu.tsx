@@ -471,8 +471,9 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     const [commitDrafts, setCommitDrafts] = useState<Record<string, { main?: string; sub?: string }>>({});
     const [commitSaving, setCommitSaving] = useState<string | null>(null);
     const [commitError, setCommitError] = useState('');
-    useEffect(() => { if (!isOpen) { setCommitDrafts({}); setCommitError(''); } }, [isOpen, commitDate]);
+    useEffect(() => { if (!isOpen) { setCommitDrafts({}); setCommitError(''); setCommitSavedNote(''); } }, [isOpen, commitDate]);
     /** 保存済みの「コミット取得」のメンバー(ボットは除く) */
+    const commitOf = (name: string) => dailyCommits.find(c => c.userName === name && c.date === commitDate);
     /** 今日は非稼働か(全体タスクの「本日非稼働」と同じ決め方：今日が非稼働日、または稼働ステータスが「非稼働」) */
     const isOffToday = (u: User) => (u.nonWorkingDays || []).includes(commitDate) || u.availabilityStatus === '非稼働';
     // 稼働のメンバーを上、非稼働のメンバーを下に並べる(それぞれの中は元の並びのまま)
@@ -482,7 +483,43 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       .sort((a, b) => Number(a.off) - Number(b.off) || a.i - b.i)
       .map(x => x.u);
     const commitWorkingCount = commitUsers.filter(u => !isOffToday(u)).length;
-    const commitOf = (name: string) => dailyCommits.find(c => c.userName === name && c.date === commitDate);
+    /** そのメンバーの、選んである数(選びかけ → 保存済みの順)。dirty は、保存できる変更があるか */
+    const commitValues = (name: string) => {
+      const saved = commitOf(name);
+      const draft = commitDrafts[name] ?? {};
+      const main = draft.main ?? (saved ? String(saved.main) : '');
+      const sub = draft.sub ?? (saved ? String(saved.sub) : '');
+      const complete = !!main && !!sub;
+      const changed = !saved ? (!!main || !!sub) : (Number(main) !== saved.main || Number(sub) !== saved.sub);
+      return { main, sub, dirty: complete && changed, half: !complete && changed };
+    };
+    /** 変更があって保存できるメンバー／片方しか選んでいないメンバー */
+    const commitDirtyNames = commitUsers.filter(u => commitValues(u.name).dirty).map(u => u.name);
+    const commitHalfNames = commitUsers.filter(u => commitValues(u.name).half).map(u => u.name);
+    const [commitSavingAll, setCommitSavingAll] = useState(false);
+    const [commitSavedNote, setCommitSavedNote] = useState('');
+    /** 変更したコミットを、まとめて保存する(失敗したメンバーは選んだ数を残し、名前を知らせる) */
+    const handleSaveAllCommits = async () => {
+      if (!onSetDailyCommit || commitDirtyNames.length === 0) return;
+      setCommitSavingAll(true);
+      setCommitError('');
+      setCommitSavedNote('');
+      const done: string[] = [];
+      const failed: string[] = [];
+      for (const name of commitDirtyNames) {
+        const v = commitValues(name);
+        try {
+          await onSetDailyCommit(name, Number(v.main), Number(v.sub));
+          done.push(name);
+        } catch (err: any) {
+          failed.push(`${name}さん（${err?.message ?? '保存に失敗しました。'}）`);
+        }
+      }
+      setCommitDrafts(prev => { const next = { ...prev }; done.forEach(n => { delete next[n]; }); return next; });
+      if (done.length > 0) setCommitSavedNote(`${done.length}人分を保存しました。`);
+      if (failed.length > 0) setCommitError(`保存できなかったメンバー：${failed.join('、')}`);
+      setCommitSavingAll(false);
+    };
     const handleSaveCommit = async (name: string) => {
       if (!onSetDailyCommit) return;
       const saved = commitOf(name);
@@ -492,6 +529,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       if (!main || !sub) { setCommitError(`${name}さん：主商材と副商材の両方を選んでください。`); return; }
       setCommitSaving(name);
       setCommitError('');
+      setCommitSavedNote('');
       try {
         await onSetDailyCommit(name, main, sub);
         setCommitDrafts(prev => { const next = { ...prev }; delete next[name]; return next; });
@@ -1126,9 +1164,23 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                 今日（{commitDate}）の当日コミットです。数を選んで「保存」を押すと変わります。
                                                 最初のコミットより多くすると<span className="font-bold text-[#a8893c]">上方修正</span>、少なくすると<span className="font-bold text-[#e60012]">下方修正</span>の扱いになります。
                                             </p>
-                                            <p className="text-xs text-slate-600 mb-2" data-commit-counts>
-                                                本日 稼働 <span className="font-bold text-emerald-600">{commitWorkingCount}</span> 人／非稼働 <span className="font-bold text-slate-500">{commitUsers.length - commitWorkingCount}</span> 人
-                                            </p>
+                                            <div className="flex items-center justify-between gap-3 mb-2">
+                                                <p className="text-xs text-slate-600" data-commit-counts>
+                                                    本日 稼働 <span className="font-bold text-emerald-600">{commitWorkingCount}</span> 人／非稼働 <span className="font-bold text-slate-500">{commitUsers.length - commitWorkingCount}</span> 人
+                                                </p>
+                                                <div className="flex items-center gap-3">
+                                                    {commitSavedNote && commitDirtyNames.length === 0 && <span className="text-xs text-emerald-600" role="status" data-commit-saved-note>{commitSavedNote}</span>}
+                                                    {commitHalfNames.length > 0 && <span className="text-xs text-amber-600" data-commit-half-note>片方だけ選んだ {commitHalfNames.length}人は保存されません</span>}
+                                                    <button
+                                                        onClick={handleSaveAllCommits}
+                                                        disabled={commitDirtyNames.length === 0 || commitSavingAll || commitSaving !== null}
+                                                        data-commit-save-all
+                                                        className="bg-[#0193be] text-white text-sm font-bold py-1.5 px-4 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                                                    >
+                                                        {commitSavingAll ? '保存中…' : commitDirtyNames.length > 0 ? `一括保存（${commitDirtyNames.length}人）` : '一括保存'}
+                                                    </button>
+                                                </div>
+                                            </div>
                                             {commitError && <p className="text-sm text-red-600 mb-2" role="alert">{commitError}</p>}
                                             <ul className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-2">
                                                 {commitUsers.map(user => {
@@ -1147,7 +1199,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                         ? <span className={rev === 'up' ? 'text-[#a8893c] font-bold' : 'text-[#e60012] font-bold'}>{label}{rev === 'up' ? '上方' : '下方'}（最初 {first}）</span>
                                                         : null;
                                                     return (
-                                                        <li key={user.name} data-commit-row={user.name} data-commit-off={off ? 'true' : 'false'} className={`flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch p-2 rounded-md border ${off ? 'bg-slate-100 border-slate-200' : 'bg-slate-50 border-slate-200'}`}>
+                                                        <li key={user.name} data-commit-row={user.name} data-commit-off={off ? 'true' : 'false'} data-commit-dirty={dirty ? 'true' : 'false'} className={`flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch p-2 rounded-md border ${dirty ? 'bg-sky-50 border-sky-300' : off ? 'bg-slate-100 border-slate-200' : 'bg-slate-50 border-slate-200'}`}>
                                                             <div className="min-w-0">
                                                                 <span
                                                                     className={`inline-block align-middle mr-2 px-1.5 py-0.5 rounded text-[11px] font-bold ${off ? 'bg-slate-300 text-slate-600' : 'bg-emerald-100 text-emerald-700'}`}
@@ -1192,7 +1244,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                 </label>
                                                                 <button
                                                                     onClick={() => handleSaveCommit(user.name)}
-                                                                    disabled={!dirty || commitSaving === user.name}
+                                                                    disabled={!dirty || commitSaving === user.name || commitSavingAll}
                                                                     data-commit-save={user.name}
                                                                     className="bg-[#0193be] text-white font-bold py-1 px-3 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-40 disabled:cursor-not-allowed"
                                                                 >
