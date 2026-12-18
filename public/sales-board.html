@@ -1393,7 +1393,14 @@ html:not(.shot) .wrap{padding:.6em .8em 1em}</style>
       if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       var wb = this, max = wb.scrollWidth - wb.clientWidth; if (max <= 0) return;
       var d = e.deltaMode === 1 ? e.deltaY * 32 : (e.deltaMode === 2 ? e.deltaY * wb.clientWidth : e.deltaY);
-      if ((d < 0 && wb.scrollLeft <= 0) || (d > 0 && wb.scrollLeft >= max - 1)) return;
+      var now = Date.now(), cont = now - (wb._whT || 0) < 500;   // 続けて回している間か（0.5秒あくと、別の操作とみなす）
+      wb._whT = now;
+      if ((d < 0 && wb.scrollLeft <= 0) || (d > 0 && wb.scrollLeft >= max - 1)) {
+        // 端に着いた：横に動かしていた続きなら、そこで止める（ページを縦に動かさない）。手を止めてから回し直した時だけ、ページが縦に動く
+        if (cont && wb._whMoved) { e.preventDefault(); return; }
+        wb._whMoved = false; return;
+      }
+      wb._whMoved = true;
       e.preventDefault(); wb.scrollLeft += d;
     }, { passive: false });
     $('wb').addEventListener('click', lvHdHit);
