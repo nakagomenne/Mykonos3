@@ -375,7 +375,7 @@ html.live .col .pl.slot.down::before{aspect-ratio:2399 / 872;-webkit-mask-image:
 .mini + .mini.only-slots{margin-top:-.25em}
 .hd + .mini.only-slots,.cnt + .mini.only-slots{padding-top:.4em}
 /* 当日の主商材コミットを達成した人は、その日のあいだ、名前の外枠が金（1段目＝主の行に ok が付いている列） */
-html.live .col:not(.off):has(.cnt .r:first-child.ok) .hd,html.live .col:not(.off):has(.cnt .r:first-child.kept) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
+html.live .col:not(.off):has(.cnt .r:first-child.ok:not(.down)) .hd,html.live .col:not(.off):has(.cnt .r:first-child.kept) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
 /* 当日達成済みの商材の OK は、札の光も金 */
 @keyframes lv-glow-pl-gold{0%,100%{box-shadow:0 0 0 2px rgba(194,164,90,0),0 0 0 0 rgba(194,164,90,0)}
   50%{box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 0 0 5px #c2a45a,0 0 14px 5px rgba(194,164,90,.6)}}
