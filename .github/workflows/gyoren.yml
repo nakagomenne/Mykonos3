@@ -14,9 +14,6 @@ on:
     - cron: '50 8 * * *'    # 17:50
     - cron: '5 12 * * *'    # 21:05 → 21:30 ラスト業連
     - cron: '20 12 * * *'   # 21:20
-  push:                      # 【一時】画像づくりの試し（送らない）。確かめたら外す
-    branches: [feature/sales-board]
-    paths: ['.github/workflows/gyoren.yml', 'scripts/gyoren/**']
   workflow_dispatch:
     inputs:
       slot:
@@ -55,7 +52,6 @@ jobs:
             *) SLOT="$IN_SLOT"; TARGET= ;;
           esac
           DRY=0; if [ -z "$SCHEDULE" ] && [ "$IN_DRY" != "false" ]; then DRY=1; fi
-          if [ "$GITHUB_EVENT_NAME" = push ]; then SLOT=commit; TARGET=; DRY=1; echo "SELFTEST=1" >> "$GITHUB_ENV"; fi
           { echo "SLOT=$SLOT"; echo "TARGET=$TARGET"; echo "DRY=$DRY"; } >> "$GITHUB_ENV"
       - name: 日本語の字と、画面を写す部品を入れる
         run: |
