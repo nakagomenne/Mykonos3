@@ -652,8 +652,10 @@ html:not(.shot) .col{min-height:11em}</style>
   // 下方修正して達成＝「下方達成」（赤）、修正なしで達成＝「コミット達成」（青）、上方修正して達成＝「上方達成」（金）
   function dayTag(m, nMain){
     var c = Number(m.dayMainCommit);
-    if (m.dayMainCommit == null || m.dayMainCommit === '' || !(c > 0) || nMain < c) return '';
+    if (m.dayMainCommit == null || m.dayMainCommit === '' || !(c > 0)) return '';
     var rev = dayRev(m.dayMainCommitFirst, m.dayMainCommit);
+    // 最初のコミットを達成してから上方修正した人は、新しい数に届くまで「コミット達成」を出しておく（届いたら「上方達成」）
+    if (nMain < c) return rev === 'up' && Number(m.dayMainCommitFirst) > 0 && nMain >= Number(m.dayMainCommitFirst) ? '<span class="dtag even">コミット達成</span>' : '';
     return '<span class="dtag ' + (rev || 'even') + '">' + (rev === 'down' ? '下方達成' : rev === 'up' ? '上方達成' : 'コミット達成') + '</span>';
   }
   function dayPlates(cls, arr, c, rev){
