@@ -55,6 +55,8 @@ interface AdminMenuProps {
 
 type AdminTab = 'alerts' | 'users' | 'commits' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
 type ExportTarget = 'active' | 'completed' | 'all';
+/** ユーザー管理で変えられる項目。開いている間にほかの更新が届いても、保存前の変更を残す */
+const UNSAVED_KEEP_FIELDS: (keyof User)[] = ['isAdmin', 'isSuperAdmin', 'isLinePrechecker', 'isElecChecker', 'isBot', 'takesCommit', 'availableProducts', 'furigana'];
 
 interface NewUserModalProps {
     onClose: () => void;
@@ -306,6 +308,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     const prevIsOpenRef = useRef(false);
     // 未保存の改名: 「いまの表示名 → 保存済みの元の名前」。保存時に元の行を改名するために使う
     const renamesRef = useRef<Map<string, string>>(new Map());
+    // 最後に取り込んだ保存済みの内容(元の名前 → ユーザー)。この画面で変えた項目を見分けるために使う
+    const baselineRef = useRef<Map<string, User>>(new Map());
     
     const [localUsers, setLocalUsers] = useState<User[]>([]);
     const [usersToDelete, setUsersToDelete] = useState<Set<string>>(new Set());
@@ -354,25 +358,38 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
         if (isOpen && !wasOpen) {
             // false→true になった瞬間（メニューを開いたとき）だけ全初期化
             setLocalUsers(JSON.parse(JSON.stringify(users)));
+            baselineRef.current = new Map(users.map(u => [u.name, u]));
             renamesRef.current = new Map();
             setUsersToDelete(new Set());
             setSelectedUsersForTask(new Set());
             setActivePresets(new Set());
             setActiveTab(alerts.length > 0 ? 'alerts' : 'users');
         } else if (isOpen && wasOpen) {
-            // すでに開いている状態で users が Realtime 更新された場合は
-            // profilePicture だけ編集中の値を保持して他フィールドを同期する
+            // すでに開いている状態で users が Realtime 更新された場合(だれかの稼働ステータスが変わった時など)は、
+            // この画面で変えてまだ保存していない項目(チェック・商材・フリガナ・画像・改名)を残し、ほかの項目だけ同期する
+            // (以前は画像と改名しか残さず、付けたチェックが保存前に外れていた)
+            const baseline = baselineRef.current;
+            baselineRef.current = new Map(users.map(u => [u.name, u]));
             setLocalUsers(prev => {
                 // 改名中のユーザーは「元の名前」で突き合わせる
                 const prevMap = new Map(prev.map(u => [renamesRef.current.get(u.name) ?? u.name, u]));
-                return users.map(u => {
+                const savedNames = new Set(users.map(u => u.name));
+                const merged = users.map(u => {
                     const editing = prevMap.get(u.name);
-                    if (editing) {
-                        // 編集中の profilePicture と未保存の改名を優先して保持する
-                        return { ...u, name: editing.name, profilePicture: editing.profilePicture };
+                    if (!editing) return { ...u };
+                    const next: User = { ...u, name: editing.name, profilePicture: editing.profilePicture };
+                    const before = baseline.get(u.name);
+                    for (const key of UNSAVED_KEEP_FIELDS) {
+                        // 開いた時(前に取り込んだ時)の値から変えてある項目は、この画面の値を残す
+                        if (!before || JSON.stringify(editing[key] ?? null) !== JSON.stringify(before[key] ?? null)) {
+                            (next as any)[key] = editing[key];
+                        }
                     }
-                    return { ...u };
+                    return next;
                 });
+                // この画面で追加して、まだ保存していないユーザーも残す
+                const added = prev.filter(u => !savedNames.has(renamesRef.current.get(u.name) ?? u.name) && !baseline.has(renamesRef.current.get(u.name) ?? u.name));
+                return [...merged, ...added];
             });
         }
     }, [isOpen, users, alerts]);
