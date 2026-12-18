@@ -337,6 +337,9 @@ html.live .col .st{display:none}
 .col .cnt i{font-style:normal}
 .col .cnt .sl{opacity:.6}
 .col .cnt .r.ok b,.col .cnt .r.ok i{color:var(--brand)}
+/* 当日コミットの上方・下方修正：コミットの数字の色を変える（通常でも LIVE でも）。上方＝金、下方＝真っ赤 */
+.col .cnt .r.up i{color:#b8962e;font-weight:700}
+.col .cnt .r.down i{color:#e60012;font-weight:700}
 /* LIVE：当日コミットは数字で出さず、コミットの数だけ点線の枠（札の置き場）を並べる。獲得すると札で埋まっていく */
 .pl.slot{display:none}
 html:not(.live) .only-slots{display:none}
@@ -365,6 +368,11 @@ html.live .col:has(.nm + .st.ok) .nm{color:#a8893c;background:linear-gradient(10
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lv-name-shine 6s linear infinite}
 html.live .col:has(.nm + .st.ok) .pl.slot{border-color:rgba(194,164,90,.75)}
 html.live .col:has(.nm + .st.ok) .pl.slot::before{background:rgba(194,164,90,.85)}
+/* 当日コミットを修正した商材の必達の枠：上方＝金、下方＝真っ赤（月間達成の金より、こちらを優先する） */
+html.live .col .pl.slot.up{border-color:#c2a45a}
+html.live .col .pl.slot.up::before{background:#c2a45a}
+html.live .col .pl.slot.down{border-color:#e60012}
+html.live .col .pl.slot.down::before{background:#e60012}
 @media (prefers-reduced-motion:reduce){html.live .col:has(.nm + .st.ok) .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
 /* 名前を押した時の詳細には、本日の数字（獲得 / 当日コミット）も出す */
@@ -617,10 +625,17 @@ html:not(.shot) .col{min-height:11em}</style>
 
   // 本日：横にメンバー、縦にその日に獲得した商材の札（白板と同じ並び）
   // 当日コミット（Mykonos で毎日入れる予定の数）。まだ無い人は「–」。データの名前は dayMainCommit / dayEgCommit（仮）
-  function dayPlates(cls, arr, c){
+  // 当日コミットの上方・下方修正：その日の最初に入れた数（dayMainCommitFirst / dayEgCommitFirst、仮の名前）と、今の数を比べる。
+  // 今の方が多ければ 'up'（上方）、少なければ 'down'（下方）。最初の数が無い・同じなら ''（修正なし）
+  function dayRev(first, cur){
+    if (first == null || first === '' || cur == null || cur === '') return '';
+    var a = Number(first), b = Number(cur); if (isNaN(a) || isNaN(b) || a === b) return '';
+    return b > a ? 'up' : 'down';
+  }
+  function dayPlates(cls, arr, c, rev){
     var need = Math.max(0, Math.min(12, (Number(c) || 0) - arr.length)), sl = '', i;
     if (!arr.length && !need) return '';
-    for (i = 0; i < need; i++) sl += '<div class="pl slot" aria-hidden="true"></div>';
+    for (i = 0; i < need; i++) sl += '<div class="pl slot' + (rev ? ' ' + rev : '') + '" aria-hidden="true"></div>';
     return '<div class="' + cls + (arr.length ? '' : ' only-slots') + '">' + arr.join('') + sl + '</div>';
   }
   // 本日達成：入力されている当日コミット（主・副）を、どれも満たした時
@@ -630,17 +645,23 @@ html:not(.shot) .col{min-height:11em}</style>
   }
   function dayCnt(m, nMain, nSub, nAll){
     var has = function(v){ return v != null && v !== ''; };
-    var row = function(lab, n, c){
-      return '<div class="r' + (has(c) && Number(c) > 0 && n >= Number(c) ? ' ok' : '') + '"><span class="lb">' + lab + '</span><b>' + n + '</b><span class="sl">/</span><i>' + (has(c) ? fmt(c) : '–') + '</i></div>';
+    var row = function(lab, n, c, rev){
+      return '<div class="r' + (has(c) && Number(c) > 0 && n >= Number(c) ? ' ok' : '') + (rev ? ' ' + rev : '') + '"' + (rev ? ' title="当日コミットを' + (rev === 'up' ? '上方' : '下方') + '修正"' : '') + '><span class="lb">' + lab + '</span><b>' + n + '</b><span class="sl">/</span><i>' + (has(c) ? fmt(c) : '–') + '</i></div>';
     };
     return '<div class="cnt' + (nAll || has(m.dayMainCommit) || has(m.dayEgCommit) ? '' : ' none') + (dayAll(m, nMain, nSub) ? ' allok' : '') + '" title="本日：獲得件数 / 当日コミット（主＝回線・水、副＝電気・ガス）">' +
-      row('主', nMain, m.dayMainCommit) + row('副', nSub, m.dayEgCommit) + '</div>';
+      row('主', nMain, m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit)) + row('副', nSub, m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit)) + '</div>';
   }
   // 【試作だけ】手元の見本には当日コミットが無いので、見え方を確かめるための仮の数を入れる（5人に1人は未入力のまま）
   function lvSampleDay(d){
     if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !d || !d.members) return;
     if (d.members.some(function(m){ return m.dayMainCommit != null || m.dayEgCommit != null; })) return;
-    d.members.forEach(function(m, i){ if (i % 5 === 4) return; m.dayMainCommit = 1 + (i * 7) % 4; m.dayEgCommit = 2 + (i * 5) % 5; });
+    d.members.forEach(function(m, i){ if (i % 5 === 4) return; m.dayMainCommit = 1 + (i * 7) % 4; m.dayEgCommit = 2 + (i * 5) % 5;
+      // 見本：何人かは、当日コミットを上方・下方修正した人にする
+      if (i % 6 === 2) m.dayMainCommitFirst = m.dayMainCommit + 1;        // 主を下方
+      if (i % 6 === 3) m.dayMainCommitFirst = Math.max(0, m.dayMainCommit - 1);   // 主を上方
+      if (i % 6 === 5) m.dayEgCommitFirst = m.dayEgCommit + 2;            // 副を下方
+      if (i % 6 === 0) m.dayEgCommitFirst = Math.max(0, m.dayEgCommit - 1);       // 副を上方
+    });
   }
   function renderToday(d){
     var deals = d.todayDeals || {};
@@ -690,8 +711,8 @@ html:not(.shot) .col{min-height:11em}</style>
       var isOff = isOffName(m.name);
       return '<div class="col' + (isOff ? ' off' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + (m.kaisen != null && (okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit)) ? '<span class="okm">達成</span>' : '')) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
         dayCnt(m, big.length, small.length, list.length) +
-        dayPlates('plates', big.map(plate), m.dayMainCommit) +
-        dayPlates('mini', small.map(plate), m.dayEgCommit) + '</div>';
+        dayPlates('plates', big.map(plate), m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit)) +
+        dayPlates('mini', small.map(plate), m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit)) + '</div>';
     }).join('') || '<div class="empty">表示するメンバーがいません</div>';
     $('today-rest').textContent = rest.length ? 'ほかのメンバー：' + rest.map(function(m){ return m.name; }).join('、') : '';
     fitNames(document);
