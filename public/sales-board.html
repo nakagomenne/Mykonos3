@@ -353,9 +353,11 @@ html.live .col .cnt,html.live .col .cnt.none{display:block;max-height:0;opacity:
   transition:max-height .38s cubic-bezier(.4,0,.2,1),opacity .3s ease,padding .38s cubic-bezier(.4,0,.2,1),border-bottom-width .38s cubic-bezier(.4,0,.2,1)}
 /* 必達の枠は、通常モードにも出す。通常は明朝体の「必達」（！なし）、LIVE は手書きの「必達！」 */
 .pl.slot{display:flex;background:none;box-shadow:none;border:3.5px dashed rgba(239,68,68,.26);padding:0;align-items:center;justify-content:center;color:rgba(239,68,68,.45)}
-html:not(.live) .pl.slot::before{content:"必達";font-family:"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","BIZ UDPMincho","MS PMincho",serif;
-  font-weight:700;font-size:1.7em;letter-spacing:.18em;margin-right:-.18em;line-height:1}
-html:not(.live) .mini .pl.slot::before{font-size:1.25em}
+:root{--mincho:"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","BIZ UDPMincho","MS PMincho",serif}
+/* 明朝体は、字の見た目の中心が行の中心より上にある（游明朝で約0.05em）。その分を --hm-dy で下げて、枠の真ん中に置く（量は lvMinchoFix が端末の字で測る） */
+html:not(.live) .pl.slot::before{content:"必達";font-family:var(--mincho);
+  font-weight:700;font-size:1.7em;letter-spacing:.18em;margin-right:-.18em;line-height:1;transform:translateY(var(--hm-dy,.05em))}
+html:not(.live) .mini .pl.slot::before{font-size:1.25em;transform:translateY(calc(var(--hm-dy,.05em) + .04em))}   /* 小さい字は、字の形が上に丸められて出るので少し多めに下げる */
 html:not(.live) .col:has(.nm + .st.ok) .pl.slot{color:rgba(194,164,90,.9)}
 html:not(.live) .col .pl.slot.up{color:#b8962e}
 html:not(.live) .col .pl.slot.down{color:#e60012}
@@ -1461,7 +1463,18 @@ html:not(.shot) .col{min-height:11em}</style>
     clearInterval(lvTimer); lvTimer = setInterval(loadBoard, live ? LIVE_MS : REFRESH_MS);
     if (live) setTimeout(function(){ lvCatchUp(); lvBand(); }, 400);     // ライブに切り替えた時：見ていない間の分を再生する
   }
+  function lvMinchoFix(){
+    try {
+      var fam = getComputedStyle(document.documentElement).getPropertyValue('--mincho'), cx = document.createElement('canvas').getContext('2d');
+      cx.font = '700 200px ' + fam;
+      var t = cx.measureText('必達');
+      if (!(t.fontBoundingBoxAscent > 0)) return;
+      var dy = ((t.actualBoundingBoxAscent - t.actualBoundingBoxDescent) - (t.fontBoundingBoxAscent - t.fontBoundingBoxDescent)) / 2 / 200;
+      if (isFinite(dy) && Math.abs(dy) < .3) document.documentElement.style.setProperty('--hm-dy', dy.toFixed(4) + 'em');
+    } catch (e) {}
+  }
   function lvInit(){
+    lvMinchoFix();
     var want = /[?&]mode=live\b/.test(location.search);
     // Mykonos の中では LIVE が初期値（通常に切り替えた人だけ、次も通常で開く）。元のボードは今までどおり通常が初期値
     try { var kept = localStorage.getItem(LIVE_KEY); want = want || (window.NNE_API ? kept !== '0' : kept === '1'); } catch (e) { want = want || !!window.NNE_API; }
