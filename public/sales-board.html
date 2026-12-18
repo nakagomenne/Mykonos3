@@ -370,7 +370,7 @@ html.live .mini .pl.slot::before{width:82%}
 .mini + .mini.only-slots{margin-top:-.25em}
 .hd + .mini.only-slots,.cnt + .mini.only-slots{padding-top:.4em}
 /* 当日の主商材コミットを達成した人は、その日のあいだ、名前の外枠が金（1段目＝主の行に ok が付いている列） */
-html.live .col:not(.off):has(.cnt .r:first-child.ok) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
+html.live .col:not(.off):has(.cnt .r:first-child.ok) .hd,html.live .col:not(.off):has(.cnt .r:first-child.kept) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
 /* 当日達成済みの商材の OK は、札の光も金 */
 @keyframes lv-glow-pl-gold{0%,100%{box-shadow:0 0 0 2px rgba(194,164,90,0),0 0 0 0 rgba(194,164,90,0)}
   50%{box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 0 0 5px #c2a45a,0 0 14px 5px rgba(194,164,90,.6)}}
@@ -669,11 +669,14 @@ html:not(.shot) .col{min-height:11em}</style>
   }
   function dayCnt(m, nMain, nSub, nAll){
     var has = function(v){ return v != null && v !== ''; };
-    var row = function(lab, n, c, rev){
-      return '<div class="r' + (has(c) && Number(c) > 0 && n >= Number(c) ? ' ok' : '') + (rev ? ' ' + rev : '') + '"' + (rev ? ' title="当日コミットを' + (rev === 'up' ? '上方' : '下方') + '修正"' : '') + '><span class="lb">' + lab + '</span><b>' + n + '</b><span class="sl">/</span><i>' + (has(c) ? fmt(c) : '–') + '</i></div>';
+    // kept：最初のコミットは達成していて、その後に上方修正した人。新しい数にはまだ届いていなくても、名前の金の枠は残す
+    var row = function(lab, n, c, rev, first){
+      var ok = has(c) && Number(c) > 0 && n >= Number(c);
+      var kept = !ok && rev === 'up' && Number(first) > 0 && n >= Number(first);
+      return '<div class="r' + (ok ? ' ok' : '') + (kept ? ' kept' : '') + (rev ? ' ' + rev : '') + '"' + (rev ? ' title="当日コミットを' + (rev === 'up' ? '上方' : '下方') + '修正"' : '') + '><span class="lb">' + lab + '</span><b>' + n + '</b><span class="sl">/</span><i>' + (has(c) ? fmt(c) : '–') + '</i></div>';
     };
     return '<div class="cnt' + (nAll || has(m.dayMainCommit) || has(m.dayEgCommit) ? '' : ' none') + (dayAll(m, nMain, nSub) ? ' allok' : '') + '" title="本日：獲得件数 / 当日コミット（主＝回線・水、副＝電気・ガス）">' +
-      row('主', nMain, m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit)) + row('副', nSub, m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit)) + '</div>';
+      row('主', nMain, m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit), m.dayMainCommitFirst) + row('副', nSub, m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit)) + '</div>';
   }
   // 【試作だけ】手元の見本には当日コミットが無いので、見え方を確かめるための仮の数を入れる（5人に1人は未入力のまま）
   function lvSampleDay(d){
