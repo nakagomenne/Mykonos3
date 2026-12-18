@@ -111,7 +111,7 @@ async function main() {
     const first = await call('plan');
     if (!first.ok) throw new Error(first.error || 'plan に失敗');
     if (!first.go) { log(`送りません：${first.reason}`); return; }
-    const wait = msUntil(target) - 40000;   // 画像づくりに40秒ほど見ておく
+    const wait = msUntil(target) - 15000;   // 画像づくりと送信に15秒ほどかかる（実測）
     if (wait > 0) { log(`${target} まで ${Math.round(wait / 1000)} 秒待ちます`); await sleep(wait); }
   }
   const plan = await call('plan');           // 作る直前のデータで作る
