@@ -69,6 +69,12 @@ const USER_BOT_SQL_HINT = 'データベースの更新が必要です(supabase/m
 /** ボットの印を保存できるか(SQL 未実行なら false) */
 export const isBotColumnAvailable = (): boolean => botColumnAvailable;
 
+// users.takes_commit カラム(コミットを取るメンバーの印)があるか。is_bot と同じく、無い(SQL 未実行)と分かったら以後は使わない。
+let commitColumnAvailable = true;
+const isMissingCommitColumn = (error: any): boolean => String(error?.message ?? '').includes('takes_commit');
+/** コミット取得の印を保存できるか(SQL 未実行なら false) */
+export const isCommitColumnAvailable = (): boolean => commitColumnAvailable;
+
 // DB行 → User
 function rowToUser(row: any): User {
   return {
@@ -78,6 +84,7 @@ function rowToUser(row: any): User {
     isLinePrechecker:      row.is_line_prechecker,
     isElecChecker:         row.is_elec_checker ?? false,
     isBot:                 row.is_bot ?? false,
+    takesCommit:           row.takes_commit ?? false,
     isSuperAdmin:          row.is_super_admin,
     password:              row.password,
     profilePicture:        row.profile_picture ?? null,
@@ -104,6 +111,8 @@ function userToRow(data: Partial<User>): Record<string, any> {
   if (data.isElecChecker      !== undefined) row.is_elec_checker     = data.isElecChecker;
   // is_bot カラムが無い(SQL 未実行)と分かっているあいだは送らない
   if (data.isBot              !== undefined && botColumnAvailable) row.is_bot = data.isBot;
+  // takes_commit カラムが無い(SQL 未実行)と分かっているあいだは送らない
+  if (data.takesCommit        !== undefined && commitColumnAvailable) row.takes_commit = data.takesCommit;
   if (data.isSuperAdmin       !== undefined) row.is_super_admin      = data.isSuperAdmin;
   if (data.password           !== undefined) row.password            = data.password;
   if (data.profilePicture     !== undefined) row.profile_picture     = data.profilePicture;
@@ -401,7 +410,8 @@ const USER_COLUMNS_WITHOUT_PICTURE_BASE =
   'name,furigana,is_admin,is_line_prechecker,is_elec_checker,is_super_admin,password,availability_status,non_working_days,available_products,comment,comment_updated_at,status_revert_at,work_start,work_end,auto_unavailable_offset,created_at';
 
 /** 取得するカラム(is_bot は、あるときだけ含める) */
-const userColumns = (): string => (botColumnAvailable ? `${USER_COLUMNS_WITHOUT_PICTURE_BASE},is_bot` : USER_COLUMNS_WITHOUT_PICTURE_BASE);
+const userColumns = (): string =>
+  USER_COLUMNS_WITHOUT_PICTURE_BASE + (botColumnAvailable ? ',is_bot' : '') + (commitColumnAvailable ? ',takes_commit' : '');
 
 const USER_COLUMNS_WITHOUT_PICTURE_FALLBACK =
   'name,furigana,is_admin,is_line_prechecker,is_super_admin,password,availability_status,non_working_days,available_products,comment,comment_updated_at,status_revert_at,work_start,work_end,auto_unavailable_offset,created_at';
@@ -416,6 +426,8 @@ export async function fetchUsers(): Promise<User[]> {
   if (error) {
     // is_bot カラムが無い(SQL 未実行)ときは、それを除いて取り直す
     if (botColumnAvailable && isMissingBotColumn(error)) { botColumnAvailable = false; return fetchUsers(); }
+    // takes_commit カラムが無い(SQL 未実行)ときも、それを除いて取り直す
+    if (commitColumnAvailable && isMissingCommitColumn(error)) { commitColumnAvailable = false; return fetchUsers(); }
     // is_elec_checker カラムが存在しない場合（DDL未実行）はフォールバック
     if (error.message.includes('is_elec_checker') || error.code === '42703') {
       const { data: fallbackData, error: fallbackError } = await supabase
@@ -459,6 +471,12 @@ export async function updateUser(name: string, updatedData: Partial<User>): Prom
       if (Object.keys(row).length === 1) throw new Error(USER_BOT_SQL_HINT);   // ボットの印だけを変えようとした
       return updateUser(name, updatedData);
     }
+    // takes_commit カラムが無い(SQL 未実行)ときは、それを除いて保存し直す
+    if (commitColumnAvailable && isMissingCommitColumn(error)) {
+      commitColumnAvailable = false;
+      if (Object.keys(row).length === 1) return;   // コミット取得の印だけを変えようとした(呼び出し側で知らせる)
+      return updateUser(name, updatedData);
+    }
     // is_elec_checker カラムが存在しない場合（DDL未実行）はそのカラムを除いて再試行
     if ((error.message.includes('is_elec_checker') || error.code === '42703') && row.is_elec_checker !== undefined) {
       const { is_elec_checker: _omit, ...rowWithout } = row;
@@ -485,6 +503,7 @@ export async function upsertUsers(users: User[]): Promise<User[]> {
   if (error) {
     // is_bot カラムが無い(SQL 未実行)ときは、それを除いて保存し直す(ボットの印だけ保存されない)
     if (botColumnAvailable && isMissingBotColumn(error)) { botColumnAvailable = false; return upsertUsers(users); }
+    if (commitColumnAvailable && isMissingCommitColumn(error)) { commitColumnAvailable = false; return upsertUsers(users); }
     // is_elec_checker カラムが存在しない場合（DDL未実行）はそのカラムを除いて再試行
     if (error.message.includes('is_elec_checker') || error.code === '42703') {
       const rowsWithout = rows.map(r => { const { is_elec_checker: _omit, ...rest } = r; return rest; });
@@ -590,6 +609,7 @@ export async function insertUser(user: User): Promise<User> {
   if (error) {
     // is_bot カラムが無い(SQL 未実行)ときは、それを除いて作り直す
     if (botColumnAvailable && isMissingBotColumn(error)) { botColumnAvailable = false; return insertUser(user); }
+    if (commitColumnAvailable && isMissingCommitColumn(error)) { commitColumnAvailable = false; return insertUser(user); }
     // is_elec_checker カラムが存在しない場合（DDL未実行）はそのカラムを除いて再試行
     if (error.message.includes('is_elec_checker') || error.code === '42703') {
       const { is_elec_checker: _omit, ...rowWithout } = row;
@@ -931,6 +951,7 @@ export function subscribeToAll(callbacks: RealtimeCallbacks): () => void {
                   nonWorkingDays:       pick(newRow.non_working_days,        u.nonWorkingDays),
                   availableProducts:    pick(newRow.available_products,      u.availableProducts),
                   isBot:                pick(newRow.is_bot,                  u.isBot),
+                  takesCommit:          pick(newRow.takes_commit,            u.takesCommit),
                   comment:              pick(newRow.comment,                 u.comment),
                   commentUpdatedAt:     pick(newRow.comment_updated_at,      u.commentUpdatedAt),
                   statusRevertAt:       pick(newRow.status_revert_at,        u.statusRevertAt),

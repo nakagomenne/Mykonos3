@@ -8,6 +8,9 @@ import { isAnnounceOverdue, formatAnnounceDue } from './services/notesService';
 import { useNotes } from './hooks/useNotes';
 import { setNoteLinkApi, replaceNoteLinks } from './components/noteLinks';
 import { useMikopos } from './hooks/useMikopos';
+import { useDailyCommits } from './hooks/useDailyCommits';
+import DailyCommitModal from './components/DailyCommitModal';
+import { renameCommitUser, COMMIT_SQL_FILE } from './services/commitService';
 import type { MikoposNotice } from './hooks/useMikopos';
 import MikoposTimeline from './components/MikoposTimeline';
 import MikoposLogo from './components/MikoposLogo';
@@ -52,6 +55,7 @@ import {
   updateUser,
   upsertUsers,
   isBotColumnAvailable,
+  isCommitColumnAvailable,
   deleteUser as apiDeleteUser,
   insertUser as apiInsertUser,
   renameUser as apiRenameUser,
@@ -384,6 +388,32 @@ const App: React.FC = () => {
     };
   }, []);
   const mikopos = useMikopos({ me: currentUser, onNotice: handleMikoposNotice });
+
+  // ── 当日コミット ─────────────────────────────────────────
+  // 「コミット取得」のチェックが入っているメンバーは、その日に初めて開いた時に入力の画面を出す。
+  // 「後で入力」を選んだ日は、その日のうちはもう出さず、入れるまで右上の名前を赤く点滅させる。
+  const dailyCommits = useDailyCommits(currentUser?.name ?? null);
+  const [isCommitPromptOpen, setIsCommitPromptOpen] = useState(false);
+  const [isCommitModalOpen, setIsCommitModalOpen] = useState(false);
+  const commitMe = currentUser ? users.find(u => u.name === currentUser.name) : undefined;
+  /** 自分が、当日コミットを入れる対象か */
+  const takesCommit = !!commitMe?.takesCommit && !commitMe.isBot && dailyCommits.available;
+  const myDailyCommit = currentUser
+    ? dailyCommits.commits.find(c => c.userName === currentUser.name && c.date === dailyCommits.date) ?? null
+    : null;
+  /** 今日のコミットを、まだ入れていない */
+  const isCommitMissing = takesCommit && dailyCommits.loaded && !myDailyCommit;
+  const commitLaterKey = currentUser ? `mykonos.commit.later.${currentUser.name}` : '';
+  useEffect(() => {
+    if (!isCommitMissing || !commitLaterKey) { setIsCommitPromptOpen(false); return; }
+    let later = false;
+    try { later = localStorage.getItem(commitLaterKey) === dailyCommits.date; } catch { /* 読めない時は出す */ }
+    setIsCommitPromptOpen(!later);
+  }, [isCommitMissing, commitLaterKey, dailyCommits.date]);
+  const handleCommitLater = () => {
+    try { localStorage.setItem(commitLaterKey, dailyCommits.date); } catch { /* 保存できなくても閉じる */ }
+    setIsCommitPromptOpen(false);
+  };
 
   // ── 新しいバージョンのお知らせ ──
   // 開きっぱなしの画面は古いプログラムのまま動く。お知らせつきで本番に出したとき(release-notice.json の
@@ -2307,6 +2337,7 @@ const App: React.FC = () => {
       const oldToNew = new Map<string, string>();
       for (const { from, to } of renames) {
         await apiRenameUser(from, to);
+        await renameCommitUser(from, to);
         newToOld.set(to, from);
         oldToNew.set(from, to);
       }
@@ -2348,6 +2379,15 @@ const App: React.FC = () => {
         alert([
           '「ボット」のチェックは、まだ保存できません。',
           'データベースの更新が必要です(supabase/migrations/20261130_add_user_is_bot.sql を実行してください)。',
+          'ほかの変更は保存されました。',
+        ].join(String.fromCharCode(10)));
+      }
+
+      // コミット取得の印を付けたのに、保存する場所がまだ無い(SQL 未実行)ときは知らせる
+      if (updatedUsers.some(u => u.takesCommit) && !isCommitColumnAvailable()) {
+        alert([
+          '「コミット取得」のチェックは、まだ保存できません。',
+          `データベースの更新が必要です(${COMMIT_SQL_FILE} を実行してください)。`,
           'ほかの変更は保存されました。',
         ].join(String.fromCharCode(10)));
       }
@@ -4202,7 +4242,15 @@ const App: React.FC = () => {
                         )
                     })()}
                   </div>
-                  <span className="text-lg pr-2 max-sm:hidden">{currentUser.name}</span>
+                  <span
+                    className={`text-lg pr-2 max-sm:hidden ${isCommitMissing && !isCommitPromptOpen ? 'commit-name-blink' : ''}`}
+                    title={isCommitMissing ? '当日コミットが未入力です（マイメニューの「コミット」から入力できます）' : undefined}
+                    data-commit-missing={isCommitMissing && !isCommitPromptOpen ? 'true' : undefined}
+                  >{currentUser.name}</span>
+                  {/* スマホでは名前を出さないので、代わりに赤い印を点滅させる */}
+                  {isCommitMissing && !isCommitPromptOpen && (
+                    <span className="sm:hidden commit-name-blink text-xs font-black pr-1" aria-label="当日コミットが未入力です">未入力</span>
+                  )}
               </button>
               {isUserMenuOpen && (
                   <div 
@@ -4280,6 +4328,26 @@ const App: React.FC = () => {
                             <PhotoIcon className="w-5 h-5 text-slate-500 dark:text-slate-400" />
                             <span>アイコン変更</span>
                           </button>
+                          {/* 当日コミット（コミット取得のメンバーだけ）：未設定なら入れられる。設定済みなら見るだけ */}
+                          {takesCommit && (
+                            <button
+                              onClick={() => {
+                                setIsCommitModalOpen(true);
+                                setIsUserMenuOpen(false);
+                              }}
+                              className="flex items-center gap-3 w-full px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 transition-colors"
+                              role="menuitem"
+                              data-menu-commit
+                            >
+                              <FlagIcon className="w-5 h-5 text-slate-500 dark:text-slate-400" />
+                              <span>コミット</span>
+                              {myDailyCommit ? (
+                                <span className="ml-auto text-xs text-slate-500 dark:text-slate-400 tabular-nums">主 {myDailyCommit.main}／副 {myDailyCommit.sub}</span>
+                              ) : isCommitMissing ? (
+                                <span className="ml-auto text-xs font-bold text-red-500">未設定</span>
+                              ) : null}
+                            </button>
+                          )}
                       </div>
                       <div className="border-t border-slate-100 dark:border-slate-700 my-1" />
                       <div className="py-1" role="none">
@@ -5746,6 +5814,10 @@ const App: React.FC = () => {
             onUpdateWorkHours={(userName, workStart, workEnd, autoUnavailableOffset) =>
               handleSaveWorkHours(workStart, workEnd, autoUnavailableOffset, userName)
             }
+            commitAvailable={dailyCommits.available}
+            commitDate={dailyCommits.date}
+            dailyCommits={dailyCommits.commits}
+            onSetDailyCommit={dailyCommits.adminSet}
             feedbackReports={feedbackReports}
             onDeleteFeedback={async (id) => {
               await apiDeleteFeedbackReport(id);
@@ -5801,6 +5873,25 @@ const App: React.FC = () => {
           }
         />
       )}
+
+      {/* 当日コミット：マイメニューから開く画面(未設定なら入力、設定済みなら確認だけ) */}
+      <DailyCommitModal
+        isOpen={isCommitModalOpen && takesCommit}
+        mode="menu"
+        commit={myDailyCommit}
+        date={dailyCommits.date}
+        onSubmit={async (main, sub) => { await dailyCommits.submitMine(main, sub); setIsCommitModalOpen(false); }}
+        onClose={() => setIsCommitModalOpen(false)}
+      />
+      {/* 当日コミット：その日に初めて開いた時に出す画面(ほかの画面より手前に出す) */}
+      <DailyCommitModal
+        isOpen={isCommitPromptOpen && isCommitMissing && !isCommitModalOpen}
+        mode="prompt"
+        commit={null}
+        date={dailyCommits.date}
+        onSubmit={async (main, sub) => { await dailyCommits.submitMine(main, sub); }}
+        onClose={handleCommitLater}
+      />
 
       {currentUserWithData && (
         <PasswordSettingsModal

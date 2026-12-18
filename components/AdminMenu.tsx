@@ -9,6 +9,7 @@ import BulkTaskModal from './BulkTaskModal';
 import ConfirmationModal from './ConfirmationModal';
 import { ADMIN_USER_NAME, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD } from '../constants';
 import { processProfileImage } from '../utils/imageUtils';
+import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision } from '../services/commitService';
 
 interface Alert {
   type: 'schedule' | 'overdue';
@@ -42,9 +43,17 @@ interface AdminMenuProps {
     feedbackReports?: FeedbackReport[];
     onDeleteFeedback?: (id: string) => Promise<void>;
     onMarkFeedbackRead?: (id: string) => Promise<void>;
+    /** 当日コミットを保存する表があるか(SQL 未実行なら false) */
+    commitAvailable?: boolean;
+    /** 今日の日付 "YYYY-MM-DD" */
+    commitDate?: string;
+    /** 今日の、全員の当日コミット */
+    dailyCommits?: DailyCommit[];
+    /** メンバーの今日のコミットを入れる・直す */
+    onSetDailyCommit?: (userName: string, main: number, sub: number) => Promise<void>;
 }
 
-type AdminTab = 'alerts' | 'users' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
+type AdminTab = 'alerts' | 'users' | 'commits' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
 type ExportTarget = 'active' | 'completed' | 'all';
 
 interface NewUserModalProps {
@@ -279,6 +288,10 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     feedbackReports = [],
     onDeleteFeedback,
     onMarkFeedbackRead,
+    commitAvailable = false,
+    commitDate = '',
+    dailyCommits = [],
+    onSetDailyCommit,
 }) => {    const [workHoursEditUser, setWorkHoursEditUser] = useState<User | null>(null);
 
     const [activeTab, setActiveTab] = useState<AdminTab>('users');
@@ -431,6 +444,39 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
         return next;
       });
     };
+    /** コミットを取るメンバーの印を切り替える */
+    const handleToggleTakesCommit = (name: string) => {
+      setLocalUsers(prev => prev.map(u => u.name === name ? { ...u, takesCommit: !u.takesCommit } : u));
+    };
+
+    // ── 当日コミット(今日の分を、管理者が入れる・直す) ──
+    // 選びかけの数(メンバーごと)。保存するか、画面を開き直すと消える
+    const [commitDrafts, setCommitDrafts] = useState<Record<string, { main?: string; sub?: string }>>({});
+    const [commitSaving, setCommitSaving] = useState<string | null>(null);
+    const [commitError, setCommitError] = useState('');
+    useEffect(() => { if (!isOpen) { setCommitDrafts({}); setCommitError(''); } }, [isOpen, commitDate]);
+    /** 保存済みの「コミット取得」のメンバー(ボットは除く) */
+    const commitUsers = users.filter(u => u.takesCommit && !u.isBot);
+    const commitOf = (name: string) => dailyCommits.find(c => c.userName === name && c.date === commitDate);
+    const handleSaveCommit = async (name: string) => {
+      if (!onSetDailyCommit) return;
+      const saved = commitOf(name);
+      const draft = commitDrafts[name] ?? {};
+      const main = Number(draft.main ?? saved?.main ?? 0);
+      const sub = Number(draft.sub ?? saved?.sub ?? 0);
+      if (!main || !sub) { setCommitError(`${name}さん：主商材と副商材の両方を選んでください。`); return; }
+      setCommitSaving(name);
+      setCommitError('');
+      try {
+        await onSetDailyCommit(name, main, sub);
+        setCommitDrafts(prev => { const next = { ...prev }; delete next[name]; return next; });
+      } catch (err: any) {
+        setCommitError(`${name}さん：${err?.message ?? '保存に失敗しました。'}`);
+      } finally {
+        setCommitSaving(null);
+      }
+    };
+
     /** 全体タスクの対象にできるメンバー(ボットは除く) */
     const taskUsers = localUsers.filter(u => !u.isBot);
     
@@ -756,6 +802,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                             <nav className="-mb-px flex space-x-6" aria-label="Admin Tabs" role="tablist">
                                 <TabButton tab="alerts" label="アラート" count={alerts.length} />
                                 <TabButton tab="users" label="ユーザー管理" />
+                                <TabButton tab="commits" label="当日コミット" />
                                 <TabButton tab="tasks" label="全体タスク" />
                                 <TabButton tab="announcement" label="周知事項" />
                                 <TabButton tab="work_rules" label="稼働ルール" />
@@ -954,6 +1001,16 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                               />
                                                               ボット
                                                           </label>
+                                                          <label className="flex items-center gap-2 cursor-pointer hover:text-[#a8893c]" title="チェックを入れたメンバーは、その日に初めて開いた時に、当日コミット（主商材・副商材）を入れる画面が出ます">
+                                                              <input
+                                                                  type="checkbox"
+                                                                  data-commit-toggle={user.name}
+                                                                  checked={!!user.takesCommit}
+                                                                  onChange={() => handleToggleTakesCommit(user.name)}
+                                                                  className="h-4 w-4 rounded border-slate-300 text-[#a8893c] focus:ring-[#a8893c] focus:ring-offset-1"
+                                                              />
+                                                              コミット取得
+                                                          </label>
                                                         </div>
                                                         <div className="flex items-center gap-1 max-sm:flex-1">
                                                             <button
@@ -1023,6 +1080,98 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                             );
                                         })}
                                     </ul>
+                                </div>
+                            )}
+
+                            {activeTab === 'commits' && (
+                                <div role="tabpanel" aria-labelledby="tab-commits" data-admin-commits>
+                                    {!commitAvailable ? (
+                                        <div className="text-center py-10 text-sm text-slate-500">
+                                            <p>当日コミットは、まだ使えません。</p>
+                                            <p className="mt-1">データベースの更新が必要です（{COMMIT_SQL_FILE} を実行してください）。</p>
+                                        </div>
+                                    ) : commitUsers.length === 0 ? (
+                                        <div className="text-center py-10 text-sm text-slate-500">
+                                            <p>コミットを取るメンバーがいません。</p>
+                                            <p className="mt-1">「ユーザー管理」でメンバーの「コミット取得」にチェックを入れて、保存してください。</p>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <p className="text-xs text-slate-500 mb-3">
+                                                今日（{commitDate}）の当日コミットです。数を選んで「保存」を押すと変わります。
+                                                最初のコミットより多くすると<span className="font-bold text-[#a8893c]">上方修正</span>、少なくすると<span className="font-bold text-[#e60012]">下方修正</span>の扱いになります。
+                                            </p>
+                                            {commitError && <p className="text-sm text-red-600 mb-2" role="alert">{commitError}</p>}
+                                            <ul className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-2">
+                                                {commitUsers.map(user => {
+                                                    const saved = commitOf(user.name);
+                                                    const draft = commitDrafts[user.name] ?? {};
+                                                    const mainValue = draft.main ?? (saved ? String(saved.main) : '');
+                                                    const subValue = draft.sub ?? (saved ? String(saved.sub) : '');
+                                                    const dirty = !!mainValue && !!subValue && (!saved || Number(mainValue) !== saved.main || Number(subValue) !== saved.sub);
+                                                    const revMain = saved ? commitRevision(saved.firstMain, saved.main) : '';
+                                                    const revSub = saved ? commitRevision(saved.firstSub, saved.sub) : '';
+                                                    const revClass = (rev: string) => rev === 'up' ? 'text-[#a8893c] border-[#c2a45a]' : rev === 'down' ? 'text-[#e60012] border-[#e60012]' : 'text-slate-800 border-slate-300';
+                                                    const setDraft = (key: 'main' | 'sub', value: string) =>
+                                                        setCommitDrafts(prev => ({ ...prev, [user.name]: { ...prev[user.name], [key]: value } }));
+                                                    const revNote = (label: string, rev: string, first: number) => rev
+                                                        ? <span className={rev === 'up' ? 'text-[#a8893c] font-bold' : 'text-[#e60012] font-bold'}>{label}{rev === 'up' ? '上方' : '下方'}（最初 {first}）</span>
+                                                        : null;
+                                                    return (
+                                                        <li key={user.name} data-commit-row={user.name} className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch p-2 rounded-md border bg-slate-50 border-slate-200">
+                                                            <div className="min-w-0">
+                                                                <span className="text-[#0193be] text-sm font-medium">{user.name}</span>
+                                                                <span className="block text-xs text-slate-500 mt-0.5">
+                                                                    {!saved ? <span className="font-bold text-red-500">未設定</span> : (
+                                                                        <>
+                                                                            {revNote('主 ', revMain, saved.firstMain)}
+                                                                            {revMain && revSub ? '・' : ''}
+                                                                            {revNote('副 ', revSub, saved.firstSub)}
+                                                                            {!revMain && !revSub && '設定済み'}
+                                                                        </>
+                                                                    )}
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 text-xs text-slate-600">
+                                                                <label className="flex items-center gap-1">
+                                                                    主商材
+                                                                    <select
+                                                                        value={mainValue}
+                                                                        onChange={e => setDraft('main', e.target.value)}
+                                                                        data-commit-main={user.name}
+                                                                        className={`px-2 py-1 border rounded-md text-sm font-bold bg-white focus:ring-[#0193be] focus:border-[#0193be] ${draft.main === undefined ? revClass(revMain) : 'text-slate-800 border-slate-300'}`}
+                                                                    >
+                                                                        <option value="">–</option>
+                                                                        {Array.from({ length: COMMIT_MAIN_MAX }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                                                                    </select>
+                                                                </label>
+                                                                <label className="flex items-center gap-1">
+                                                                    副商材
+                                                                    <select
+                                                                        value={subValue}
+                                                                        onChange={e => setDraft('sub', e.target.value)}
+                                                                        data-commit-sub={user.name}
+                                                                        className={`px-2 py-1 border rounded-md text-sm font-bold bg-white focus:ring-[#0193be] focus:border-[#0193be] ${draft.sub === undefined ? revClass(revSub) : 'text-slate-800 border-slate-300'}`}
+                                                                    >
+                                                                        <option value="">–</option>
+                                                                        {Array.from({ length: COMMIT_SUB_MAX }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                                                                    </select>
+                                                                </label>
+                                                                <button
+                                                                    onClick={() => handleSaveCommit(user.name)}
+                                                                    disabled={!dirty || commitSaving === user.name}
+                                                                    data-commit-save={user.name}
+                                                                    className="bg-[#0193be] text-white font-bold py-1 px-3 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                >
+                                                                    {commitSaving === user.name ? '保存中…' : '保存'}
+                                                                </button>
+                                                            </div>
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
+                                        </>
+                                    )}
                                 </div>
                             )}
 

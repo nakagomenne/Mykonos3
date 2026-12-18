@@ -96,6 +96,8 @@ export interface User {
    * true のメンバーは、全体タスクや、ノートの共有・アナウンスのメンバー一覧に出さない
    */
   isBot?: boolean;
+  /** コミットを取るメンバー。true のメンバーは、その日に初めて開いた時に当日コミットを入れる画面が出る */
+  takesCommit?: boolean;
   isSuperAdmin?: boolean;
   createdAt: string;
   isLoggedInAsAdmin?: boolean;

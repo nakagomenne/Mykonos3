@@ -164,6 +164,20 @@
   .announcement-blink {
     animation: announcement-blink 0.8s step-start infinite;
   }
+  /* 当日コミットが未入力の間、右上の名前を赤く点滅させる */
+  @keyframes commit-name-blink {
+    0%, 49%  { opacity: 1; }
+    50%, 100% { opacity: 0.25; }
+  }
+  .commit-name-blink {
+    color: #ff2d2d !important;
+    font-weight: 800;
+    text-shadow: 0 0 1px #fff, 0 0 6px rgba(255, 255, 255, 0.85);
+    animation: commit-name-blink 1s step-start infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .commit-name-blink { animation: none; }
+  }
 
   /* ────────────────────────────────────────────
      ワイプ（ドロップダウン開閉）
