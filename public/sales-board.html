@@ -368,16 +368,16 @@ html.live .col:has(.nm + .st.ok) .pl.slot::before{background:rgba(194,164,90,.85
 @media (prefers-reduced-motion:reduce){html.live .col:has(.nm + .st.ok) .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
 /* 名前を押した時の詳細には、本日の数字（獲得 / 当日コミット）も出す */
-html.live .col.mo .cnt{display:block;padding:.22em 0;border-bottom:2.5px solid var(--brand);font-size:.9em;font-weight:600;animation:lv-in .22s cubic-bezier(.16,1,.3,1) both}
-html.live .col.mo .cnt::before{content:"本日の獲得 / 当日コミット";display:block;font-size:.75em;font-weight:400;color:var(--mute)}
+html.live .col.mo .cnt{display:block;padding:.25em 0;border-bottom:2.5px solid var(--brand);font-size:1.15em;font-weight:700;line-height:1.35;animation:lv-in .22s cubic-bezier(.16,1,.3,1) both}
+html.live .col.mo .cnt::before{content:"本日の獲得 / 当日コミット";display:block;font-size:.55em;font-weight:400;color:var(--mute)}
 html.live .col .cnt .r{line-height:1.12}
 html.live .col .cnt b{font-size:1.25em;line-height:1}
 html.live .col .hd{cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent;user-select:none}
 html.live .col .hd:focus-visible{outline:none;box-shadow:inset 0 0 0 3px rgba(1,147,190,.35)}
 html.live .col:not(.off) .okm{display:inline-block;margin-left:.35em;padding:0 .6em;border-radius:999px;background:var(--brand);color:#fff;letter-spacing:.05em}
-html.live .col.mo .st{display:block;font-size:.78em;line-height:1.6;animation:lv-in .22s cubic-bezier(.16,1,.3,1) both}
-html.live .col.mo .nm + .st::before{content:"今月の累計 / コミット";display:block;font-size:.85em;color:var(--mute)}
-html.live .col.mo .st .rem{display:inline;margin-left:.5em;color:var(--mute)}
+html.live .col.mo .st{display:block;font-size:1.05em;font-weight:700;line-height:1.4;color:var(--text);animation:lv-in .22s cubic-bezier(.16,1,.3,1) both}
+html.live .col.mo .nm + .st::before{content:"今月の累計 / コミット";display:block;font-size:.6em;font-weight:400;color:var(--mute)}
+/* 残りの件数は出さない（数字を大きく見せる） */
 /* 名前の下の時間ゲージは出さない（自動では閉じないため） */
 html.live .subsum.unused{display:flex;justify-content:center;flex-wrap:wrap;gap:.3em;padding:.4em .35em .5em;font-size:.78em;font-weight:700;color:var(--sub)}
 html.live .plates ~ .subsum{padding-top:.15em}
