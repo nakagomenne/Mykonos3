@@ -936,6 +936,8 @@ html:not(.shot) .col{min-height:11em}</style>
      ライブ画面が表に出ている時だけ lvSeen を進める。裏に回っている間・簡素な画面の間は進めないので、
      ライブに切り替えた時・画面に戻ってきた時・開き直した時に、その間の分がまとめて再生される。 */
   var SEEN_KEY = 'nneLiveSeen';
+  // モードを覚えておく場所。Mykonos の中は別にする（前の版が、選んでいなくても「通常」と書き込んでいたので、それを引き継がないため）
+  var LIVE_KEY = window.NNE_API ? 'nneLiveMk' : 'nneLive';
   function lvLoadSeen(){ try { return JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch (e) { return null; } }
   function lvSaveSeen(){ try { localStorage.setItem(SEEN_KEY, JSON.stringify(lvSeen)); } catch (e) {} }
   // 「2026年12月3日木曜日」→「2026/12/03 (THU)」。読めない形の時は元のまま
@@ -1447,13 +1449,14 @@ html:not(.shot) .col{min-height:11em}</style>
     if (live) { topicTimer = setInterval(lvTopicTick, TOPIC_GAP_MS); setTimeout(lvTopicTick, 5000); }
     if (!live) { lvMonth(false); lvAllOpen(false); }
     $('lv-demo').hidden = IN_APP;
-    try { localStorage.setItem('nneLive', live ? '1' : ''); } catch (e) {}
+    try { localStorage.setItem(LIVE_KEY, live ? '1' : (window.NNE_API ? '0' : '')); } catch (e) {}
     clearInterval(lvTimer); lvTimer = setInterval(loadBoard, live ? LIVE_MS : REFRESH_MS);
     if (live) setTimeout(function(){ lvCatchUp(); lvBand(); }, 400);     // ライブに切り替えた時：見ていない間の分を再生する
   }
   function lvInit(){
     var want = /[?&]mode=live\b/.test(location.search);
-    try { want = want || localStorage.getItem('nneLive') === '1'; } catch (e) {}
+    // Mykonos の中では LIVE が初期値（通常に切り替えた人だけ、次も通常で開く）。元のボードは今までどおり通常が初期値
+    try { var kept = localStorage.getItem(LIVE_KEY); want = want || (window.NNE_API ? kept !== '0' : kept === '1'); } catch (e) { want = want || !!window.NNE_API; }
     $('live').addEventListener('click', function(){ setLive(!live); });
     $('live').addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLive(!live); } });
     $('today-totals').addEventListener('click', lvCardHit);
