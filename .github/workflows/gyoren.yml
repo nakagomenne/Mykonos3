@@ -1,6 +1,7 @@
 # 業連の自動送信：実績ボードの画像を作って、チャットワークへ送る（送るのは Apps Script 側。scripts/gyoren/run.mjs）。
 # 時刻は日本時間：11:30 当日コミット業連／14:00 14時業連／18:00 18時業連／21:30 ラスト業連。
-# GitHub の定時実行は遅れる・抜けることがあるので、各時刻の25分前と10分前の2回起こす（先に起きた方が時刻まで待って送る。同じ日の同じ種類は1回だけ）。
+# 時刻を決めるのは、実績ボードの Apps Script（5分おきのトリガー）。時刻の数分前に、この仕組みを「時刻つき」で呼んでくる。
+# 下の定時実行（各時刻の25分前と10分前）は予備。GitHub の定時実行は遅れる・抜けることがある。どれが先に動いても、同じ日の同じ種類は1回だけ送る。
 # 止める・再開するのは、蓄積用シートのメニュー「実績ボード」→「業連の自動送信を止める／再開する」。
 name: 業連の自動送信
 
@@ -25,6 +26,10 @@ on:
         description: '送らずに確かめるだけ'
         type: boolean
         default: true
+      target:
+        description: '送る時刻（日本時間の HH:MM）。空ならすぐ'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -43,13 +48,14 @@ jobs:
           SCHEDULE: ${{ github.event.schedule }}
           IN_SLOT: ${{ inputs.slot }}
           IN_DRY: ${{ inputs.dry }}
+          IN_TARGET: ${{ inputs.target }}
         run: |
           case "$SCHEDULE" in
             '5 2 * * *'|'20 2 * * *')   SLOT=commit; TARGET=11:30 ;;
             '35 4 * * *'|'50 4 * * *')  SLOT=h14;    TARGET=14:00 ;;
             '35 8 * * *'|'50 8 * * *')  SLOT=h18;    TARGET=18:00 ;;
             '5 12 * * *'|'20 12 * * *') SLOT=last;   TARGET=21:30 ;;
-            *) SLOT="$IN_SLOT"; TARGET= ;;
+            *) SLOT="$IN_SLOT"; TARGET=; if echo "$IN_TARGET" | grep -Eq '^[0-2][0-9]:[0-5][0-9]$'; then TARGET="$IN_TARGET"; fi ;;
           esac
           DRY=0; if [ -z "$SCHEDULE" ] && [ "$IN_DRY" != "false" ]; then DRY=1; fi
           { echo "SLOT=$SLOT"; echo "TARGET=$TARGET"; echo "DRY=$DRY"; } >> "$GITHUB_ENV"
