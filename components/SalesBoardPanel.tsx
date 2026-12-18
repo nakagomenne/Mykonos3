@@ -4,17 +4,30 @@ import React, { useEffect, useRef, useState } from 'react';
 // 画面そのものは public/sales-board.html に置いてあり、ここでは枠に入れて見せる。
 // sales-board.html は「NNE 営業実績ボード」（Apps Script）の画面から作った物で、数字は本番のボードと同じ所から読む。
 const MOVE_MS = 500;   // 開く・閉じる・高さが変わる時のアニメーションの長さ
+// 読み込み中（見出しだけ）の高さの見込み。ロゴを押したら、ボードの知らせを待たずに、この高さへ向けてすぐ開き始める。
+// 前に開いた時の実際の高さを覚えておいて使う。初めての時は、少し低めの見込みにする（低めなら、行き過ぎて戻ることがない）
+const LOADING_H_KEY = 'mykonos.salesBoard.loadingHeight';
+const readLoadingHeight = (): number => {
+  try { const n = Number(window.localStorage.getItem(LOADING_H_KEY)); if (n >= 40 && n <= 240) return n; } catch { /* 使えない時は見込みで */ }
+  return 90;
+};
 
 const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ open, isDarkMode }) => {
   // 開いている間だけボードを読み込む。閉じ終わったら外す（閉じている間に、裏で数字を取り続けないため）
   const [mounted, setMounted] = useState(open);
   // ボードの中身の高さ（sales-board.html が知らせてくる）。箱の高さは、いつもこの数字へ向かって動かす。
-  // 開く時も「0 → 知らせてきた高さ」の1つの動きにする（仮の高さで開いてから合わせ直すと、行き過ぎて戻る動きになる）
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [contentHeight, setContentHeight] = useState(0);
+  const gotFirstRef = useRef(false);   // 開いてから、最初の知らせ（読み込み中の高さ）を受け取ったか
 
   useEffect(() => {
-    if (open) { setMounted(true); return; }
+    if (open) {
+      setMounted(true);
+      gotFirstRef.current = false;
+      // まず高さ0で置き、次の描画で見込みの高さへ動かし始める（知らせを待たない）
+      const id = requestAnimationFrame(() => requestAnimationFrame(() => setContentHeight(h => h || readLoadingHeight())));
+      return () => cancelAnimationFrame(id);
+    }
     const t = window.setTimeout(() => { setMounted(false); setContentHeight(0); }, MOVE_MS);
     return () => window.clearTimeout(t);
   }, [open]);
@@ -25,7 +38,12 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ op
       const d = e.data as { type?: string; height?: number } | null;
       if (d && d.type === 'nne-board-height' && typeof d.height === 'number' && d.height > 0) {
         // 上限は画面の高さの85%（それより長い時は、枠の中で縦に動かす）
-        setContentHeight(Math.min(Math.ceil(d.height), Math.round(window.innerHeight * 0.85)));
+        const h = Math.min(Math.ceil(d.height), Math.round(window.innerHeight * 0.85));
+        if (!gotFirstRef.current) {
+          gotFirstRef.current = true;
+          try { if (h <= 240) window.localStorage.setItem(LOADING_H_KEY, String(h)); } catch { /* 覚えられなくても動く */ }
+        }
+        setContentHeight(h);
       }
     };
     window.addEventListener('message', onMessage);

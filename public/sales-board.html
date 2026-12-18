@@ -501,7 +501,9 @@ html.shot .lv-p,html.shot #lv-toasts,html.shot #lv-demo,html.shot .lv-arrow,html
 <style>#gyoren{display:none!important}
 /* Mykonos の中では小さめに出し、全員の列が横に収まるようにする（画像で保存の時は元の大きさ） */
 html:not(.shot) body{font-size:var(--mk-fs,13px);min-height:0}
-html:not(.shot) .wrap{padding:.6em .8em 1em}</style>
+html:not(.shot) .wrap{padding:.6em .8em 1em}
+/* 列の最低の高さは、枠の高さに連動させない（札が少ない日は、ボードを低く抑える） */
+html:not(.shot) .col{min-height:11em}</style>
 </head>
 <body>
 <header>
