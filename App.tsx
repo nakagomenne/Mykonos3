@@ -4471,7 +4471,7 @@ const App: React.FC = () => {
       {/* 営業実績ボード：ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く */}
       {currentUser && (
         <Suspense fallback={null}>
-          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} />
+          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} dayCommits={dailyCommits.commits} />
         </Suspense>
       )}
       

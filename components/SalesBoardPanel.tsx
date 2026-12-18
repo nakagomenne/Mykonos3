@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { DailyCommit } from '../services/commitService';
 
 // 営業実績ボード（通常／LIVE）。ヘッダーの Mykonos ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く。
 // 画面そのものは public/sales-board.html に置いてあり、ここでは枠に入れて見せる。
@@ -12,7 +13,16 @@ const readLoadingHeight = (): number => {
   return 90;
 };
 
-const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ open, isDarkMode }) => {
+const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommits?: DailyCommit[] }> = ({ open, isDarkMode, dayCommits }) => {
+  // 今日の当日コミットを、ボードに知らせる（ボードは名前で突き合わせて、必達の枠と数字に出す）
+  const dayCommitsRef = useRef(dayCommits);
+  dayCommitsRef.current = dayCommits;
+  const sendDayCommits = useCallback(() => {
+    const target = frameRef.current?.contentWindow;
+    if (!target) return;
+    const commits = (dayCommitsRef.current ?? []).map(c => ({ name: c.userName, main: c.main, sub: c.sub, firstMain: c.firstMain, firstSub: c.firstSub }));
+    target.postMessage({ type: 'nne-day-commits', commits }, window.location.origin);
+  }, []);
   // 開いている間だけボードを読み込む。閉じ終わったら外す（閉じている間に、裏で数字を取り続けないため）
   const [mounted, setMounted] = useState(open);
   // ボードの中身の高さ（sales-board.html が知らせてくる）。箱の高さは、いつもこの数字へ向かって動かす。
@@ -36,6 +46,8 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ op
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.source !== frameRef.current?.contentWindow) return;
       const d = e.data as { type?: string; height?: number } | null;
+      // ボードの準備ができたら、今日の当日コミットを渡す
+      if (d && d.type === 'nne-board-ready') { sendDayCommits(); return; }
       if (d && d.type === 'nne-board-height' && typeof d.height === 'number' && d.height > 0) {
         // 上限は画面の高さの85%（それより長い時は、枠の中で縦に動かす）
         const h = Math.min(Math.ceil(d.height), Math.round(window.innerHeight * 0.85));
@@ -48,7 +60,10 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean }> = ({ op
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, []);
+  }, [sendDayCommits]);
+
+  // 当日コミットが入った・直された時も、開いているボードに渡す
+  useEffect(() => { if (mounted) sendDayCommits(); }, [dayCommits, mounted, sendDayCommits]);
 
   if (!mounted) return null;
   const shown = open && contentHeight > 0;

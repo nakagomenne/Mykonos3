@@ -664,6 +664,7 @@ html:not(.shot) .col{min-height:11em}</style>
     });
   }
   function renderToday(d){
+    lvApplyDay(d);
     var deals = d.todayDeals || {};
     $('today-totals').innerHTML = d.totals.map(function(t){
       return '<div class="td" style="--c:' + COLORS[t.key] + '" role="button" tabindex="0"><span class="k">' + esc(t.key) + '</span><span class="lvlab"><u class="d">本日</u><u class="m">今月</u></span>' +
@@ -1122,6 +1123,33 @@ html:not(.shot) .col{min-height:11em}</style>
     col.appendChild(svg); setTimeout(function(){ svg.remove(); }, 3000);
   }
   /* 当日コミット達成：その更新で新しく「本日達成」になった人を見つけて、金の一周＋きらきらを出す */
+  /* ---- Mykonos で入れた当日コミットを受け取る（Mykonos の中に置いた時だけ） ----
+     Mykonos（外側の画面）が、今日の当日コミットを知らせてくる。名前（空白は無視）で突き合わせて、各メンバーの数字に入れる。
+     main / sub ＝今のコミット、firstMain / firstSub ＝その日に最初に入れたコミット（上方・下方の判定に使う） */
+  var nneDay = null;   // null＝まだ知らせが無い。{ 名前: {main, sub, firstMain, firstSub} }
+  function nneKey(n){ return String(n == null ? '' : n).replace(/[ 　]/g, ''); }
+  function lvApplyDay(d){
+    if (!nneDay || !d || !d.members) return;
+    d.members.forEach(function(m){
+      var c = nneDay[nneKey(m.name)];
+      m.dayMainCommit = c ? c.main : null; m.dayEgCommit = c ? c.sub : null;
+      m.dayMainCommitFirst = c ? c.firstMain : null; m.dayEgCommitFirst = c ? c.firstSub : null;
+    });
+  }
+  if (window.NNE_API && window.parent !== window) {
+    window.addEventListener('message', function(e){
+      if (e.origin !== location.origin || e.source !== window.parent) return;
+      var x = e.data; if (!x || x.type !== 'nne-day-commits' || !Array.isArray(x.commits)) return;
+      var first = !nneDay, map = {};
+      x.commits.forEach(function(c){ if (c && c.name) map[nneKey(c.name)] = { main: Number(c.main), sub: Number(c.sub), firstMain: Number(c.firstMain), firstSub: Number(c.firstSub) }; });
+      if (JSON.stringify(map) === JSON.stringify(nneDay)) return;
+      nneDay = map;
+      if (!lvLast) return;                 // 数字がまだ出ていない時は、出る時に入る
+      if (first) lvDayOk = null;           // 初めて届いた時は、すでに達成している人の「本日達成」を鳴らさない
+      renderBoard(lvLast);
+    });
+    try { window.parent.postMessage({ type: 'nne-board-ready' }, location.origin); } catch (e) {}
+  }
   var lvDayOk = null, lvDayPending = [], GOLD = '#c2a45a';
   // その列で、当日コミットを満たしている商材（主＝1段目、副＝2段目の行に ok が付く）
   function lvDayState(col){
