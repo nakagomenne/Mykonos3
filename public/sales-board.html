@@ -349,21 +349,24 @@ html.live .col .st{display:block;max-height:0;opacity:0;overflow:hidden;font-siz
 html.live .col .offtag .dtag{display:none}
 .col .cnt .r.down i{color:#e60012;font-weight:700}
 /* LIVE：当日コミットは数字で出さず、コミットの数だけ点線の枠（札の置き場）を並べる。獲得すると札で埋まっていく */
-.pl.slot{display:none}
-html:not(.live) .only-slots{display:none}
-html:not(.live) .plates.only-slots + .mini{padding-top:.4em}
 html.live .col .cnt,html.live .col .cnt.none{display:block;max-height:0;opacity:0;overflow:hidden;padding:0;border-bottom:0 solid var(--brand);font-size:1.15em;font-weight:700;line-height:1.35;
   transition:max-height .38s cubic-bezier(.4,0,.2,1),opacity .3s ease,padding .38s cubic-bezier(.4,0,.2,1),border-bottom-width .38s cubic-bezier(.4,0,.2,1)}
-html.live .pl.slot{display:flex;background:none;box-shadow:none;border:3.5px dashed rgba(239,68,68,.26);padding:0}
+/* 必達の枠は、通常モードにも出す。通常は明朝体の「必達」（！なし）、LIVE は手書きの「必達！」 */
+.pl.slot{display:flex;background:none;box-shadow:none;border:3.5px dashed rgba(239,68,68,.26);padding:0;align-items:center;justify-content:center;color:rgba(239,68,68,.45)}
+html:not(.live) .pl.slot::before{content:"必達";font-family:"Yu Mincho","YuMincho","Hiragino Mincho ProN","Noto Serif JP","BIZ UDPMincho","MS PMincho",serif;
+  font-weight:700;font-size:1.7em;letter-spacing:.18em;margin-right:-.18em;line-height:1}
+html:not(.live) .mini .pl.slot::before{font-size:1.25em}
+html:not(.live) .col:has(.nm + .st.ok) .pl.slot{color:rgba(194,164,90,.9)}
+html:not(.live) .col .pl.slot.up{color:#b8962e}
+html:not(.live) .col .pl.slot.down{color:#e60012}
 /* 「必達！」は「たぬき油性マジック」の字形（3文字の形を画像として埋め込み、グレーで塗る） */
-html.live .pl.slot{align-items:center;justify-content:center}
 html.live .pl.slot::before{content:"";display:block;width:78%;max-height:72%;aspect-ratio:2373 / 872;background:rgba(239,68,68,.28);
   -webkit-mask:var(--hittatsu) center / contain no-repeat;mask:var(--hittatsu) center / contain no-repeat}
-html.live .mini .pl.slot{border-width:2.5px}
+.mini .pl.slot{border-width:2.5px}
 html.live .mini .pl.slot::before{width:82%}
-html.live .plates + .plates.only-slots,html.live .mini + .plates.only-slots{padding-top:0}
-html.live .mini + .mini.only-slots{margin-top:-.25em}
-html.live .hd + .mini.only-slots,html.live .cnt + .mini.only-slots{padding-top:.4em}
+.plates + .plates.only-slots,.mini + .plates.only-slots{padding-top:0}
+.mini + .mini.only-slots{margin-top:-.25em}
+.hd + .mini.only-slots,.cnt + .mini.only-slots{padding-top:.4em}
 /* 当日の主商材コミットを達成した人は、その日のあいだ、名前の外枠が金（1段目＝主の行に ok が付いている列） */
 html.live .col:not(.off):has(.cnt .r:first-child.ok) .hd{box-shadow:inset 0 0 0 3px #c2a45a,inset 0 0 10px rgba(194,164,90,.35);border-bottom-color:#c2a45a}
 /* 当日達成済みの商材の OK は、札の光も金 */
@@ -375,12 +378,12 @@ html.live .col:not(.off):has(.cnt .r:first-child.ok) .hd{box-shadow:inset 0 0 0 
 @keyframes lv-name-shine{0%,72%{background-position:100% 0}100%{background-position:0% 0}}   /* 位置は 0〜100% の中で動かす（外へ出すと、金の地が文字の一部に届かず、名前が途切れて見える） */
 html.live .col:has(.nm + .st.ok) .nm{color:#a8893c;background:linear-gradient(100deg,#a8893c 0%,#a8893c 42%,#fff3c4 50%,#a8893c 58%,#a8893c 100%) 100% 0 / 300% 100% no-repeat #a8893c;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lv-name-shine 6s linear infinite}
-html.live .col:has(.nm + .st.ok) .pl.slot{border-color:rgba(194,164,90,.75)}
+.col:has(.nm + .st.ok) .pl.slot{border-color:rgba(194,164,90,.75)}
 html.live .col:has(.nm + .st.ok) .pl.slot::before{background:rgba(194,164,90,.85)}
 /* 当日コミットを修正した商材の必達の枠：上方＝金、下方＝真っ赤（月間達成の金より、こちらを優先する） */
-html.live .col .pl.slot.up{border-color:#c2a45a}
+.col .pl.slot.up{border-color:#c2a45a}
 html.live .col .pl.slot.up::before{background:#c2a45a}
-html.live .col .pl.slot.down{border-color:#e60012}
+.col .pl.slot.down{border-color:#e60012}
 html.live .col .pl.slot.down::before{background:#e60012}
 @media (prefers-reduced-motion:reduce){html.live .col:has(.nm + .st.ok) .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
