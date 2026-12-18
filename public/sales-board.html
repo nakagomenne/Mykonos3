@@ -1665,8 +1665,11 @@ html:not(.shot) .wrap{padding:.6em .8em 1em}</style>
     var h = Math.ceil(document.body.getBoundingClientRect().height); if (!h || h === lastH) return; lastH = h;
     try { if (window.parent !== window) window.parent.postMessage({ type: "nne-board-height", height: h }, location.origin); } catch (e) {}
   }
-  if (window.ResizeObserver) new ResizeObserver(tell).observe(document.body);
-  tell();
+  // 高さが続けて変わる間（数字が出る → 文字の大きさを合わせる → 件数を合わせる）は待ち、落ち着いた高さを1回だけ知らせる
+  var tellT = 0;
+  function tellSoon(){ clearTimeout(tellT); tellT = setTimeout(tell, 120); }
+  if (window.ResizeObserver) new ResizeObserver(tellSoon).observe(document.body);
+  tellSoon();
 })();
 </script>
 </body>
