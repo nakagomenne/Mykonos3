@@ -473,7 +473,15 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     const [commitError, setCommitError] = useState('');
     useEffect(() => { if (!isOpen) { setCommitDrafts({}); setCommitError(''); } }, [isOpen, commitDate]);
     /** 保存済みの「コミット取得」のメンバー(ボットは除く) */
-    const commitUsers = users.filter(u => u.takesCommit && !u.isBot);
+    /** 今日は非稼働か(全体タスクの「本日非稼働」と同じ決め方：今日が非稼働日、または稼働ステータスが「非稼働」) */
+    const isOffToday = (u: User) => (u.nonWorkingDays || []).includes(commitDate) || u.availabilityStatus === '非稼働';
+    // 稼働のメンバーを上、非稼働のメンバーを下に並べる(それぞれの中は元の並びのまま)
+    const commitUsers = users
+      .filter(u => u.takesCommit && !u.isBot)
+      .map((u, i) => ({ u, i, off: isOffToday(u) }))
+      .sort((a, b) => Number(a.off) - Number(b.off) || a.i - b.i)
+      .map(x => x.u);
+    const commitWorkingCount = commitUsers.filter(u => !isOffToday(u)).length;
     const commitOf = (name: string) => dailyCommits.find(c => c.userName === name && c.date === commitDate);
     const handleSaveCommit = async (name: string) => {
       if (!onSetDailyCommit) return;
@@ -1118,10 +1126,14 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                 今日（{commitDate}）の当日コミットです。数を選んで「保存」を押すと変わります。
                                                 最初のコミットより多くすると<span className="font-bold text-[#a8893c]">上方修正</span>、少なくすると<span className="font-bold text-[#e60012]">下方修正</span>の扱いになります。
                                             </p>
+                                            <p className="text-xs text-slate-600 mb-2" data-commit-counts>
+                                                本日 稼働 <span className="font-bold text-emerald-600">{commitWorkingCount}</span> 人／非稼働 <span className="font-bold text-slate-500">{commitUsers.length - commitWorkingCount}</span> 人
+                                            </p>
                                             {commitError && <p className="text-sm text-red-600 mb-2" role="alert">{commitError}</p>}
                                             <ul className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-2">
                                                 {commitUsers.map(user => {
                                                     const saved = commitOf(user.name);
+                                                    const off = isOffToday(user);
                                                     const draft = commitDrafts[user.name] ?? {};
                                                     const mainValue = draft.main ?? (saved ? String(saved.main) : '');
                                                     const subValue = draft.sub ?? (saved ? String(saved.sub) : '');
@@ -1135,11 +1147,15 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                         ? <span className={rev === 'up' ? 'text-[#a8893c] font-bold' : 'text-[#e60012] font-bold'}>{label}{rev === 'up' ? '上方' : '下方'}（最初 {first}）</span>
                                                         : null;
                                                     return (
-                                                        <li key={user.name} data-commit-row={user.name} className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch p-2 rounded-md border bg-slate-50 border-slate-200">
+                                                        <li key={user.name} data-commit-row={user.name} data-commit-off={off ? 'true' : 'false'} className={`flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch p-2 rounded-md border ${off ? 'bg-slate-100 border-slate-200' : 'bg-slate-50 border-slate-200'}`}>
                                                             <div className="min-w-0">
-                                                                <span className="text-[#0193be] text-sm font-medium">{user.name}</span>
+                                                                <span
+                                                                    className={`inline-block align-middle mr-2 px-1.5 py-0.5 rounded text-[11px] font-bold ${off ? 'bg-slate-300 text-slate-600' : 'bg-emerald-100 text-emerald-700'}`}
+                                                                    title={off ? '今日は非稼働（非稼働日、または稼働ステータスが「非稼働」）' : '今日は稼働'}
+                                                                >{off ? '非稼働' : '稼働'}</span>
+                                                                <span className={`text-sm font-medium align-middle ${off ? 'text-slate-500' : 'text-[#0193be]'}`}>{user.name}</span>
                                                                 <span className="block text-xs text-slate-500 mt-0.5">
-                                                                    {!saved ? <span className="font-bold text-red-500">未設定</span> : (
+                                                                    {!saved ? <span className={off ? 'text-slate-400' : 'font-bold text-red-500'}>未設定</span> : (
                                                                         <>
                                                                             {revNote('主 ', revMain, saved.firstMain)}
                                                                             {revMain && revSub ? '・' : ''}
