@@ -339,6 +339,12 @@ html.live .col .st{display:none}
 .col .cnt .r.ok b,.col .cnt .r.ok i{color:var(--brand)}
 /* 当日コミットの上方・下方修正：コミットの数字の色を変える（通常でも LIVE でも）。上方＝金、下方＝真っ赤 */
 .col .cnt .r.up i{color:#b8962e;font-weight:700}
+/* 通常モード：主商材の当日コミット達成の印（非稼動の印と同じ幅・高さ・文字の大きさ）。LIVE では出さない（順位を出す所なので） */
+.col .offtag .dtag{display:block;color:#fff}
+.col .offtag .dtag.down{background:#e60012}
+.col .offtag .dtag.even{background:var(--brand)}
+.col .offtag .dtag.up{background:#b8962e}
+html.live .col .offtag .dtag{display:none}
 .col .cnt .r.down i{color:#e60012;font-weight:700}
 /* LIVE：当日コミットは数字で出さず、コミットの数だけ点線の枠（札の置き場）を並べる。獲得すると札で埋まっていく */
 .pl.slot{display:none}
@@ -632,6 +638,14 @@ html:not(.shot) .col{min-height:11em}</style>
     var a = Number(first), b = Number(cur); if (isNaN(a) || isNaN(b) || a === b) return '';
     return b > a ? 'up' : 'down';
   }
+  // 通常モードの、名前の上の帯（非稼動の印が出る所）：主商材の当日コミットを達成したら、達成の印を出す。
+  // 下方修正して達成＝「下方達成」（赤）、修正なしで達成＝「コミット達成」（青）、上方修正して達成＝「上方達成」（金）
+  function dayTag(m, nMain){
+    var c = Number(m.dayMainCommit);
+    if (m.dayMainCommit == null || m.dayMainCommit === '' || !(c > 0) || nMain < c) return '';
+    var rev = dayRev(m.dayMainCommitFirst, m.dayMainCommit);
+    return '<span class="dtag ' + (rev || 'even') + '">' + (rev === 'down' ? '下方達成' : rev === 'up' ? '上方達成' : 'コミット達成') + '</span>';
+  }
   function dayPlates(cls, arr, c, rev){
     var need = Math.max(0, Math.min(12, (Number(c) || 0) - arr.length)), sl = '', i;
     if (!arr.length && !need) return '';
@@ -710,7 +724,7 @@ html:not(.shot) .col{min-height:11em}</style>
         '<div class="st' + okCls(m.kaisen + m.mizu, m.mainCommit) + '">主 <b>' + fmt(m.kaisen + m.mizu) + '</b>/' + fmt(m.mainCommit) + remTxt(m.kaisen + m.mizu, m.mainCommit) + '</div>' +
         '<div class="st' + okCls(m.denki + m.gas, m.egCommit) + '">副 <b>' + fmt(m.denki + m.gas) + '</b>/' + fmt(m.egCommit) + remTxt(m.denki + m.gas, m.egCommit) + '</div>';
       var isOff = isOffName(m.name);
-      return '<div class="col' + (isOff ? ' off' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + (m.kaisen != null && (okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit)) ? '<span class="okm">達成</span>' : '')) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
+      return '<div class="col' + (isOff ? ' off' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + (m.kaisen != null && (okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit)) ? '<span class="okm">達成</span>' : '') + dayTag(m, big.length)) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
         dayCnt(m, big.length, small.length, list.length) +
         dayPlates('plates', big.map(plate), m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit)) +
         dayPlates('mini', small.map(plate), m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit)) + '</div>';
