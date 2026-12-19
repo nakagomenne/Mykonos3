@@ -457,7 +457,7 @@ html.live .col:not(.off):has(.cnt .r:first-child.ok.down) .hd{box-shadow:inset 0
 /* 月間の主商材コミットを達成した人（名前のすぐ下の「主」の行に ok が付いている列）：
    名前の文字が金になり、定期的に光が走る（＋JS が数秒おきに星をまたたかせる）。必達の枠と文字も金になる */
 @keyframes lv-name-shine{0%,72%{background-position:100% 0}100%{background-position:0% 0}}   /* 位置は 0〜100% の中で動かす（外へ出すと、金の地が文字の一部に届かず、名前が途切れて見える） */
-html.live .col:has(.nm + .st.ok) .nm{color:#a8893c;background:linear-gradient(100deg,#a8893c 0%,#a8893c 42%,#fff3c4 50%,#a8893c 58%,#a8893c 100%) 100% 0 / 300% 100% no-repeat #a8893c;
+html.live .col.mok .nm{color:#a8893c;background:linear-gradient(100deg,#a8893c 0%,#a8893c 42%,#fff3c4 50%,#a8893c 58%,#a8893c 100%) 100% 0 / 300% 100% no-repeat #a8893c;
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lv-name-shine 6s linear infinite}
 .col:has(.nm + .st.ok) .pl.slot{border-color:rgba(194,164,90,.75)}
 html.live .col:has(.nm + .st.ok) .pl.slot::before{background:rgba(194,164,90,.85)}
@@ -487,7 +487,7 @@ html.live .col:not(.off):has(.cnt .r:first-child.ok.up) .hd::after{content:"";po
   50%{box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 0 0 5px var(--rbc,#9a86ea),0 0 14px 5px color-mix(in srgb,var(--rbc,#9a86ea) 60%,transparent)}}
 .pl.lv-new.gold{animation:lv-pop .6s cubic-bezier(.36,.07,.19,.97) both,lv-glow-pl-gold 1.2s ease-in-out var(--sync,.5s) 5,lv-rbc 2.4s linear infinite}
 /* 月間の主商材コミットを達成した人の名前 */
-html.live .col:has(.nm + .st.ok) .nm{color:#9a86ea;background:var(--rb) 0 0 / 200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lv-rainbow-t 9s linear infinite}
+html.live .col.mok .nm{color:#9a86ea;background:var(--rb) 0 0 / 200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lv-rainbow-t 5s linear infinite}
 /* 必達の枠（月間達成の人・上方修正した商材）。下方修正の赤は、そのまま優先する */
 .col:has(.nm + .st.ok) .pl.slot:not(.down),.col .pl.slot.up{border-color:var(--rbc,#9a86ea);animation:lv-rbc 9s linear infinite}
 html.live .col:has(.nm + .st.ok) .pl.slot:not(.down)::before,html.live .col .pl.slot.up::before{background:var(--rb) 0 0 / 200% 100%;animation:lv-rainbow-t 9s linear infinite}
@@ -508,7 +508,7 @@ html:not(.live) .col:has(.nm + .st.ok) .pl.slot.down{color:#e60012}
 /* お知らせ（本日達成など）の見出しの札：1枚ずつ虹色 */
 .rb .fc.lb:nth-child(7n+1){--c:#f58aa5}.rb .fc.lb:nth-child(7n+2){--c:#f3a96a}.rb .fc.lb:nth-child(7n+3){--c:#d8b84a}.rb .fc.lb:nth-child(7n+4){--c:#5fc592}
 .rb .fc.lb:nth-child(7n+5){--c:#5aaee8}.rb .fc.lb:nth-child(7n+6){--c:#9a86ea}.rb .fc.lb:nth-child(7n){--c:#e27cc4}
-@media (prefers-reduced-motion:reduce){html.live .col:has(.nm + .st.ok) .nm{animation:none}}
+@media (prefers-reduced-motion:reduce){html.live .col.mok .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
 /* 名前を押した時の詳細には、本日の数字（獲得 / 当日コミット）も出す */
 html.live .col.mo .cnt,html.live .col.mo .cnt.none{max-height:4.4em;opacity:1;padding:.25em 0;border-bottom-width:2.5px}
@@ -517,7 +517,6 @@ html.live .col .cnt .r{line-height:1.12}
 html.live .col .cnt b{font-size:1.25em;line-height:1}
 html.live .col .hd{cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent;user-select:none}
 html.live .col .hd:focus-visible{outline:none;box-shadow:inset 0 0 0 3px rgba(1,147,190,.35)}
-html.live .col:not(.off) .okm{display:inline-block;margin-left:.35em;padding:0 .6em;border-radius:999px;background:var(--brand);color:#fff;letter-spacing:.05em}
 html.live .col.mo .st{max-height:1.5em;opacity:1}
 .lv-noanim .col .st,.lv-noanim .col .cnt,.lv-noanim .col .cnt.none{transition:none!important}   /* 描き直しの直後だけ：開いたカードを、動きなしで開いた形に戻す */
 html.live .col.mo .nm + .st{max-height:2.45em}   /* 1行目は、小さい見出しの分だけ高い */
@@ -877,7 +876,8 @@ html:not(.shot) .col{min-height:11em}</style>
         '<div class="st' + okCls(m.kaisen + m.mizu, m.mainCommit) + '">主 <b>' + fmt(m.kaisen + m.mizu) + '</b>/' + fmt(m.mainCommit) + remTxt(m.kaisen + m.mizu, m.mainCommit) + '</div>' +
         '<div class="st' + okCls(m.denki + m.gas, m.egCommit) + '">副 <b>' + fmt(m.denki + m.gas) + '</b>/' + fmt(m.egCommit) + remTxt(m.denki + m.gas, m.egCommit) + '</div>';
       var isOff = isOffName(m.name);
-      return '<div class="col' + (isOff ? ' off' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + (m.kaisen != null && (okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit)) ? '<span class="okm">達成</span>' : '') + dayTag(m, big.length)) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
+      var mok = m.kaisen != null && !!(okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit));   // 月間コミット（主か副）を達成した人：名前を虹色のきらきらにする
+      return '<div class="col' + (isOff ? ' off' : '') + (mok ? ' mok' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + dayTag(m, big.length)) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
         dayCnt(m, big.length, small.length, list.length) +
         dayPlates('plates', big.map(plate), m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit), m.dayMainCommitFirst) +
         dayPlates('mini', small.map(plate), m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit), m.dayEgCommitFirst) + '</div>';
@@ -1398,19 +1398,19 @@ html:not(.shot) .col{min-height:11em}</style>
         '--dl': (wait + (i / N) * span * .5 + Math.random() * span * .5) + 's', '--t': (.7 + Math.random() * .5) + 's', '--tw': RB[i % RB.length] }).textContent = i % 3 ? '✦' : '✧';
     }
   }
-  // 月間の主商材コミット達成者の名前に、数秒おきに星をまたたかせる（見えている列だけ）
+  // 月間コミット（主か副）を達成した人の名前に、星をずっとまたたかせる（見えている列だけ。1.2秒ごとに少しずつ出して、途切れないようにする）
   function lvNameSparkle(){
     if (!live || document.hidden || REDUCE) return;
     var wr = $('wb').getBoundingClientRect();
     lvCols().forEach(function(c){
-      var nm = c.querySelector('.nm'), st = nm && nm.nextElementSibling;
-      if (!st || !st.classList.contains('st') || !st.classList.contains('ok')) return;
+      if (!c.classList.contains('mok')) return;
+      var nm = c.querySelector('.nm'); if (!nm) return;
       var g = document.createRange(); g.selectNodeContents(nm); var r = g.getBoundingClientRect();
       if (r.right < wr.left || r.left > wr.right || !r.width) return;
-      lvTwinkles({ left: r.left - 4, right: r.right + 4, top: r.top + 2, bottom: r.bottom - 2, width: r.width + 8, height: r.height - 4 }, 6, 1.4, 8, .05);
+      lvTwinkles({ left: r.left - 4, right: r.right + 4, top: r.top + 2, bottom: r.bottom - 2, width: r.width + 8, height: r.height - 4 }, 4, 2.4, 8, .05);
     });
   }
-  setInterval(lvNameSparkle, 4000);
+  setInterval(lvNameSparkle, 1200);
   // 当日の主商材コミットの達成のしかた（名前の枠の色）：'even'＝青、'up'＝金、'down'＝赤、''＝未達
   function lvDayKind(col){
     var r = col && !col.classList.contains('off') && col.querySelector('.cnt .r');
