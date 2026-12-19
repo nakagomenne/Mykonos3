@@ -107,6 +107,8 @@ async function main() {
   if (target) {
     const left = msUntil(target);
     if (left < -MAX_LATE_MIN * 60000) { log(`起きるのが ${Math.round(-left / 60000)} 分遅れたので、この回は送りません`); return; }
+    // 日付が変わってから起きた時（前の日の分が大きく遅れた時）は、今日の時刻まで待たずに終わる
+    if (left > 45 * 60000) { log(`時刻まで ${Math.round(left / 60000)} 分もあるので、この回は送りません（遅れて起きた回）`); return; }
     // 早く起きた時：まず送る必要があるかを確かめ、要らなければ待たずに終わる
     const first = await call('plan');
     if (!first.ok) throw new Error(first.error || 'plan に失敗');
@@ -115,6 +117,7 @@ async function main() {
     if (wait > 0) { log(`${target} まで ${Math.round(wait / 1000)} 秒待ちます`); await sleep(wait); }
   }
   const plan = await call('plan');           // 作る直前のデータで作る
+  if (plan.clock) log('時刻の役：' + JSON.stringify(plan.clock));   // 名前や数字は入っていない
   if (!plan.ok) throw new Error(plan.error || 'plan に失敗');
   if (!plan.go) { log(`送りません：${plan.reason}`); return; }
   let shot = await shoot(plan, 2);
