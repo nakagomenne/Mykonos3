@@ -671,7 +671,7 @@ html:not(.shot) .col{min-height:11em}</style>
     </div>
 </header>
 <div id="lv-toasts" aria-live="polite"></div>
-<div id="lv-demo" hidden><b>見本で動きを試す</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">コミット達成</button><button type="button" id="lv-d4">本日達成</button><button type="button" id="lv-d5">上方達成</button></div>
+<div id="lv-demo" hidden><b>動きを試す（数字は保存されません）</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">月間達成</button><button type="button" id="lv-d4">当日コミット達成</button><button type="button" id="lv-d5">当日上方達成</button></div>
 <div class="wrap">
   <div id="note" class="note" hidden></div>
 
@@ -1034,6 +1034,7 @@ html:not(.shot) .col{min-height:11em}</style>
      画面を開いた直後と、ライブに切り替えた直後は比べる相手が無いので、演出は出ない。 */
   var LIVE_MS = 30 * 1000;      // ライブ画面での更新の間隔
   var live = false, lvSeen = null, lvCur = null, lvLast = null, demoData = null, lvTimer = null;
+  var DEMO_ON = location.hostname.indexOf('-git-preview-') >= 0 || /[?&]demo(=|&|$)/.test(location.search);
   var IN_APP = !!(window.google && google.script && google.script.run) || !!window.NNE_API;   // 本番の数字で動いている時（見本ボタンを出さない）
   var REDUCE = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   var EASE = 'cubic-bezier(0.22,1,0.36,1)';
@@ -1735,7 +1736,9 @@ html:not(.shot) .col{min-height:11em}</style>
     clearInterval(topicTimer); topicTimer = null;
     if (live) { topicTimer = setInterval(lvTopicTick, TOPIC_GAP_MS); setTimeout(lvTopicTick, 5000); }
     if (!live) { lvMonth(false); lvAllOpen(false); }
-    $('lv-demo').hidden = IN_APP;
+    // 見本ボタン：本番の数字で動いている時は出さない。ただし、プレビュー（確認用のアドレス）と、アドレスの最後に ?demo を付けた時は、動きを試せるように出す。
+    // ボタンで足した実績は、その画面の中だけの見せかけ（保存しない。次の更新で本当の数字に戻る）
+    $('lv-demo').hidden = IN_APP && !DEMO_ON;
     try { localStorage.setItem(LIVE_KEY, live ? '1' : (window.NNE_API ? '0' : '')); } catch (e) {}
     clearInterval(lvTimer); lvTimer = setInterval(loadBoard, live ? LIVE_MS : REFRESH_MS);
     if (live) setTimeout(function(){ lvCatchUp(); lvBand(); }, 400);     // ライブに切り替えた時：見ていない間の分を再生する
