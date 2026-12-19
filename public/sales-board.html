@@ -1143,8 +1143,16 @@ html:not(.shot) .col{min-height:11em}</style>
     // 同率（上位10人の中で、主商材の件数が並んでいる）
     var groups = {}, keys = [];
     rows.forEach(function(x){ if (!x.off && x.r <= 10 && x.main > 0) { if (!groups[x.main]) { groups[x.main] = []; keys.push(x.main); } groups[x.main].push(x); } });
+    // 主商材が並んだ人たちは、副商材の件数の差も載せる（2人なら「副商材◯件差」、3人以上なら一番多い人と少ない人の差）。
+    // 副商材まで同じ人たちは「完全同率」として出す（3人以上のうち一部だけが副商材まで同じ時は、その人たちの分も出す）
     keys.filter(function(k){ return groups[k].length >= 2; }).slice(0, 3).forEach(function(k){
-      add('同率', groups[k].map(san).join('・') + ' ' + fmt(k) + '件');
+      var g = groups[k], subs = g.map(function(x){ return x.sub; });
+      var hi = Math.max.apply(null, subs), lo = Math.min.apply(null, subs);
+      if (hi === lo) { add('完全同率', g.map(san).join('・') + ' 主' + fmt(k) + '件 副' + fmt(hi) + '件'); return; }
+      add('同率', g.map(san).join('・') + ' ' + fmt(k) + '件 副商材' + (g.length > 2 ? '最大' : '') + fmt(hi - lo) + '件差');
+      var same = {}, order = [];
+      g.forEach(function(x){ if (!same[x.sub]) { same[x.sub] = []; order.push(x.sub); } same[x.sub].push(x); });
+      order.forEach(function(v){ if (same[v].length >= 2) add('完全同率', same[v].map(san).join('・') + ' 主' + fmt(k) + '件 副' + fmt(v) + '件'); });
     });
     // 接戦（すぐ上の人まであと1件。主商材を10件以上獲得している人同士なら、あと3件以内まで出す）
     var close = 0;
@@ -1445,7 +1453,7 @@ html:not(.shot) .col{min-height:11em}</style>
   var flapQ = [], flapBusy = false, flapTick = null, flapN = 0, flapF = 0, flapCur = null;
   // お知らせが無い時に、話題（競争の状況）を1つずつ順番に流す
   var TOPIC_GAP_MS = 20000, TOPIC_HOLD_MS = 6000, topicAt = 0, topicTimer = null;
-  var TOPIC_COLOR = { '首位交代': '#f59e0b', '首位': '#f59e0b', '達成': '#0193be', 'リーチ': '#ef4444', '同率': '#8b5cf6', '接戦': '#f97316',
+  var TOPIC_COLOR = { '首位交代': '#f59e0b', '首位': '#f59e0b', '達成': '#0193be', 'リーチ': '#ef4444', '同率': '#8b5cf6', '完全同率': '#8b5cf6', '接戦': '#f97316',
     '逆転': '#10b981', '浮上': '#10b981', '本日トップ': '#0193be', 'チーム': '#64748b', '本日': '#64748b' };
   function lvTopicTick(){
     if (!live || flapBusy || document.hidden || !lvLast) return;
