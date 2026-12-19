@@ -328,6 +328,19 @@ html.live .col.lv-done{z-index:4}
 #lv-glory span{display:block;font-size:clamp(13px,2.1vw,30px);color:#fff}
 html.shot .lv-shine,html.shot .lv-aura,html.shot #lv-glory{display:none!important}
 @media (prefers-reduced-motion:reduce){.col.lv-done .hd{animation:none}}
+/* ===== 当日の達成の瞬間（月間達成 ＞＞＞ 当日上方達成 ＞ 当日コミット達成 の順に豪華） =====
+   当日コミット達成＝青＋きらきら：名前の枠が青く強く光る（4回）。当日上方達成＝虹色＋きらきら：名前の枠が虹色に光る（5回）。
+   どちらも名前の地の色は変えない（地まで虹色で塗るのは、月間達成だけ） */
+@keyframes lv-day-blue{0%,100%{box-shadow:inset 0 0 0 3px var(--brand),0 0 0 0 rgba(1,147,190,0)}
+  50%{box-shadow:inset 0 0 0 3px #7fdcff,0 0 0 2px #fff,0 0 22px 7px rgba(76,196,234,.95),0 0 46px 14px rgba(1,147,190,.5)}}
+@keyframes lv-day-rb{0%,100%{box-shadow:inset 0 0 10px rgba(205,184,255,.45),0 0 0 0 transparent}
+  50%{box-shadow:inset 0 0 12px rgba(255,255,255,.7),0 0 0 2.5px #fff,0 0 26px 9px var(--rbc,#9a86ea),0 0 58px 18px color-mix(in srgb,var(--rbc,#9a86ea) 62%,transparent)}}
+html.live .col.lv-day-even,html.live .col.lv-day-up{z-index:3}
+.col.lv-day-even .hd{animation:lv-day-blue 1.1s ease-in-out 4}
+.col.lv-day-up .hd{animation:lv-day-rb 1.1s ease-in-out 5,lv-rbc 2.2s linear infinite}
+/* きらきら降る星（上方達成は画面いっぱいに虹色、コミット達成は名前のまわりに青） */
+.lv-starfall{font-size:16px;text-shadow:0 0 5px currentColor,0 0 12px currentColor;animation:lv-fall var(--t,2.4s) cubic-bezier(.25,.46,.45,.94) forwards}
+@media (prefers-reduced-motion:reduce){.col.lv-day-even .hd,.col.lv-day-up .hd{animation:none}}
 /* 札の光は、隣の列の下に隠れないよう、その列を手前に出す。光の広がりは列の幅に収まる程度にする */
 .col{position:relative}
 .col:has(.lv-new){z-index:2}
@@ -658,7 +671,7 @@ html:not(.shot) .col{min-height:11em}</style>
     </div>
 </header>
 <div id="lv-toasts" aria-live="polite"></div>
-<div id="lv-demo" hidden><b>見本で動きを試す</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">コミット達成</button><button type="button" id="lv-d4">本日達成</button></div>
+<div id="lv-demo" hidden><b>見本で動きを試す</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">コミット達成</button><button type="button" id="lv-d4">本日達成</button><button type="button" id="lv-d5">上方達成</button></div>
 <div class="wrap">
   <div id="note" class="note" hidden></div>
 
@@ -1408,11 +1421,48 @@ html:not(.shot) .col{min-height:11em}</style>
     });
   }
   setTimeout(function(){ lvDaySparkle(); setInterval(lvDaySparkle, 4000); }, 2000);
+  var lvDemoUp = false, BLUES = ['#e6f8ff', '#7fdcff', '#4cc4ea', '#0193be'];
+  // 星が立ちのぼる（x, y から上へ。n 個、横の広がり r）
+  function lvSparkUp(x, y, n, r, colors, size){
+    if (REDUCE) return;
+    for (var i = 0; i < n; i++) lvPart('lv-rise', x, y, { color: colors[i % colors.length], fontSize: ((size || 13) + Math.random() * (size || 13)) + 'px', textShadow: '0 0 6px currentColor',
+      '--sx': ((i / (n - 1) - .5) * r * 1.3) + 'px', '--dy': -(r * (.55 + Math.random() * .7)) + 'px', '--dr': (Math.random() * 180 - 90) + 'deg',
+      '--dl': (Math.random() * .45) + 's', '--t': (.9 + Math.random() * .5) + 's' }).textContent = i % 2 ? '✦' : '✧';
+  }
+  // 星が降る（x1〜x2 の幅で、y0 から fall の高さだけ落ちる）
+  function lvStarRain(n, colors, x1, x2, y0, fall){
+    if (REDUCE) return;
+    for (var i = 0; i < n; i++) (function(i){
+      setTimeout(function(){
+        lvPart('lv-starfall', x1 + Math.random() * (x2 - x1), y0, { color: colors[i % colors.length], fontSize: (12 + Math.random() * 14) + 'px', '--dx': (Math.random() * 80 - 40) + 'px',
+          '--dy': (fall * (.6 + Math.random() * .4)) + 'px', '--dr': (Math.random() * 360 - 180) + 'deg', '--t': (1.7 + Math.random() * 1.1) + 's' }).textContent = i % 3 ? '✦' : '✧';
+      }, Math.random() * 900);
+    })(i);
+  }
+  /* 当日の達成の瞬間。達成した商材の行（主か副）の修正のしかたで、演出を分ける。
+     当日コミット達成（修正なし）＝青＋きらきら：青い光が一周、名前の枠が青く光る、青い星がまたたき・立ちのぼり・名前のまわりに降る、青い波紋。
+     当日上方達成＝虹色＋きらきら：虹色の光が二周、名前の枠が虹色に光る、虹色の星が多めにまたたき・二度立ちのぼり・画面いっぱいに降る、虹色の波紋。
+     下方達成は、今までどおり控えめ（光の一周とお知らせだけ）。クラッカーと中央の帯は、月間達成だけ */
   function lvDayFx(x){
     var col = lvCol(x.name); if (!col || !live) return;
-    lvLap(col, 'gold');
-    lvToast('<small>本日達成</small>' + esc(x.name) + '　' + x.what, 'rainbow', true);
-    var hd = col.querySelector('.hd'), k = lvDayKind(col); if (hd && k !== 'down') lvTwinkles(hd.getBoundingClientRect(), 16, 2.3, 10, .15, k === 'even' ? 'blue' : '');
+    var hd = col.querySelector('.hd'), rows = col.querySelectorAll('.cnt .r'), row = x.what.indexOf('主') >= 0 ? rows[0] : rows[1];
+    var k = row && row.classList.contains('up') ? 'up' : (row && row.classList.contains('down') ? 'down' : 'even');
+    if (k === 'down' || !hd) { lvLap(col, 'gold'); lvToast('<small>本日達成</small>' + esc(x.name) + '　' + x.what, 'rainbow', true); return; }
+    var up = k === 'up', cls = up ? 'lv-day-up' : 'lv-day-even', r = hd.getBoundingClientRect(), c = lvCenter(hd), cols = up ? RB : BLUES, i, sh;
+    col.classList.add(cls); setTimeout(function(){ col.classList.remove(cls); }, up ? 5600 : 4500);
+    lvLap(col, up ? 'gold' : ''); if (up) setTimeout(function(){ if (col.isConnected) lvLap(col, 'gold'); }, 1500);
+    lvTwinkles(r, up ? 30 : 20, up ? 3.4 : 2.6, up ? 13 : 11, .1, up ? '' : 'blue');
+    if (!REDUCE) {
+      sh = document.createElement('i'); sh.className = 'lv-shine'; hd.appendChild(sh); setTimeout(function(){ sh.remove(); }, up ? 4600 : 2300);
+      lvPart('lv-flash', c.x, c.y, { background: up ? '#fff' : '#bae6fd', opacity: '.6' });
+      for (i = 0; i < (up ? 3 : 2); i++) lvPart('lv-wave', c.x, c.y, { borderColor: up ? RB[(i * 2) % RB.length] : (i ? '#7fdcff' : '#0193be'), '--rs': String(up ? 5.2 : 4), '--dl': (i * .18) + 's' });
+      lvSparkUp(c.x, r.top + 4, up ? 24 : 14, up ? 240 : 170, cols, up ? 14 : 12);
+      if (up) {
+        setTimeout(function(){ lvSparkUp(c.x, r.top + 4, 18, 200, RB, 13); }, 900);
+        lvStarRain(36, RB, 0, window.innerWidth, -10, window.innerHeight * .85);
+      } else lvStarRain(12, BLUES, r.left - 50, r.right + 50, r.top - 10, Math.min(260, window.innerHeight * .4));
+    }
+    lvToast('<small>' + (up ? '上方達成' : '本日達成') + '</small>' + esc(x.name) + '　' + x.what, up ? 'rainbow' : '#0193be', true);
   }
   function lvUp(u, isTop){
     var col = lvCol(u.name); if (!col) return;
@@ -1765,6 +1815,7 @@ html:not(.shot) .col{min-height:11em}</style>
       for (var j = 0; j < Math.max(1, best.gap); j++) add(d, best.name, x.k, x.p);
       renderBoard(clone(d));
     });
+    $('lv-d5').addEventListener('click', function(){ lvDemoUp = true; $('lv-d4').click(); lvDemoUp = false; });
     $('lv-d4').addEventListener('click', function(){
       var d = base(); if (!d) return;
       var offs = {}; lvCols().forEach(function(c){ if (c.classList.contains('off')) offs[c.getAttribute('data-name')] = 1; });
@@ -1773,6 +1824,7 @@ html:not(.shot) .col{min-height:11em}</style>
       var m = pick(cand), x = pick(pool(d, true)), list = (d.todayDeals || {})[m.name] || [], nMain = 0, nSub = 0;
       list.forEach(function(v){ if (v.k === '回線' || v.k === '水') nMain++; else nSub++; });
       m.dayMainCommit = nMain + 1; m.dayEgCommit = Math.min(Number(m.dayEgCommit) || 0, nSub);   // 見本だけ：あと主1件で本日達成になるよう、当日コミットを一時的に変える
+      m.dayMainCommitFirst = lvDemoUp ? nMain : m.dayMainCommit;   // 見本だけ：「上方達成」のボタンは、最初のコミットを1件少なくして、上方修正した人にする
       add(d, m.name, x.k, x.p); renderBoard(clone(d));
     });
     $('lv-d3').addEventListener('click', function(){
