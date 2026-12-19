@@ -362,7 +362,7 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
                             {isDetailedTime && !isSpecialTime(time) ? (
                                 <select
                                     value={time}
-                                    onChange={(e) => setTime(e.target.value)}
+                                    onChange={(e) => { setTime(e.target.value); if (e.target.value === '待機中') { setIsStrict(false); setIsDetailedTime(false); } }}
                                     className={`w-1/2 px-2 py-1.5 border-0 border-l border-slate-300 rounded-r-md bg-white focus:ring-0 transition ${mainColorClass}`}
                                 >
                                     {Array.from({ length: (SLIDER_MAX - SLIDER_MIN) + 1 }, (_, i) => minutesToTime(SLIDER_MIN + i)).map(t => (
@@ -370,7 +370,7 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
                                     ))}
                                 </select>
                             ) : (
-                                <select value={time} onChange={(e) => setTime(e.target.value)} className={`w-1/2 px-2 py-1.5 border-0 border-l border-slate-300 rounded-r-md bg-white focus:ring-0 transition ${mainColorClass}`}>
+                                <select value={time} onChange={(e) => { setTime(e.target.value); if (e.target.value === '待機中') { setIsStrict(false); setIsDetailedTime(false); } }} className={`w-1/2 px-2 py-1.5 border-0 border-l border-slate-300 rounded-r-md bg-white focus:ring-0 transition ${mainColorClass}`}>
                                     {timeOptions.map(slot => <option key={slot} value={slot}>{slot}</option>)}
                                 </select>
                             )}

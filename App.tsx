@@ -2216,6 +2216,16 @@ const App: React.FC = () => {
       const fixed = normalizePrecheckDateTime(nextAssignee, nextDateTime);
       if (fixed !== nextDateTime) updatedData = { ...updatedData, dateTime: fixed };
     }
+    // 日時が「待機中」に変わったときは、「厳守」「詳細な時設」を外す
+    // (待機中には守る時刻が無いため。自分で選んだ場合も、ランク変更などで自動で待機中になった場合も同じ)
+    if (
+      updatedData.dateTime &&
+      updatedData.dateTime.split('T')[1] === '待機中' &&
+      currentCall.dateTime.split('T')[1] !== '待機中'
+    ) {
+      if (updatedData.isStrict ?? currentCall.isStrict) updatedData = { ...updatedData, isStrict: false };
+      if (updatedData.isDetailedTime ?? currentCall.isDetailedTime) updatedData = { ...updatedData, isDetailedTime: false };
+    }
     try {
       const updated = await apiUpdateCallRequest(id, updatedData, currentUser.name, currentCall);
 

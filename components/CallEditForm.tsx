@@ -533,7 +533,7 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
               {isDetailedTime && !isSpecialTime(time) ? (
                 <select
                   value={time}
-                  onChange={(e) => setTime(e.target.value)}
+                  onChange={(e) => { setTime(e.target.value); if (e.target.value === '待機中') { setIsStrict(false); setIsDetailedTime(false); } }}
                   className={timeSelectClass}
                 >
                   {Array.from({ length: (SLIDER_MAX - SLIDER_MIN) + 1 }, (_, i) => minutesToTime(SLIDER_MIN + i)).map(t => (
@@ -541,7 +541,7 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
                   ))}
                 </select>
               ) : (
-                <select value={time} onChange={(e) => setTime(e.target.value)} required className={timeSelectClass}>
+                <select value={time} onChange={(e) => { setTime(e.target.value); if (e.target.value === '待機中') { setIsStrict(false); setIsDetailedTime(false); } }} required className={timeSelectClass}>
                   {timeOptions.map(slot => <option key={slot} value={slot}>{slot}</option>)}
                 </select>
               )}
