@@ -22,7 +22,7 @@ export interface DailyCommitsState {
   /** 本人が、今日の最初のコミットを入れる */
   submitMine: (main: number, sub: number | null) => Promise<void>;
   /** 管理者が、メンバーの今日のコミットを入れる・直す */
-  adminSet: (userName: string, main: number, sub: number | null) => Promise<void>;
+  adminSet: (userName: string, main: number, sub: number | null, asFix?: boolean) => Promise<void>;
 }
 
 const upsertLocal = (list: DailyCommit[], item: DailyCommit): DailyCommit[] =>
@@ -74,9 +74,9 @@ export function useDailyCommits(userName: string | null): DailyCommitsState {
     setCommits(prev => upsertLocal(prev, saved));
   }, [userName]);
 
-  const adminSet = useCallback(async (target: string, main: number, sub: number | null) => {
+  const adminSet = useCallback(async (target: string, main: number, sub: number | null, asFix = false) => {
     if (!userName) return;
-    const saved = await adminSetDailyCommit(target, dateRef.current, main, sub, userName);
+    const saved = await adminSetDailyCommit(target, dateRef.current, main, sub, userName, asFix);
     setCommits(prev => upsertLocal(prev, saved));
   }, [userName]);
 

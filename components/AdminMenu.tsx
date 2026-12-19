@@ -50,7 +50,7 @@ interface AdminMenuProps {
     /** 今日の、全員の当日コミット */
     dailyCommits?: DailyCommit[];
     /** メンバーの今日のコミットを入れる・直す */
-    onSetDailyCommit?: (userName: string, main: number, sub: number | null) => Promise<void>;
+    onSetDailyCommit?: (userName: string, main: number, sub: number | null, asFix?: boolean) => Promise<void>;
 }
 
 type AdminTab = 'alerts' | 'users' | 'commits' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
@@ -470,6 +470,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     // 選びかけの数(メンバーごと)。保存するか、画面を開き直すと消える
     const [commitDrafts, setCommitDrafts] = useState<Record<string, { main?: string; sub?: string }>>({});
     const [commitSaving, setCommitSaving] = useState<string | null>(null);
+    /** いま押されているのが「修正」か(ボタンの「保存中…」をどちらに出すか) */
+    const [commitSavingFix, setCommitSavingFix] = useState(false);
     const [commitError, setCommitError] = useState('');
     useEffect(() => { if (!isOpen) { setCommitDrafts({}); setCommitError(''); setCommitSavedNote(''); } }, [isOpen, commitDate]);
     /** 保存済みの「コミット取得」のメンバー(ボットは除く) */
@@ -521,7 +523,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       if (failed.length > 0) setCommitError(`保存できなかったメンバー：${failed.join('、')}`);
       setCommitSavingAll(false);
     };
-    const handleSaveCommit = async (name: string) => {
+    /** asFix＝「修正」ボタン。入れ間違いの訂正として保存する(上方にも下方にもならない) */
+    const handleSaveCommit = async (name: string, asFix = false) => {
       if (!onSetDailyCommit) return;
       const saved = commitOf(name);
       const draft = commitDrafts[name] ?? {};
@@ -530,10 +533,11 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
       const sub = subText ? Number(subText) : null;
       if (!main) { setCommitError(`${name}さん：主商材を選んでください。`); return; }
       setCommitSaving(name);
+      setCommitSavingFix(asFix);
       setCommitError('');
       setCommitSavedNote('');
       try {
-        await onSetDailyCommit(name, main, sub);
+        await onSetDailyCommit(name, main, sub, asFix);
         setCommitDrafts(prev => { const next = { ...prev }; delete next[name]; return next; });
       } catch (err: any) {
         setCommitError(`${name}さん：${err?.message ?? '保存に失敗しました。'}`);
@@ -1165,6 +1169,7 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                             <p className="text-xs text-slate-500 mb-3">
                                                 今日（{commitDate}）の当日コミットです。数を選んで「保存」を押すと変わります。
                                                 最初のコミットより多くすると<span className="font-bold text-[#a8893c]">上方修正</span>、少なくすると<span className="font-bold text-[#e60012]">下方修正</span>の扱いになります。
+                                                入れ間違いを直すだけの時は「修正」を押してください（上方にも下方にもなりません。すでに付いた上方・下方も外れます）。
                                             </p>
                                             <div className="flex items-center justify-between gap-3 mb-2">
                                                 <p className="text-xs text-slate-600" data-commit-counts>
@@ -1254,7 +1259,16 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                                     data-commit-save={user.name}
                                                                     className="bg-[#0193be] text-white font-bold py-1 px-3 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-40 disabled:cursor-not-allowed"
                                                                 >
-                                                                    {commitSaving === user.name ? '保存中…' : '保存'}
+                                                                    {commitSaving === user.name && !commitSavingFix ? '保存中…' : '保存'}
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleSaveCommit(user.name, true)}
+                                                                    disabled={!(dirty || revMain || revSub) || commitSaving === user.name || commitSavingAll}
+                                                                    data-commit-fix={user.name}
+                                                                    title="入れ間違いの訂正として保存します（上方にも下方にもなりません）"
+                                                                    className="bg-white text-slate-600 border border-slate-300 font-bold py-1 px-3 rounded-lg hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                                                >
+                                                                    {commitSaving === user.name && commitSavingFix ? '保存中…' : '修正'}
                                                                 </button>
                                                             </div>
                                                         </li>

@@ -119,8 +119,9 @@ export async function createDailyCommit(userName: string, date: string, main: nu
  * まだ入っていないメンバーには、これが最初のコミットになる。
  * 入っているメンバーは今のコミットだけを変え、最初のコミットは残す(上方・下方の判定に使う)。
  * 副商材がまだ入っていなかったメンバーに副商材を入れた時は、それが副商材の最初のコミットになる。
+ * asFix(「修正」ボタン)の時は、入れ間違いの訂正として扱う。最初のコミットも同じ数に置き換えるので、上方にも下方にもならない。
  */
-export async function adminSetDailyCommit(userName: string, date: string, main: number, sub: number | null, by: string): Promise<DailyCommit> {
+export async function adminSetDailyCommit(userName: string, date: string, main: number, sub: number | null, by: string, asFix = false): Promise<DailyCommit> {
   assertRange(main, sub);
   const { data: current, error: readError } = await supabase
     .from('daily_commits').select('*').eq('user_name', userName).eq('commit_date', date);
@@ -130,7 +131,8 @@ export async function adminSetDailyCommit(userName: string, date: string, main: 
   }
   if (!current || current.length === 0) return createDailyCommit(userName, date, main, sub, by);
   const patch: Record<string, any> = { main_commit: main, sub_commit: sub, updated_by: by, updated_at: new Date().toISOString() };
-  if (current[0].first_sub == null && sub != null) patch.first_sub = sub;
+  if (asFix) { patch.first_main = main; patch.first_sub = sub; }
+  else if (current[0].first_sub == null && sub != null) patch.first_sub = sub;
   const { data, error } = await supabase
     .from('daily_commits')
     .update(patch)
