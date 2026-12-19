@@ -326,6 +326,11 @@ html.live .col.lv-done{z-index:4}
   text-shadow:0 0 6px #fff,0 0 16px var(--rbc,#9a86ea),0 0 34px var(--rbc,#9a86ea),0 0 60px var(--rbc,#9a86ea);
   letter-spacing:.04em;animation:lv-rbc 1.6s linear infinite,lv-glory-in .6s cubic-bezier(.16,1,.3,1)}
 #lv-glory span{display:block;font-size:clamp(13px,2.1vw,30px);color:#fff}
+/* 半分の版（月間コミット39件以下）：帯を小さく、短く */
+#lv-glory.sm{animation-duration:2.6s;padding:.45em 0 .5em}
+#lv-glory.sm small{font-size:clamp(11px,1.6vw,22px)}
+#lv-glory.sm b{font-size:clamp(26px,4.4vw,70px)}
+#lv-glory.sm span{font-size:clamp(11px,1.5vw,20px)}
 html.shot .lv-shine,html.shot .lv-aura,html.shot #lv-glory{display:none!important}
 @media (prefers-reduced-motion:reduce){.col.lv-done .hd{animation:none}}
 /* ===== 当日の達成の瞬間（月間達成 ＞＞＞ 当日上方達成 ＞ 当日コミット達成 の順に豪華） =====
@@ -671,7 +676,7 @@ html:not(.shot) .col{min-height:11em}</style>
     </div>
 </header>
 <div id="lv-toasts" aria-live="polite"></div>
-<div id="lv-demo" hidden><b>動きを試す（数字は保存されません）</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">月間達成</button><button type="button" id="lv-d4">当日コミット達成</button><button type="button" id="lv-d5">当日上方達成</button></div>
+<div id="lv-demo" hidden><b>動きを試す（数字は保存されません）</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">月間達成（40件〜）</button><button type="button" id="lv-d6">月間達成（〜39件）</button><button type="button" id="lv-d4">当日コミット達成</button><button type="button" id="lv-d5">当日上方達成</button></div>
 <div class="wrap">
   <div id="note" class="note" hidden></div>
 
@@ -1053,7 +1058,7 @@ html:not(.shot) .col{min-height:11em}</style>
     (d.members || []).forEach(function(m){
       var ok = function(a, c){ return Number(c) > 0 && a >= Number(c); };
       s.done[m.name] = { main: ok(m.kaisen + m.mizu, m.mainCommit), sub: ok(m.denki + m.gas, m.egCommit),
-        mainN: m.kaisen + m.mizu, subN: m.denki + m.gas };
+        mainN: m.kaisen + m.mizu, subN: m.denki + m.gas, mainC: Number(m.mainCommit) || 0, subC: Number(m.egCommit) || 0 };
     });
     return s;
   }
@@ -1067,8 +1072,8 @@ html:not(.shot) .col{min-height:11em}</style>
     });
     Object.keys(b.done).forEach(function(n){
       if (!a.done[n]) return;
-      if (b.done[n].main && !a.done[n].main) ev.done.push({ name: n, what: '主商材', n: b.done[n].mainN });
-      if (b.done[n].sub && !a.done[n].sub) ev.done.push({ name: n, what: '副商材', n: b.done[n].subN });
+      if (b.done[n].main && !a.done[n].main) ev.done.push({ name: n, what: '主商材', n: b.done[n].mainN, c: b.done[n].mainC });
+      if (b.done[n].sub && !a.done[n].sub) ev.done.push({ name: n, what: '副商材', n: b.done[n].subN, c: b.done[n].subC });
     });
     // 順位は「上がった人」だけを取り上げる（下がった人は出さない）
     b.order.forEach(function(n, i){ var was = a.order.indexOf(n); if (was > i) ev.ups.push({ name: n, rank: i + 1, from: was + 1 }); });
@@ -1483,10 +1488,10 @@ html:not(.shot) .col{min-height:11em}</style>
      (2) 画面の下の両端からクラッカー（3連発）
      (3) 画面の中央に大きく「月間コミット達成」と名前、画面のふちに虹色の光
      (4) 名前の上で花火が続けて開き、紙吹雪が降る */
-  function lvCracker(side, wait){
+  function lvCracker(side, wait, amount){
     if (REDUCE) return;
     setTimeout(function(){
-      var W = window.innerWidth, H = window.innerHeight, n = Math.round(48 * (W < 700 ? .6 : 1)), x0 = side < 0 ? 26 : W - 26, y0 = H - 26, i, ang, far, up, cls, e;
+      var W = window.innerWidth, H = window.innerHeight, n = Math.round(48 * (W < 700 ? .6 : 1) * (amount || 1)), x0 = side < 0 ? 26 : W - 26, y0 = H - 26, i, ang, far, up, cls, e;
       e = lvPart('lv-popper', side < 0 ? 46 : W - 46, H - 50, { '--sx': side < 0 ? '1' : '-1' }); e.textContent = '🎉';
       lvPart('lv-flash', x0, y0, { background: '#fff', opacity: '.85', width: '60px', height: '60px' });
       lvPart('lv-ring', x0, y0, { borderColor: '#fbbf24', '--rs': '5' });
@@ -1502,28 +1507,35 @@ html:not(.shot) .col{min-height:11em}</style>
       }
     }, wait || 0);
   }
-  function lvGlory(x){
+  function lvGlory(x, small){
     var old = document.getElementById('lv-glory'); if (old) old.remove();
-    var g = document.createElement('div'); g.id = 'lv-glory';
+    var g = document.createElement('div'); g.id = 'lv-glory'; if (small) g.className = 'sm';
     g.innerHTML = '<small>月間コミット達成</small><b>' + esc(x.name) + '</b><span>' + esc(x.what) + ' ' + fmt(x.n) + '件</span>';
-    document.body.appendChild(g); setTimeout(function(){ g.remove(); }, 3900);
-    if (!REDUCE) { var au = document.createElement('div'); au.className = 'lv-aura'; document.body.appendChild(au); setTimeout(function(){ au.remove(); }, 3100); }
+    document.body.appendChild(g); setTimeout(function(){ g.remove(); }, small ? 2700 : 3900);
+    if (!REDUCE && !small) { var au = document.createElement('div'); au.className = 'lv-aura'; document.body.appendChild(au); setTimeout(function(){ au.remove(); }, 3100); }
   }
+  /* 月間コミット達成の瞬間。達成した商材の月間コミット（目標）が 40件以上の人は豪華版、39件以下の人は半分くらいの派手さの版。
+     半分の版：クラッカーは左右1回ずつ（量も少なめ）、ネームプレートの虹色は約4秒、中央の帯は小さく短く、花火3発、紙吹雪は半分。画面のふちの光は出さない */
+  var DONE_BIG_MIN = 40, lvDemoDone = null;   // lvDemoDone：見本ボタンで、豪華版（true）か半分の版（false）かを決めて試す時だけ使う
   function lvDone(x){
     var col = lvCol(x.name); if (!col) return;
-    var hd = col.querySelector('.hd'), c = lvCenter(hd), sh;
-    col.classList.add('lv-done'); setTimeout(function(){ col.classList.remove('lv-done'); }, 7600);
-    if (!REDUCE) { sh = document.createElement('i'); sh.className = 'lv-shine'; hd.appendChild(sh); setTimeout(function(){ sh.remove(); }, 7600); }
-    lvLap(col, 'gold'); setTimeout(function(){ if (col.isConnected) lvLap(col, 'gold'); }, 1600);
-    lvTwinkles(hd.getBoundingClientRect(), 24, 3.2, 12, .1);
-    lvCracker(-1, 0); lvCracker(1, 140); lvCracker(-1, 950); lvCracker(1, 1090); lvCracker(-1, 1900); lvCracker(1, 2040);
-    lvGlory(x);
-    lvBurst(c.x, c.y, { n: 34, r: 200, color: '#f59e0b', stars: 14 });
-    setTimeout(function(){ lvBurst(c.x - 70, c.y + 30, { n: 18, r: 130, color: '#0193be' }); }, 180);
-    setTimeout(function(){ lvBurst(c.x + 70, c.y + 20, { n: 18, r: 130, color: '#f472b6' }); }, 340);
-    setTimeout(function(){ lvBurst(c.x, c.y + 10, { n: 26, r: 170, color: '#a78bfa', stars: 10 }); }, 1200);
-    setTimeout(function(){ lvBurst(c.x - 40, c.y + 40, { n: 18, r: 140, color: '#34d399' }); lvBurst(c.x + 40, c.y + 40, { n: 18, r: 140, color: '#fbbf24' }); }, 2100);
-    lvRain(110); setTimeout(function(){ lvRain(70); }, 1500);
+    var big = lvDemoDone != null ? lvDemoDone : Number(x.c) >= DONE_BIG_MIN;
+    var hd = col.querySelector('.hd'), c = lvCenter(hd), life = big ? 7600 : 4000, sh;
+    col.classList.add('lv-done'); setTimeout(function(){ col.classList.remove('lv-done'); }, life);
+    if (!REDUCE) { sh = document.createElement('i'); sh.className = 'lv-shine'; hd.appendChild(sh); setTimeout(function(){ sh.remove(); }, life); }
+    lvLap(col, 'gold'); if (big) setTimeout(function(){ if (col.isConnected) lvLap(col, 'gold'); }, 1600);
+    lvTwinkles(hd.getBoundingClientRect(), big ? 24 : 14, big ? 3.2 : 2.2, 12, .1);
+    if (big) { lvCracker(-1, 0); lvCracker(1, 140); lvCracker(-1, 950); lvCracker(1, 1090); lvCracker(-1, 1900); lvCracker(1, 2040); }
+    else { lvCracker(-1, 0, .7); lvCracker(1, 140, .7); }
+    lvGlory(x, !big);
+    lvBurst(c.x, c.y, { n: big ? 34 : 26, r: big ? 200 : 170, color: '#f59e0b', stars: big ? 14 : 10 });
+    setTimeout(function(){ lvBurst(c.x - 70, c.y + 30, { n: big ? 18 : 14, r: big ? 130 : 110, color: '#0193be' }); }, 180);
+    setTimeout(function(){ lvBurst(c.x + 70, c.y + 20, { n: big ? 18 : 14, r: big ? 130 : 110, color: '#f472b6' }); }, 340);
+    if (big) {
+      setTimeout(function(){ lvBurst(c.x, c.y + 10, { n: 26, r: 170, color: '#a78bfa', stars: 10 }); }, 1200);
+      setTimeout(function(){ lvBurst(c.x - 40, c.y + 40, { n: 18, r: 140, color: '#34d399' }); lvBurst(c.x + 40, c.y + 40, { n: 18, r: 140, color: '#fbbf24' }); }, 2100);
+      lvRain(110); setTimeout(function(){ lvRain(70); }, 1500);
+    } else lvRain(90);
     lvToast('<small>コミット達成</small>' + esc(x.name) + '　' + x.what + ' ' + fmt(x.n) + '件', '#f59e0b', true);
   }
 
@@ -1830,7 +1842,11 @@ html:not(.shot) .col{min-height:11em}</style>
       m.dayMainCommitFirst = lvDemoUp ? nMain : m.dayMainCommit;   // 見本だけ：「上方達成」のボタンは、最初のコミットを1件少なくして、上方修正した人にする
       add(d, m.name, x.k, x.p); renderBoard(clone(d));
     });
+    // 見本だけ：豪華版と半分の版を、件数に関係なく押し分けて試せるようにする（10秒たったら、本来の決まりに戻す）
+    var doneT = null, forceDone = function(big){ lvDemoDone = big; clearTimeout(doneT); doneT = setTimeout(function(){ lvDemoDone = null; }, 10000); };
+    $('lv-d6').addEventListener('click', function(){ $('lv-d3').click(); forceDone(false); });
     $('lv-d3').addEventListener('click', function(){
+      forceDone(true);
       var d = base(); if (!d) return;
       var cand = shown(d).filter(function(m){ return !(Number(m.mainCommit) > 0 && m.kaisen + m.mizu >= Number(m.mainCommit)); });
       if (!cand.length) return;
