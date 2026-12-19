@@ -714,10 +714,16 @@ html:not(.shot) .col{min-height:11em}</style>
     if (nMain < c) return rev === 'up' && Number(m.dayMainCommitFirst) > 0 && nMain >= Number(m.dayMainCommitFirst) ? '<span class="dtag even">コミット達成</span>' : '';
     return '<span class="dtag ' + (rev || 'even') + '">' + (rev === 'down' ? '下方達成' : rev === 'up' ? '上方達成' : 'コミット達成') + '</span>';
   }
-  function dayPlates(cls, arr, c, rev){
-    var need = Math.max(0, Math.min(60, (Number(c) || 0) - arr.length)), sl = '', i;
+  // 上方修正の時は、増やした分の枠だけを「上方」にする（最初のコミットが4件で5件にしたら、5件目の枠だけ。1〜4件目は「必達」のまま）。
+  // 下方修正は、残っている枠すべてが「下方」
+  function dayPlates(cls, arr, c, rev, first){
+    var need = Math.max(0, Math.min(60, (Number(c) || 0) - arr.length)), sl = '', i, r;
+    var base = rev === 'up' ? Math.max(0, Number(first) || 0) : 0;
     if (!arr.length && !need) return '';
-    for (i = 0; i < need; i++) sl += '<div class="pl slot' + (rev ? ' ' + rev : '') + '" aria-hidden="true"></div>';
+    for (i = 0; i < need; i++){
+      r = rev === 'up' && arr.length + i < base ? '' : rev;
+      sl += '<div class="pl slot' + (r ? ' ' + r : '') + '" aria-hidden="true"></div>';
+    }
     return '<div class="' + cls + (arr.length ? '' : ' only-slots') + '">' + arr.join('') + sl + '</div>';
   }
   // 本日達成：入力されている当日コミット（主・副）を、どれも満たした時
@@ -797,8 +803,8 @@ html:not(.shot) .col{min-height:11em}</style>
       var isOff = isOffName(m.name);
       return '<div class="col' + (isOff ? ' off' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + (m.kaisen != null && (okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit)) ? '<span class="okm">達成</span>' : '') + dayTag(m, big.length)) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
         dayCnt(m, big.length, small.length, list.length) +
-        dayPlates('plates', big.map(plate), m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit)) +
-        dayPlates('mini', small.map(plate), m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit)) + '</div>';
+        dayPlates('plates', big.map(plate), m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit), m.dayMainCommitFirst) +
+        dayPlates('mini', small.map(plate), m.dayEgCommit, dayRev(m.dayEgCommitFirst, m.dayEgCommit), m.dayEgCommitFirst) + '</div>';
     }).join('') || '<div class="empty">表示するメンバーがいません</div>';
     $('today-rest').textContent = rest.length ? 'ほかのメンバー：' + rest.map(function(m){ return m.name; }).join('、') : '';
     fitNames(document);
