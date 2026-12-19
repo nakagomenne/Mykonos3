@@ -1146,11 +1146,12 @@ html:not(.shot) .col{min-height:11em}</style>
     keys.filter(function(k){ return groups[k].length >= 2; }).slice(0, 3).forEach(function(k){
       add('同率', groups[k].map(san).join('・') + ' ' + fmt(k) + '件');
     });
-    // 接戦（すぐ上の人まであと1件）
+    // 接戦（すぐ上の人まであと1件。主商材を10件以上獲得している人同士なら、あと3件以内まで出す）
     var close = 0;
     rows.forEach(function(x, i){
       if (i < 1 || x.off || x.r > 8 || close >= 3) return;
-      if (rows[i - 1].main - x.main === 1) { add('接戦', san(x) + ' ' + san(rows[i - 1]) + 'まであと1件'); close++; }
+      var up = rows[i - 1], gap = up.main - x.main;
+      if (gap >= 1 && gap <= (x.main >= 10 && up.main >= 10 ? 3 : 1)) { add('接戦', san(x) + ' ' + san(up) + 'まであと' + gap + '件'); close++; }
     });
     // 本日の動き：稼動の人が、今朝は上にいた人を抜いた。非稼動の人を抜いた時は相手の名前を出す
     var moved = 0;
