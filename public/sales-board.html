@@ -423,6 +423,13 @@ html.live .col:has(.nm + .st.ok) .nm{color:#9a86ea;background:var(--rb) 0 0 / 20
 .col:has(.nm + .st.ok) .pl.slot:not(.down),.col .pl.slot.up{border-color:var(--rbc,#9a86ea);animation:lv-rbc 9s linear infinite}
 html.live .col:has(.nm + .st.ok) .pl.slot:not(.down)::before,html.live .col .pl.slot.up::before{background:var(--rb) 0 0 / 200% 100%;animation:lv-rainbow-t 9s linear infinite}
 html:not(.live) .col:has(.nm + .st.ok) .pl.slot:not(.down)::before,html:not(.live) .col .pl.slot.up::before{background:var(--rb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+/* 上方の枠：1色が順に変わるのではなく、字と同じ虹色のグラデーションを点線の枠に敷く。
+   枠そのものは透明にして、::after に虹色の帯を敷き、点線の形（SVG）でくり抜く。LIVE は字と同じ速さで帯が流れる */
+.col .pl.slot.up{border-color:transparent;animation:none;position:relative;overflow:visible}
+.col .pl.slot.up::after{content:"";position:absolute;inset:-3.5px;pointer-events:none;border-radius:inherit;background:var(--rb);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' rx='7' fill='none' stroke='%23000' stroke-width='7' stroke-dasharray='9 6'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' rx='7' fill='none' stroke='%23000' stroke-width='7' stroke-dasharray='9 6'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat}
+.col .mini .pl.slot.up::after{inset:-2.5px;-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' rx='5' fill='none' stroke='%23000' stroke-width='5' stroke-dasharray='7 5'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' rx='5' fill='none' stroke='%23000' stroke-width='5' stroke-dasharray='7 5'/%3E%3C/svg%3E")}
+html.live .col .pl.slot.up::after{background:var(--rb) 0 0 / 200% 100%;animation:lv-rainbow-t 9s linear infinite}
 .col:has(.nm + .st.ok) .pl.slot.down{border-color:#e60012}
 html.live .col:has(.nm + .st.ok) .pl.slot.down::before{background:#e60012}
 html:not(.live) .col:has(.nm + .st.ok) .pl.slot.down{color:#e60012}
