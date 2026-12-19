@@ -44,7 +44,7 @@ async function call(action, extra = {}) {
   if (!key) throw new Error('GYOREN_AUTO_KEY が設定されていません');
   const res = await fetch(endpoint(), {
     method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ action, key, slot: SLOT, dry: DRY, ...extra }),
+    body: JSON.stringify({ action, key, slot: SLOT, dry: DRY, ...(action === 'plan' && DRY && process.env.TEST_DISPATCH === '1' ? { testDispatch: true } : {}), ...extra }),
   });
   const text = await res.text();
   try { return JSON.parse(text); } catch { throw new Error(`Apps Script の応答を読めませんでした（${res.status}）`); }

@@ -30,6 +30,10 @@ on:
         description: '送る時刻（日本時間の HH:MM）。空ならすぐ'
         type: string
         default: ''
+      test_dispatch:
+        description: '試し：Apps Script から GitHub を呼べるかを確かめる（送らない確認の時だけ）'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -69,5 +73,6 @@ jobs:
       - name: 画像を作って送る
         env:
           GYOREN_AUTO_KEY: ${{ secrets.GYOREN_AUTO_KEY }}
+          TEST_DISPATCH: ${{ inputs.test_dispatch == true && '1' || '' }}
           PW_DIR: ${{ runner.temp }}/pw
         run: node scripts/gyoren/run.mjs
