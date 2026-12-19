@@ -443,6 +443,7 @@ html.live .col .hd{cursor:pointer;position:relative;-webkit-tap-highlight-color:
 html.live .col .hd:focus-visible{outline:none;box-shadow:inset 0 0 0 3px rgba(1,147,190,.35)}
 html.live .col:not(.off) .okm{display:inline-block;margin-left:.35em;padding:0 .6em;border-radius:999px;background:var(--brand);color:#fff;letter-spacing:.05em}
 html.live .col.mo .st{max-height:1.5em;opacity:1}
+.lv-noanim .col .st,.lv-noanim .col .cnt,.lv-noanim .col .cnt.none{transition:none!important}   /* 描き直しの直後だけ：開いたカードを、動きなしで開いた形に戻す */
 html.live .col.mo .nm + .st{max-height:2.45em}   /* 1行目は、小さい見出しの分だけ高い */
 html.live .col .nm + .st::before{content:"今月の累計 / コミット";display:block;font-size:.6em;font-weight:400;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){html.live .col .st,html.live .col .cnt{transition:none}}
@@ -1017,7 +1018,14 @@ html:not(.shot) .col{min-height:11em}</style>
   }
   function lvAfterRender(d){
     lvLast = d;
-    if (lvOpen) lvCols().forEach(function(c){ c.classList.add('mo'); });   // 描き直しの後も、開いたままにする
+    // 描き直しの後も、開いたままにする。描き直した列は閉じた形で生まれるので、そのまま開くと「一瞬閉じて、また開く」動きに見える。
+    // だから、開閉の動き（transition）を止めた状態で開いた形にしてから、動きを戻す
+    if (lvOpen) {
+      var wbx = $('wb'); wbx.classList.add('lv-noanim');
+      lvCols().forEach(function(c){ c.classList.add('mo'); });
+      void wbx.offsetHeight;   // ここで開いた形を確定させる
+      setTimeout(function(){ wbx.classList.remove('lv-noanim'); }, 60);
+    }
     lvCur = { day: d.month + ' ' + d.today, snap: lvSnap(d) };
     setTimeout(function(){ lvFitCards(); if (live && !flapBusy) flapIdle(); }, 0);   // 日付が書かれて幅が決まった後で、枠の札を並べ直す
     lvDayPending = live ? lvDayScan() : (lvDayOk = null, []);
