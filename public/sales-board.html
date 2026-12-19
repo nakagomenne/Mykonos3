@@ -280,7 +280,54 @@ html.live .col{position:relative}
 .lv-twinkle{opacity:0;color:#fff6d2;text-shadow:0 0 2px #a8893c,0 0 4px #b8962e,0 0 10px #c2a45a;   /* 明るい芯＋金のにじみ：白い地の上でも、濃い札の上でも見える */
   animation:lv-twinkle var(--t,.9s) ease-in-out var(--dl,0s) both}
 .lv-lap .f{stroke:#0193be;stroke-width:2.5;opacity:0;filter:drop-shadow(0 0 5px rgba(1,147,190,.8));animation:lv-lap-end 1.5s ease-out 1.2s forwards}
-.col.lv-done .hd{animation:lv-gold-in 1.2s ease-in-out var(--sync,0s) 5}
+/* ===== 月間コミット達成の瞬間（豪華版） =====
+   ネームプレート：濃い虹色の帯が流れ、まわりに虹色の光がまたたき、白い光の筋が走る。名前は白抜きにして読めるようにする */
+@keyframes lv-plate-rb{from{background-position:0% 0}to{background-position:300% 0}}
+@keyframes lv-plate-glow{0%,100%{box-shadow:0 0 0 2px #fff,0 0 12px 3px var(--rbc,#9a86ea),0 0 30px 8px color-mix(in srgb,var(--rbc,#9a86ea) 55%,transparent)}
+  50%{box-shadow:0 0 0 3.5px #fff,0 0 26px 9px var(--rbc,#9a86ea),0 0 72px 24px color-mix(in srgb,var(--rbc,#9a86ea) 75%,transparent)}}
+html.live .col.lv-done{z-index:4}
+.col.lv-done .hd{background:linear-gradient(90deg,#ff6f9c,#ffa94d,#ffe14d,#52e08f,#3fb4ff,#a07bff,#ff6fd0,#ff6f9c) 0 0 / 300% 100%;border-bottom-color:#fff;
+  animation:lv-plate-rb 1.5s linear infinite,lv-plate-glow 1.2s ease-in-out infinite,lv-rbc 2.4s linear infinite}
+.col.lv-done .hd .nm{color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;animation:none!important;
+  text-shadow:0 1px 2px rgba(0,0,0,.5),0 0 8px rgba(0,0,0,.25),0 0 14px rgba(255,255,255,.95)}
+@keyframes lv-shine{0%{left:-70%}55%,100%{left:130%}}
+.lv-shine{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+.lv-shine::before{content:"";position:absolute;top:-20%;bottom:-20%;left:-70%;width:48%;transform:skewX(-18deg);
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.95),transparent);animation:lv-shine 1.15s ease-in-out infinite}
+/* クラッカー：画面の下の両端から、紙吹雪・リボン・星が弧を描いて飛び出し、落ちていく */
+@keyframes lv-crk{0%{opacity:1;transform:translate(-50%,-50%) translate(0,0) rotate(0) scale(.5);animation-timing-function:cubic-bezier(.1,.8,.3,1)}
+  40%{opacity:1;transform:translate(-50%,-50%) translate(calc(var(--dx)*.74),var(--up)) rotate(calc(var(--dr)*.5)) scale(1);animation-timing-function:cubic-bezier(.5,0,.9,.6)}
+  85%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) translate(var(--dx),var(--down)) rotate(var(--dr)) scale(.9)}}
+.lv-crk{width:9px;height:14px;border-radius:2px;opacity:0;animation:lv-crk var(--t,2.4s) linear var(--dl,0s) both}
+.lv-crk.rib{width:5px;height:26px;border-radius:3px}
+.lv-crk.sta{width:auto;height:auto;background:none!important;font-size:20px;text-shadow:0 0 6px currentColor}
+@keyframes lv-popper{0%{opacity:0;transform:translate(-50%,-50%) scaleX(var(--sx,1)) scale(.2) rotate(-25deg)}10%{opacity:1;transform:translate(-50%,-50%) scaleX(var(--sx,1)) scale(1.45) rotate(8deg)}
+  18%{transform:translate(-50%,-50%) scaleX(var(--sx,1)) scale(1) rotate(-4deg)}26%{transform:translate(-50%,-50%) scaleX(var(--sx,1)) scale(1.12) rotate(0)}
+  80%{opacity:1;transform:translate(-50%,-50%) scaleX(var(--sx,1)) scale(1) rotate(0)}100%{opacity:0;transform:translate(-50%,-50%) scaleX(var(--sx,1)) scale(.6) rotate(0)}}
+.lv-popper{font-size:clamp(44px,7vw,92px);animation:lv-popper 2.6s ease-out var(--dl,0s) both;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))}
+/* 画面のふちに、虹色の光がさっと差す */
+@keyframes lv-aura{0%{opacity:0}15%{opacity:1}55%{opacity:.75}100%{opacity:0}}
+.lv-aura{position:fixed;inset:0;z-index:9997;pointer-events:none;box-shadow:inset 0 0 110px 26px var(--rbc,#9a86ea);animation:lv-aura 3s ease-out both,lv-rbc 1.6s linear infinite}
+/* 画面の中央に、大きく「月間コミット達成」と名前を出す */
+@keyframes lv-glory{0%{opacity:0;transform:translateY(-50%) scaleY(.1)}9%{opacity:1;transform:translateY(-50%) scaleY(1.12)}15%{transform:translateY(-50%) scaleY(1)}
+  86%{opacity:1;transform:translateY(-50%) scaleY(1)}100%{opacity:0;transform:translateY(-50%) scaleY(.1)}}
+@keyframes lv-glory-in{0%{transform:scale(1.7);letter-spacing:.4em}100%{transform:scale(1);letter-spacing:.04em}}   /* 透明にはしない（動きが止まっても、名前は必ず見える） */
+/* 帯：濃い紺の地に、上下を虹色の線で縁取る（明るい画面でも暗い画面でも字が読める） */
+#lv-glory{position:fixed;left:0;right:0;top:44%;z-index:9998;pointer-events:none;text-align:center;white-space:nowrap;overflow:hidden;font-weight:900;line-height:1.2;
+  padding:.7em 0 .8em;color:#fff;background:linear-gradient(90deg,rgba(8,14,34,0),rgba(8,14,34,.9) 14%,rgba(8,14,34,.94) 50%,rgba(8,14,34,.9) 86%,rgba(8,14,34,0));
+  transform:translateY(-50%);animation:lv-glory 3.8s cubic-bezier(.16,1,.3,1) both}
+#lv-glory::before,#lv-glory::after{content:"";position:absolute;left:0;right:0;height:3px;
+  background:linear-gradient(90deg,transparent,#ff6f9c,#ffa94d,#ffe14d,#52e08f,#3fb4ff,#a07bff,#ff6fd0,transparent) 0 0 / 200% 100%;animation:lv-rainbow-t 1.6s linear infinite}
+#lv-glory::before{top:0}#lv-glory::after{bottom:0}
+#lv-glory small{display:block;font-size:clamp(13px,2.3vw,32px);letter-spacing:.32em;margin-right:-.32em;color:#ffe9a8;text-shadow:0 0 12px rgba(255,214,102,.8)}
+/* 名前：白い字のまわりに、順にめぐる虹色の光（字を透かして虹色を敷く形は、動きを重ねると字が消えることがあるので使わない） */
+#lv-glory b{display:block;width:fit-content;max-width:96vw;margin:0 auto;font-size:clamp(34px,7.2vw,116px);padding:0 .15em;color:#fff;
+  text-shadow:0 0 6px #fff,0 0 16px var(--rbc,#9a86ea),0 0 34px var(--rbc,#9a86ea),0 0 60px var(--rbc,#9a86ea);
+  letter-spacing:.04em;animation:lv-rbc 1.6s linear infinite,lv-glory-in .6s cubic-bezier(.16,1,.3,1)}
+#lv-glory span{display:block;font-size:clamp(13px,2.1vw,30px);color:#fff}
+html.shot .lv-shine,html.shot .lv-aura,html.shot #lv-glory{display:none!important}
+@media (prefers-reduced-motion:reduce){.col.lv-done .hd{animation:none}}
 /* 札の光は、隣の列の下に隠れないよう、その列を手前に出す。光の広がりは列の幅に収まる程度にする */
 .col{position:relative}
 .col:has(.lv-new){z-index:2}
@@ -1380,14 +1427,52 @@ html:not(.shot) .col{min-height:11em}</style>
       lvToast('<small>順位アップ</small>' + esc(u.name) + ' が ' + u.rank + '位に浮上', '#10b981');
     }
   }
+  /* 月間コミット達成の瞬間（豪華版）。順番：
+     (1) ネームプレートが虹色に輝く（約7.5秒）＋虹色の光が一周＋きらきら
+     (2) 画面の下の両端からクラッカー（3連発）
+     (3) 画面の中央に大きく「月間コミット達成」と名前、画面のふちに虹色の光
+     (4) 名前の上で花火が続けて開き、紙吹雪が降る */
+  function lvCracker(side, wait){
+    if (REDUCE) return;
+    setTimeout(function(){
+      var W = window.innerWidth, H = window.innerHeight, n = Math.round(48 * (W < 700 ? .6 : 1)), x0 = side < 0 ? 26 : W - 26, y0 = H - 26, i, ang, far, up, cls, e;
+      e = lvPart('lv-popper', side < 0 ? 46 : W - 46, H - 50, { '--sx': side < 0 ? '1' : '-1' }); e.textContent = '🎉';
+      lvPart('lv-flash', x0, y0, { background: '#fff', opacity: '.85', width: '60px', height: '60px' });
+      lvPart('lv-ring', x0, y0, { borderColor: '#fbbf24', '--rs': '5' });
+      for (i = 0; i < n; i++) {
+        ang = (40 + Math.random() * 42) * Math.PI / 180;            // 真横から 40〜82 度の向きへ打ち上げる
+        far = (.25 + Math.random() * .75);
+        up = -(H * (.3 + .55 * far) * Math.sin(ang));
+        cls = i % 7 === 0 ? ' sta' : (i % 4 === 0 ? ' rib' : '');
+        e = lvPart('lv-crk' + cls, x0, y0, { '--dx': (-side * W * .55 * far * Math.cos(ang) * 1.5) + 'px', '--up': up + 'px', '--down': (up * (.25 + Math.random() * .3)) + 'px',
+          '--dr': (Math.random() * 1080 - 540) + 'deg', '--t': (1.9 + Math.random() * .9) + 's', '--dl': (Math.random() * .18) + 's' });
+        if (cls === ' sta') { e.textContent = i % 2 ? '✦' : '★'; e.style.color = RB[i % RB.length]; }
+        else e.style.background = i % 2 ? PARTY[i % PARTY.length] : RB[i % RB.length];
+      }
+    }, wait || 0);
+  }
+  function lvGlory(x){
+    var old = document.getElementById('lv-glory'); if (old) old.remove();
+    var g = document.createElement('div'); g.id = 'lv-glory';
+    g.innerHTML = '<small>月間コミット達成</small><b>' + esc(x.name) + '</b><span>' + esc(x.what) + ' ' + fmt(x.n) + '件</span>';
+    document.body.appendChild(g); setTimeout(function(){ g.remove(); }, 3900);
+    if (!REDUCE) { var au = document.createElement('div'); au.className = 'lv-aura'; document.body.appendChild(au); setTimeout(function(){ au.remove(); }, 3100); }
+  }
   function lvDone(x){
     var col = lvCol(x.name); if (!col) return;
-    lvSync(col.querySelector('.hd'), 0); col.classList.add('lv-done'); setTimeout(function(){ col.classList.remove('lv-done'); }, 7600);
-    var c = lvCenter(col.querySelector('.hd'));
-    lvBurst(c.x, c.y, { n: 30, r: 190, color: '#f59e0b', stars: 12 });
-    setTimeout(function(){ lvBurst(c.x - 60, c.y + 30, { n: 16, r: 120, color: '#0193be' }); }, 180);
-    setTimeout(function(){ lvBurst(c.x + 60, c.y + 20, { n: 16, r: 120, color: '#f472b6' }); }, 340);
-    lvRain(80);
+    var hd = col.querySelector('.hd'), c = lvCenter(hd), sh;
+    col.classList.add('lv-done'); setTimeout(function(){ col.classList.remove('lv-done'); }, 7600);
+    if (!REDUCE) { sh = document.createElement('i'); sh.className = 'lv-shine'; hd.appendChild(sh); setTimeout(function(){ sh.remove(); }, 7600); }
+    lvLap(col, 'gold'); setTimeout(function(){ if (col.isConnected) lvLap(col, 'gold'); }, 1600);
+    lvTwinkles(hd.getBoundingClientRect(), 24, 3.2, 12, .1);
+    lvCracker(-1, 0); lvCracker(1, 140); lvCracker(-1, 950); lvCracker(1, 1090); lvCracker(-1, 1900); lvCracker(1, 2040);
+    lvGlory(x);
+    lvBurst(c.x, c.y, { n: 34, r: 200, color: '#f59e0b', stars: 14 });
+    setTimeout(function(){ lvBurst(c.x - 70, c.y + 30, { n: 18, r: 130, color: '#0193be' }); }, 180);
+    setTimeout(function(){ lvBurst(c.x + 70, c.y + 20, { n: 18, r: 130, color: '#f472b6' }); }, 340);
+    setTimeout(function(){ lvBurst(c.x, c.y + 10, { n: 26, r: 170, color: '#a78bfa', stars: 10 }); }, 1200);
+    setTimeout(function(){ lvBurst(c.x - 40, c.y + 40, { n: 18, r: 140, color: '#34d399' }); lvBurst(c.x + 40, c.y + 40, { n: 18, r: 140, color: '#fbbf24' }); }, 2100);
+    lvRain(110); setTimeout(function(){ lvRain(70); }, 1500);
     lvToast('<small>コミット達成</small>' + esc(x.name) + '　' + x.what + ' ' + fmt(x.n) + '件', '#f59e0b', true);
   }
 
