@@ -36,7 +36,10 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
   const onNoticeRef = useRef(onNotice);
   useEffect(() => { onNoticeRef.current = onNotice; }, [onNotice]);
 
+  /** 最後に取り直しを始めた時刻(立て続けに取り直さないため) */
+  const lastLoadAtRef = useRef(0);
   const load = useCallback(async () => {
+    lastLoadAtRef.current = Date.now();
     try {
       const next = await svc.fetchMikopos();
       setData(next);
@@ -91,9 +94,54 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
           }
         }
       } catch { /* 通知に失敗しても、一覧の更新は続ける */ }
+      // 新しいポスト・返信は、取り直しを待たずにその場で手元へ足す(右上の未読の数をすぐ増やすため)。
+      // 消されたものも、その場で外す。このあとの取り直しで、正しい内容にそろえ直す
+      try {
+        if (change.table === 'posts' && change.row?.id) {
+          if (change.event === 'INSERT') {
+            const post = svc.rowToPost(change.row);
+            setData(prev => (prev.posts.some(p => p.id === post.id) ? prev : { ...prev, posts: [post, ...prev.posts] }));
+          } else if (change.event === 'DELETE') {
+            const id = change.row.id;
+            setData(prev => (prev.posts.some(p => p.id === id) ? { ...prev, posts: prev.posts.filter(p => p.id !== id) } : prev));
+          }
+        } else if (change.table === 'replies' && change.row?.id) {
+          if (change.event === 'INSERT') {
+            const reply = svc.rowToReply(change.row);
+            setData(prev => (prev.replies.some(r => r.id === reply.id) || !prev.posts.some(p => p.id === reply.postId)
+              ? prev : { ...prev, replies: [...prev.replies, reply] }));
+          } else if (change.event === 'DELETE') {
+            const id = change.row.id;
+            setData(prev => (prev.replies.some(r => r.id === id) ? { ...prev, replies: prev.replies.filter(r => r.id !== id) } : prev));
+          }
+        }
+      } catch { /* その場の反映に失敗しても、このあとの取り直しで追いつく */ }
       reloadSoon();
-    });
+    }, reloadSoon);
     return () => { window.clearTimeout(timer); unsubscribe(); };
+  }, [meName, available, load]);
+
+  // ── 取りこぼし対策 ──
+  // リアルタイムの知らせは、通信が切れた間・画面を裏にしていた間の分が届かないことがある。
+  // 画面を見ている間は 20 秒おきに取り直し、画面に戻った時・通信が戻った時は、すぐ取り直す
+  useEffect(() => {
+    if (!meName || !available) return;
+    const refresh = (minGapMs: number) => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastLoadAtRef.current < minGapMs) return;
+      void load();
+    };
+    const onBack = () => refresh(3000);
+    const interval = window.setInterval(() => refresh(15000), 20000);
+    document.addEventListener('visibilitychange', onBack);
+    window.addEventListener('focus', onBack);
+    window.addEventListener('online', onBack);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onBack);
+      window.removeEventListener('focus', onBack);
+      window.removeEventListener('online', onBack);
+    };
   }, [meName, available, load]);
 
   // ── 操作(先に手元の表示を変えて、あとで取り直す) ──

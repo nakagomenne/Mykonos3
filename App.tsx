@@ -392,6 +392,14 @@ const App: React.FC = () => {
     };
   }, []);
   const mikopos = useMikopos({ me: currentUser, onNotice: handleMikoposNotice });
+  // まだ読んでいない中に、@自分 と名前を呼ばれたポスト・返信があるか(右上のアイコンと未読の数の色を変える)
+  const mikoposMentioned = useMemo(() => {
+    const my = currentUser?.name;
+    if (!my || !mikopos.available) return false;
+    const unread = (iso: string) => new Date(iso).getTime() > lastReadCommentAt;
+    return mikopos.posts.some(p => p.author !== my && unread(p.createdAt) && p.mentions.includes(my)) ||
+      mikopos.replies.some(r => r.author !== my && unread(r.createdAt) && r.body.includes(`@${my}`));
+  }, [currentUser?.name, mikopos.available, mikopos.posts, mikopos.replies, lastReadCommentAt]);
 
   // ── 当日コミット ─────────────────────────────────────────
   // 「コミット取得」のチェックが入っているメンバーは、その日に初めて開いた時に入力の画面を出す。
@@ -3913,11 +3921,13 @@ const App: React.FC = () => {
                         return !prev;
                       });
                     }}
-                    className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass}`}
-                    title="ミコポス"
+                    className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass} ${mikoposMentioned && isDarkHeader ? '!bg-white/90 hover:!bg-white' : ''}`}
+                    title={mikoposMentioned ? 'ミコポス(あなたが呼ばれています)' : 'ミコポス'}
                     aria-expanded={isCommentPopupOpen}
+                    data-mikopos-mentioned={mikoposMentioned ? '' : undefined}
                   >
-                    <SpeechBubbleIcon className="w-6 h-6" />
+                    {/* @自分 と呼ばれている未読がある間は、アイコンを Mikopos の色(ピンク〜紫)にする */}
+                    {mikoposMentioned ? <SpeechBubbleGradientIcon className="w-6 h-6" /> : <SpeechBubbleIcon className="w-6 h-6" />}
                     {/* 未読バッジ：前回既読後に更新されたコメント＋リプライの件数を表示 */}
                     {(() => {
                       if (mikopos.available) {
@@ -3926,7 +3936,10 @@ const App: React.FC = () => {
                           mikopos.posts.filter(p => p.author !== currentUser?.name && new Date(p.createdAt).getTime() > lastReadCommentAt).length +
                           mikopos.replies.filter(r => r.author !== currentUser?.name && myPostIds.has(r.postId) && new Date(r.createdAt).getTime() > lastReadCommentAt).length;
                         return count > 0 ? (
-                          <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0193be] px-1 text-xs font-semibold text-white">
+                          <span
+                            className={`absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ${mikoposMentioned ? '' : 'bg-[#0193be]'}`}
+                            style={mikoposMentioned ? { background: 'linear-gradient(135deg, #f472b6 0%, #a855f7 50%, #6366f1 100%)' } : undefined}
+                          >
                             {count > 99 ? '99+' : count}
                           </span>
                         ) : null;

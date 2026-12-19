@@ -228,7 +228,7 @@ export type MikoposChange =
   | { table: 'votes'; event: 'INSERT' | 'UPDATE' | 'DELETE'; row: any };
 
 /** タイムラインの変更(ほかの人の投稿・リアクション・返信・投票)を受け取る */
-export function subscribeToMikopos(onChange: (change: MikoposChange) => void): () => void {
+export function subscribeToMikopos(onChange: (change: MikoposChange) => void, onConnected?: () => void): () => void {
   const handler = (table: MikoposChange['table']) => (payload: any) => {
     const event = payload?.eventType;
     if (event !== 'INSERT' && event !== 'UPDATE' && event !== 'DELETE') return;
@@ -240,6 +240,7 @@ export function subscribeToMikopos(onChange: (change: MikoposChange) => void): (
     .on('postgres_changes', { event: '*', schema: 'public', table: 'mikopos_reactions' }, handler('reactions'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'mikopos_replies' }, handler('replies'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'mikopos_poll_votes' }, handler('votes'))
-    .subscribe();
+    // つながった時(つなぎ直した時も)に知らせる。切れていた間の分を、呼び出し側が取り直すため
+    .subscribe((status: string) => { if (status === 'SUBSCRIBED') onConnected?.(); });
   return () => { void supabase.removeChannel(channel); };
 }
