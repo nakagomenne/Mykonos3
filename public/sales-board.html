@@ -502,6 +502,14 @@ html.live .col .pl.slot.up::after{background:var(--rb) 0 0 / 200% 100%;animation
 .col:has(.nm + .st.ok) .pl.slot.down{border-color:#e60012}
 html.live .col:has(.nm + .st.ok) .pl.slot.down::before{background:#e60012}
 html:not(.live) .col:has(.nm + .st.ok) .pl.slot.down{color:#e60012}
+/* 暗い配色（ダークモード）の時は、必達の枠を明るい赤にする（暗い地に、薄い赤の点線と字が沈んで見えにくいため）。画像（html.shot）は明るい配色なので今までどおり */
+@media (prefers-color-scheme:dark){
+  html:not(.shot) .pl.slot{border-color:rgba(255,128,128,.62);color:rgba(255,138,138,.85)}
+  html.live:not(.shot) .pl.slot::before{background:rgba(255,138,138,.7)}
+  html:not(.shot) .col .pl.slot.down,html:not(.shot) .col:has(.nm + .st.ok) .pl.slot.down{border-color:#ff5c66}
+  html.live:not(.shot) .col .pl.slot.down::before,html.live:not(.shot) .col:has(.nm + .st.ok) .pl.slot.down::before{background:#ff5c66}
+  html:not(.live):not(.shot) .col .pl.slot.down,html:not(.live):not(.shot) .col:has(.nm + .st.ok) .pl.slot.down{color:#ff5c66}
+}
 /* 上方修正したコミットの数字と、通常モードの「上方達成」の印 */
 .col .cnt .r.up i{color:#9a86ea;background:var(--rb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .col .offtag .dtag.up{background:var(--rb);text-shadow:0 0 2px rgba(0,0,0,.4)}
