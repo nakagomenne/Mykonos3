@@ -1179,7 +1179,7 @@ html:not(.shot) .col{min-height:11em}</style>
       var tm = 0, ts = 0;
       (deals[m.name] || []).forEach(function(x){ if (x.k === '回線' || x.k === '水') tm++; else ts++; });
       return { n: m.name, off: !!offName[m.name], r: i + 1, main: m.kaisen + m.mizu, sub: m.denki + m.gas, tm: tm, ts: ts,
-        mc: Number(m.mainCommit) || 0, sc: Number(m.egCommit) || 0, dm: Number(m.dayMainCommit) || 0, ds: Number(m.dayEgCommit) || 0,
+        mc: Number(m.mainCommit) || 0, sc: Number(m.egCommit) || 0, dm: Number(m.dayMainCommit) || 0, ds: Number(m.dayEgCommit) || 0, dmf: Number(m.dayMainCommitFirst) || 0,
         dmr: dayRev(m.dayMainCommitFirst, m.dayMainCommit), dsr: dayRev(m.dayEgCommitFirst, m.dayEgCommit) };
     });
     var san = function(x){ return x.n; };   // フラップは札の数が少ないので、敬称や助詞を省いた短い文にする
@@ -1208,6 +1208,7 @@ html:not(.shot) .col{min-height:11em}</style>
     rows.forEach(function(x){
       if (x.off) return;
       var a = x.dm > 0 && x.tm >= x.dm, b = x.ds > 0 && x.ts >= x.ds;
+      if (!a && x.dmr === 'up' && x.dmf > 0 && x.tm >= x.dmf) add('当日達成', san(x) + ' 主商材コミット達成', '#0193be');   // 上方修正した人が、最初のコミットには届いている
       if (a && b && x.dmr === x.dsr) return add('当日達成', san(x) + dayTag(x.dmr) + ' 主・副商材コミット達成', dayCol(x.dmr));
       if (a) add('当日達成', san(x) + dayTag(x.dmr) + ' 主商材コミット達成', dayCol(x.dmr));
       if (b) add('当日達成', san(x) + dayTag(x.dsr) + ' 副商材コミット達成', dayCol(x.dsr));
@@ -1391,7 +1392,8 @@ html:not(.shot) .col{min-height:11em}</style>
   // その列で、当日コミットを満たしている商材（主＝1段目、副＝2段目の行に ok が付く）
   function lvDayState(col){
     var r = col ? col.querySelectorAll('.cnt .r') : [];
-    return { main: !!(r[0] && r[0].classList.contains('ok')), sub: !!(r[1] && r[1].classList.contains('ok')) };
+    return { main: !!(r[0] && r[0].classList.contains('ok')), sub: !!(r[1] && r[1].classList.contains('ok')),
+      mk: !!(r[0] && r[0].classList.contains('kept')), sk: !!(r[1] && r[1].classList.contains('kept')) };   // mk・sk＝上方修正した後で、最初のコミットには届いた
   }
   function lvDayScan(){
     var now = {}, fresh = [];
@@ -1399,6 +1401,9 @@ html:not(.shot) .col{min-height:11em}</style>
     if (lvDayOk) Object.keys(now).forEach(function(n){   // 最初の表示では鳴らさない
       var was = lvDayOk[n] || {}, m = now[n].main && !was.main, s2 = now[n].sub && !was.sub;
       if (m || s2) fresh.push({ name: n, what: m && s2 ? '主・副商材' : (m ? '主商材' : '副商材') });
+      // 上方修正した人が最初のコミットに届いた時も、青の「当日達成」を出す（その後、今のコミットに届いたら「当日上方達成」）
+      var mk = now[n].mk && !was.mk && !was.main, sk = now[n].sk && !was.sk && !was.sub;
+      if (mk || sk) fresh.push({ name: n, what: mk && sk ? '主・副商材' : (mk ? '主商材' : '副商材'), kept: true });
     });
     lvDayOk = now; return fresh;
   }
@@ -1475,7 +1480,7 @@ html:not(.shot) .col{min-height:11em}</style>
   function lvDayFx(x){
     var col = lvCol(x.name); if (!col || !live) return;
     var hd = col.querySelector('.hd'), rows = col.querySelectorAll('.cnt .r'), row = x.what.indexOf('主') >= 0 ? rows[0] : rows[1];
-    var k = row && row.classList.contains('up') ? 'up' : (row && row.classList.contains('down') ? 'down' : 'even');
+    var k = x.kept ? 'even' : (row && row.classList.contains('up') ? 'up' : (row && row.classList.contains('down') ? 'down' : 'even'));   // kept＝上方修正の前の、最初のコミットに届いた（青の当日達成）
     if (k === 'down' || !hd) { lvLap(col, 'gold'); lvToast('<small>当日達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成', 'rainbow', true); return; }
     var up = k === 'up', cls = up ? 'lv-day-up' : 'lv-day-even', r = hd.getBoundingClientRect(), c = lvCenter(hd), cols = up ? RB : BLUES, i, sh;
     col.classList.add(cls); setTimeout(function(){ col.classList.remove(cls); }, up ? 5600 : 4500);
