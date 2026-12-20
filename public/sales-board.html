@@ -876,7 +876,7 @@ html:not(.shot) .col{min-height:11em}</style>
         '<div class="st' + okCls(m.kaisen + m.mizu, m.mainCommit) + '">主 <b>' + fmt(m.kaisen + m.mizu) + '</b>/' + fmt(m.mainCommit) + remTxt(m.kaisen + m.mizu, m.mainCommit) + '</div>' +
         '<div class="st' + okCls(m.denki + m.gas, m.egCommit) + '">副 <b>' + fmt(m.denki + m.gas) + '</b>/' + fmt(m.egCommit) + remTxt(m.denki + m.gas, m.egCommit) + '</div>';
       var isOff = isOffName(m.name);
-      var mok = m.kaisen != null && !!(okCls(m.kaisen + m.mizu, m.mainCommit) || okCls(m.denki + m.gas, m.egCommit));   // 月間コミット（主か副）を達成した人：名前を虹色のきらきらにする
+      var mok = m.kaisen != null && !!okCls(m.kaisen + m.mizu, m.mainCommit);   // 月間コミットの主商材を達成した人だけ：名前を虹色のきらきらにする（副商材だけの達成では付けない）
       return '<div class="col' + (isOff ? ' off' : '') + (mok ? ' mok' : '') + '" data-name="' + esc(m.name) + '"' + (isOff ? ' title="本日は非稼動"' : '') + '><div class="hd" role="button" tabindex="0"><div class="offtag">' + (isOff ? '非稼動' : (rkN ? '<span class="rk rk' + Math.min(rkN, 4) + '">' + rkN + '位</span>' : '') + dayTag(m, big.length)) + '</div><div class="nm">' + esc(m.name) + '</div>' + st + '</div>' +
         dayCnt(m, big.length, small.length, list.length) +
         dayPlates('plates', big.map(plate), m.dayMainCommit, dayRev(m.dayMainCommitFirst, m.dayMainCommit), m.dayMainCommitFirst) +
@@ -1417,7 +1417,7 @@ html:not(.shot) .col{min-height:11em}</style>
         '--dl': (wait + (i / N) * span * .5 + Math.random() * span * .5) + 's', '--t': (.7 + Math.random() * .5) + 's', '--tw': RB[i % RB.length] }).textContent = i % 3 ? '✦' : '✧';
     }
   }
-  // 月間コミット（主か副）を達成した人の名前に、星をずっとまたたかせる（見えている列だけ。1.2秒ごとに少しずつ出して、途切れないようにする）
+  // 月間コミットの主商材を達成した人の名前に、星をずっとまたたかせる（見えている列だけ。1.2秒ごとに少しずつ出して、途切れないようにする）
   function lvNameSparkle(){
     if (!live || document.hidden || REDUCE) return;
     var wr = $('wb').getBoundingClientRect();
@@ -1545,6 +1545,8 @@ html:not(.shot) .col{min-height:11em}</style>
   var DONE_BIG_MIN = 40, lvDemoDone = null;   // lvDemoDone：見本ボタンで、豪華版（true）か控えめな版（false）かを決めて試す時だけ使う
   function lvDone(x){
     var col = lvCol(x.name); if (!col) return;
+    // 副商材だけの月間達成は、フラップのお知らせだけ（演出とネームプレートの光は主商材の達成の時だけ）
+    if (x.what !== '主商材') { lvToast('<small>月間達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成 ' + fmt(x.n) + '件', '#f59e0b', true); return; }
     var big = lvDemoDone != null ? lvDemoDone : Number(x.c) >= DONE_BIG_MIN;
     var hd = col.querySelector('.hd'), c = lvCenter(hd), life = big ? 7600 : 2200, sh;
     col.classList.add('lv-done'); col.classList.toggle('sm', !big); setTimeout(function(){ col.classList.remove('lv-done', 'sm'); }, life);
