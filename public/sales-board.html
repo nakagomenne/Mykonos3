@@ -558,7 +558,7 @@ html.live #lv-flap{display:flex;flex:1 1 12em;min-width:0;box-sizing:border-box;
   .fc{background:linear-gradient(#ffffff 0 50%,#eef1f5 50% 100%);color:#016785;box-shadow:0 1px 1px rgba(15,23,42,.08)}
   .fc::after{background:rgba(15,23,42,.16)}
   .fc.lb{color:#fff}
-  #lv-flap.big .fc:not(.lb){color:#c2410c}
+  #lv-flap.big .fc:not(.lb){color:#0193be}
 }
 .fc.f{animation:lv-flip .13s ease-out}
 @keyframes lv-flip{0%{transform:rotateX(-85deg);filter:brightness(.55)}100%{transform:none;filter:none}}
@@ -1179,10 +1179,11 @@ html:not(.shot) .col{min-height:11em}</style>
       var tm = 0, ts = 0;
       (deals[m.name] || []).forEach(function(x){ if (x.k === '回線' || x.k === '水') tm++; else ts++; });
       return { n: m.name, off: !!offName[m.name], r: i + 1, main: m.kaisen + m.mizu, sub: m.denki + m.gas, tm: tm, ts: ts,
-        mc: Number(m.mainCommit) || 0, sc: Number(m.egCommit) || 0 };
+        mc: Number(m.mainCommit) || 0, sc: Number(m.egCommit) || 0, dm: Number(m.dayMainCommit) || 0, ds: Number(m.dayEgCommit) || 0,
+        dmr: dayRev(m.dayMainCommitFirst, m.dayMainCommit), dsr: dayRev(m.dayEgCommitFirst, m.dayEgCommit) };
     });
     var san = function(x){ return x.n; };   // フラップは札の数が少ないので、敬称や助詞を省いた短い文にする
-    var add = function(tag, text){ out.push({ tag: tag, text: text }); };
+    var add = function(tag, text, color){ out.push({ tag: tag, text: text, color: color }); };
     var was = {};   // 今朝の順位
     rows.slice().sort(function(a, b){ return (b.main - b.tm) - (a.main - a.tm) || (b.sub - b.ts) - (a.sub - a.ts) || a.r - b.r; })
       .forEach(function(x, i){ was[x.n] = i + 1; });
@@ -1190,16 +1191,26 @@ html:not(.shot) .col{min-height:11em}</style>
     // 首位
     var top = rows[0], second = rows[1];
     if (top && top.main > 0 && !top.off) {
-      if (was[top.n] > 1) add('首位交代', san(top) + ' 本日首位に');
-      if (second && top.main > second.main) add('首位', san(top) + ' ' + fmt(top.main) + '件 2位と' + fmt(top.main - second.main) + '件差');
+      if (was[top.n] > 1) add('首位交代', san(top) + ' 月間主商材 本日首位に');
+      if (second && top.main > second.main) add('首位', san(top) + ' 月間主商材' + fmt(top.main) + '件 2位と' + fmt(top.main - second.main) + '件差');
     }
     // 月間コミット達成
     rows.forEach(function(x){
       if (x.off) return;
       var a = x.mc > 0 && x.main >= x.mc, b = x.sc > 0 && x.sub >= x.sc;
-      if (a && b) add('達成', san(x) + ' 主・副コミット達成');
-      else if (a) add('達成', san(x) + ' 主商材コミット達成');
-      else if (b) add('達成', san(x) + ' 副商材コミット達成');
+      if (a && b) add('月間達成', san(x) + ' 主・副商材コミット達成', 'rainbow');
+      else if (a) add('月間達成', san(x) + ' 主商材コミット達成', 'rainbow');
+      else if (b) add('月間達成', san(x) + ' 副商材コミット達成', 'rainbow');
+    });
+    // 当日コミット達成（見出しの札の色は名前の枠と同じ：修正なし＝青、上方＝虹色、下方＝赤）
+    var dayCol = function(rev){ return rev === 'up' ? 'rainbow' : rev === 'down' ? '#e60012' : '#0193be'; };
+    var dayTag = function(rev){ return rev === 'up' ? ' (上方)' : rev === 'down' ? ' (下方)' : ''; };
+    rows.forEach(function(x){
+      if (x.off) return;
+      var a = x.dm > 0 && x.tm >= x.dm, b = x.ds > 0 && x.ts >= x.ds;
+      if (a && b && x.dmr === x.dsr) return add('当日達成', san(x) + dayTag(x.dmr) + ' 主・副商材コミット達成', dayCol(x.dmr));
+      if (a) add('当日達成', san(x) + dayTag(x.dmr) + ' 主商材コミット達成', dayCol(x.dmr));
+      if (b) add('当日達成', san(x) + dayTag(x.dsr) + ' 副商材コミット達成', dayCol(x.dsr));
     });
     // 達成まであと少し（あと3件以内）
     var reach = [];
@@ -1209,7 +1220,15 @@ html:not(.shot) .col{min-height:11em}</style>
       if (x.sc > 0 && x.sc - x.sub >= 1 && x.sc - x.sub <= 3) reach.push({ x: x, w: '副商材', n: x.sc - x.sub });
     });
     reach.sort(function(a, b){ return a.n - b.n; }).slice(0, 4).forEach(function(q){
-      add('リーチ', san(q.x) + ' ' + q.w + 'あと' + q.n + '件'); });
+      add('リーチ', san(q.x) + ' 月間 ' + q.w + 'あと' + q.n + '件'); });
+    // 当日コミットまであと1件（当日コミットが3件以上の人だけ）
+    var dreach = [];
+    rows.forEach(function(x){
+      if (x.off) return;
+      if (x.dm >= 3 && x.dm - x.tm === 1) dreach.push({ x: x, w: '主商材', rev: x.dmr });
+      if (x.ds >= 3 && x.ds - x.ts === 1) dreach.push({ x: x, w: '副商材', rev: x.dsr });
+    });
+    dreach.slice(0, 4).forEach(function(q){ add('リーチ', san(q.x) + ' 当日' + (q.rev === 'up' ? '(上方)' : q.rev === 'down' ? '(下方)' : '') + ' ' + q.w + 'あと1件'); });
     // 同率（上位10人の中で、主商材の件数が並んでいる）
     var groups = {}, keys = [];
     rows.forEach(function(x){ if (!x.off && x.r <= 10 && x.main > 0) { if (!groups[x.main]) { groups[x.main] = []; keys.push(x.main); } groups[x.main].push(x); } });
@@ -1218,33 +1237,33 @@ html:not(.shot) .col{min-height:11em}</style>
     keys.filter(function(k){ return groups[k].length >= 2; }).slice(0, 3).forEach(function(k){
       var g = groups[k], subs = g.map(function(x){ return x.sub; });
       var hi = Math.max.apply(null, subs), lo = Math.min.apply(null, subs);
-      if (hi === lo) { add('完全同率', g.map(san).join('・') + ' 主' + fmt(k) + '件 副' + fmt(hi) + '件'); return; }
-      add('同率', g.map(san).join('・') + ' ' + fmt(k) + '件 副商材' + (g.length > 2 ? '最大' : '') + fmt(hi - lo) + '件差');
+      if (hi === lo) { add('完全同率', g.map(san).join('・') + ' 月間 主' + fmt(k) + '件 副' + fmt(hi) + '件'); return; }
+      add('同率', g.map(san).join('・') + ' 月間主商材' + fmt(k) + '件 副商材' + (g.length > 2 ? '最大' : '') + fmt(hi - lo) + '件差');
       var same = {}, order = [];
       g.forEach(function(x){ if (!same[x.sub]) { same[x.sub] = []; order.push(x.sub); } same[x.sub].push(x); });
-      order.forEach(function(v){ if (same[v].length >= 2) add('完全同率', same[v].map(san).join('・') + ' 主' + fmt(k) + '件 副' + fmt(v) + '件'); });
+      order.forEach(function(v){ if (same[v].length >= 2) add('完全同率', same[v].map(san).join('・') + ' 月間 主' + fmt(k) + '件 副' + fmt(v) + '件'); });
     });
     // 接戦（すぐ上の人まであと1件。主商材を10件以上獲得している人同士なら、あと3件以内まで出す）
     var close = 0;
     rows.forEach(function(x, i){
       if (i < 1 || x.off || x.r > 8 || close >= 3) return;
       var up = rows[i - 1], gap = up.main - x.main;
-      if (gap >= 1 && gap <= (x.main >= 10 && up.main >= 10 ? 3 : 1)) { add('接戦', san(x) + ' ' + san(up) + 'まであと' + gap + '件'); close++; }
+      if (gap >= 1 && gap <= (x.main >= 10 && up.main >= 10 ? 3 : 1)) { add('接戦', san(x) + ' ' + san(up) + 'まで 月間主商材あと' + gap + '件'); close++; }
     });
     // 本日の動き：稼動の人が、今朝は上にいた人を抜いた。非稼動の人を抜いた時は相手の名前を出す
     var moved = 0;
     rows.forEach(function(x){
       if (x.off || x.r > 10 || moved >= 4 || !(was[x.n] > x.r) || x.tm + x.ts === 0) return;
       var passedOff = rows.filter(function(y){ return y.off && was[y.n] < was[x.n] && y.r > x.r; });
-      if (passedOff.length) add('逆転', san(x) + ' ' + san(passedOff[0]) + '(非稼動)を抜き' + x.r + '位');
-      else if (x.r > 1) add('浮上', san(x) + ' ' + was[x.n] + '位→' + x.r + '位');
+      if (passedOff.length) add('逆転', san(x) + ' ' + san(passedOff[0]) + '(非稼動)を抜き 月間主商材' + x.r + '位');
+      else if (x.r > 1) add('浮上', san(x) + ' 月間主商材 ' + was[x.n] + '位→' + x.r + '位');
       else return;
       moved++;
     });
     var best = 0; rows.forEach(function(x){ if (!x.off && x.tm > best) best = x.tm; });
     if (best > 0) {
       var bs = rows.filter(function(x){ return !x.off && x.tm === best; });
-      if (bs.length <= 3) add('本日トップ', bs.map(san).join('・') + ' 主商材' + best + '件');
+      if (bs.length <= 3) add('本日トップ', bs.map(san).join('・') + ' 本日 主商材' + best + '件');
     }
     // チーム
     (d.totals || []).forEach(function(t){
@@ -1255,7 +1274,7 @@ html:not(.shot) .col{min-height:11em}</style>
       else if (need - t.today >= 1 && need - t.today <= 3) add('チーム', t.key + ' 本日あと' + (need - t.today) + '件');
     });
     if (!out.length) add('本日', (d.totals || []).map(function(t){ return t.key + fmt(t.today); }).join('・'));
-    return out.slice(0, 14);
+    return out.slice(0, 20);
   }
   function lvBand(){
     return;   // 帯はやめた（話題はヘッダーのフラップで流す）
@@ -1457,7 +1476,7 @@ html:not(.shot) .col{min-height:11em}</style>
     var col = lvCol(x.name); if (!col || !live) return;
     var hd = col.querySelector('.hd'), rows = col.querySelectorAll('.cnt .r'), row = x.what.indexOf('主') >= 0 ? rows[0] : rows[1];
     var k = row && row.classList.contains('up') ? 'up' : (row && row.classList.contains('down') ? 'down' : 'even');
-    if (k === 'down' || !hd) { lvLap(col, 'gold'); lvToast('<small>本日達成</small>' + esc(x.name) + '　' + x.what, 'rainbow', true); return; }
+    if (k === 'down' || !hd) { lvLap(col, 'gold'); lvToast('<small>当日達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成', 'rainbow', true); return; }
     var up = k === 'up', cls = up ? 'lv-day-up' : 'lv-day-even', r = hd.getBoundingClientRect(), c = lvCenter(hd), cols = up ? RB : BLUES, i, sh;
     col.classList.add(cls); setTimeout(function(){ col.classList.remove(cls); }, up ? 5600 : 4500);
     lvLap(col, up ? 'gold' : ''); if (up) setTimeout(function(){ if (col.isConnected) lvLap(col, 'gold'); }, 1500);
@@ -1472,7 +1491,7 @@ html:not(.shot) .col{min-height:11em}</style>
         lvStarRain(36, RB, 0, window.innerWidth, -10, window.innerHeight * .85);
       } else lvStarRain(12, BLUES, r.left - 50, r.right + 50, r.top - 10, Math.min(260, window.innerHeight * .4));
     }
-    lvToast('<small>' + (up ? '上方達成' : '本日達成') + '</small>' + esc(x.name) + '　' + x.what, up ? 'rainbow' : '#0193be', true);
+    lvToast('<small>' + (up ? '当日上方達成' : '当日達成') + '</small>' + esc(x.name) + '　' + x.what + 'コミット達成', up ? 'rainbow' : '#0193be', true);
   }
   function lvUp(u, isTop){
     var col = lvCol(u.name); if (!col) return;
@@ -1481,10 +1500,10 @@ html:not(.shot) .col{min-height:11em}</style>
     var a = document.createElement('div'); a.className = 'lv-arrow'; a.textContent = '▲ ' + u.rank + '位';
     col.appendChild(a); setTimeout(function(){ a.remove(); }, 8000);
     if (isTop) {
-      lvToast('<small>首位交代</small>' + esc(u.name) + ' が 1位に！', '#f59e0b', true);
+      lvToast('<small>首位交代</small>' + esc(u.name) + ' が 月間主商材 1位に！', '#f59e0b', true);
       var c = lvCenter(col.querySelector('.hd')); lvBurst(c.x, c.y, { n: 28, r: 170, color: '#f59e0b', stars: 10 }); lvRain(50);
     } else {
-      lvToast('<small>順位アップ</small>' + esc(u.name) + ' が ' + u.rank + '位に浮上', '#10b981');
+      lvToast('<small>順位アップ</small>' + esc(u.name) + ' が 月間主商材 ' + u.rank + '位に浮上', '#10b981');
     }
   }
   /* 月間コミット達成の瞬間（豪華版）。順番：
@@ -1530,7 +1549,7 @@ html:not(.shot) .col{min-height:11em}</style>
     var hd = col.querySelector('.hd'), c = lvCenter(hd), life = big ? 7600 : 2200, sh;
     col.classList.add('lv-done'); col.classList.toggle('sm', !big); setTimeout(function(){ col.classList.remove('lv-done', 'sm'); }, life);
     lvGlory(x, !big);
-    lvToast('<small>コミット達成</small>' + esc(x.name) + '　' + x.what + ' ' + fmt(x.n) + '件', '#f59e0b', true);
+    lvToast('<small>月間達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成 ' + fmt(x.n) + '件', '#f59e0b', true);
     if (!big) {
       lvLap(col, 'gold');
       lvTwinkles(hd.getBoundingClientRect(), 6, 1.4, 9, .1);
@@ -1618,7 +1637,7 @@ html:not(.shot) .col{min-height:11em}</style>
     if (!live || flapBusy || document.hidden || !lvLast) return;
     var list = lvTopics(lvLast); if (!list.length) return;
     var x = list[topicAt++ % list.length];
-    flapQ.push({ label: x.tag, text: x.text, color: TOPIC_COLOR[x.tag] || '#0193be', big: false, topic: true, hold: TOPIC_HOLD_MS });
+    flapQ.push({ label: x.tag, text: x.text, color: x.color || TOPIC_COLOR[x.tag] || '#0193be', big: false, topic: true, hold: TOPIC_HOLD_MS });
     flapNext();
   }
   function lvToast(html, color, big){
