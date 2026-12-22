@@ -25,6 +25,8 @@ interface NoteFolderDialogProps {
   /** 共同フォルダ(「ノートを入れられる人」)を設定できるか(SQL 未実行なら false。欄を出さない) */
   contributorsAvailable?: boolean;
   initialContributors?: string[];
+  /** 共用の棚のフォルダか(公開範囲は選ばない。いつも全員) */
+  common?: boolean;
   isDarkMode?: boolean;
   /** applyToNotes: 中のノートの公開範囲も、同じ設定にそろえるか / contributors: ノートを入れられる人 */
   onSubmit: (name: string, visibility: NoteVisibility, sharedWith: string[], applyToNotes: boolean, contributors: string[]) => Promise<void>;
@@ -34,7 +36,7 @@ interface NoteFolderDialogProps {
 const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
   mode, owner, users, initialName = '', initialVisibility = 'private', initialSharedWith = [],
   parentName, appliesToContents = false, noteCount = 0, subfolderCount = 0, contributorsAvailable = false, initialContributors = [],
-  isDarkMode = false, onSubmit, onClose,
+  common = false, isDarkMode = false, onSubmit, onClose,
 }) => {
   /** ノートを入れられる人(共同フォルダ) */
   const [contributors, setContributors] = useState<string[]>(initialContributors);
@@ -76,7 +78,7 @@ const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
       >
         <div className={`p-4 border-b ${border} flex items-center justify-between`}>
           <h2 className="text-lg font-bold">
-            <NoteIcon name="folder" /> {mode === 'create' ? (parentName ? `「${parentName}」にサブフォルダを作成` : 'フォルダを作成') : 'フォルダの設定'}
+            <NoteIcon name="folder" /> {mode === 'create' ? (parentName ? `「${parentName}」にサブフォルダを作成` : common ? '共用の棚にフォルダを作成' : 'フォルダを作成') : common ? '共用の棚のフォルダの名前' : 'フォルダの設定'}
           </h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><XMarkIcon className="w-6 h-6" /></button>
         </div>
@@ -93,7 +95,12 @@ const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
               placeholder="例: 料金改定、運用ルール"
             />
           </div>
-          <div>
+          {common && (
+            <p data-folder-common-note className="text-xs text-slate-500 leading-relaxed">
+              共用の棚のフォルダは、全員が見られて、だれでも自分のノートを入れられます。入れたノートは、全員が見られて、全員が編集できます。フォルダを作る・名前を変える・削除するのは、管理者だけです。
+            </p>
+          )}
+          {!common && <div>
             <label className="block text-xs font-bold mb-1 text-slate-500">公開範囲(このフォルダで新しく作るノートの、最初の設定になります)</label>
             <NoteVisibilityPicker
               visibility={visibility}
@@ -130,8 +137,8 @@ const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
             {appliesToContents && noteCount === 0 && visibilityChanged && (
               <p className="text-xs text-slate-500 mt-2">すでにフォルダの中にあるノートの公開範囲は変わりません(ノートごとの設定のままです)。</p>
             )}
-          </div>
-          {contributorsAvailable && visibility !== 'private' && (
+          </div>}
+          {!common && contributorsAvailable && visibility !== 'private' && (
             <div>
               <label className="block text-xs font-bold mb-1 text-slate-500">ノートを入れられる人(共同フォルダ)</label>
               <NoteContributorPicker

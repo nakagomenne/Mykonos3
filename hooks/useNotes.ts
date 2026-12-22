@@ -379,7 +379,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
 
   // ── フォルダ操作 ──────────────────────────────────────
   const addFolder = useCallback(async (params: {
-    name: string; parentId: string | null; visibility?: NoteVisibility; sharedWith?: string[]; contributors?: string[];
+    name: string; parentId: string | null; visibility?: NoteVisibility; sharedWith?: string[]; contributors?: string[]; isCommon?: boolean;
   }): Promise<NoteFolder> => {
     const v = viewerRef.current;
     if (!v) throw new Error('ログインしていません');
@@ -420,6 +420,15 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     if (!viewer || unavailable) { setContributorsAvailable(false); return; }
     let cancelled = false;
     void svc.fetchFolderContributorsAvailable().then(ok => { if (!cancelled) setContributorsAvailable(ok); });
+    return () => { cancelled = true; };
+  }, [viewer, unavailable]);
+  // ── 共用の棚(全員が同じフォルダを見て、知識をためる場所) ──
+  /** 共用の棚の欄があるか(SQL 未実行なら false。このときは、共用の棚を出さない) */
+  const [commonAvailable, setCommonAvailable] = useState(false);
+  useEffect(() => {
+    if (!viewer || unavailable) { setCommonAvailable(false); return; }
+    let cancelled = false;
+    void svc.fetchCommonFoldersAvailable().then(ok => { if (!cancelled) setCommonAvailable(ok); });
     return () => { cancelled = true; };
   }, [viewer, unavailable]);
   // ── 自動で削除する日(時限つきのノート) ───────────────────
@@ -935,7 +944,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     reload: load, flushAll, clearError: () => setError(null),
     editNote, saveNote, addNote, removeNote, copyToMine, announce, unannounce, remindUnread, markRead, hideAnnouncement, unhideAnnouncement,
     addFolder, renameFolder, setFolderVisibility, setNotesVisibilityInFolder, removeFolder,
-    contributorsAvailable, setFolderContributors, ejectNote,
+    contributorsAvailable, setFolderContributors, ejectNote, commonAvailable,
     expiryAvailable,
     placements, placementsAvailable, placeNote,
     shownFolders, showSharedFolder,

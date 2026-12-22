@@ -161,6 +161,8 @@ export interface NoteFolder {
   sharedWith: string[];
   /** 共同フォルダ: 持ち主のほかに、ノートを入れられる人(人の名前、または商材の指定) */
   contributors: string[];
+  /** 共用の棚のフォルダか(全員が見られて、だれでもノートを入れられる。作る・名前を変える・削除するのは管理者) */
+  isCommon?: boolean;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
