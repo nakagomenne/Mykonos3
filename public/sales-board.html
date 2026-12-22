@@ -516,6 +516,14 @@ html:not(.live) .col:has(.nm + .st.ok) .pl.slot.down{color:#e60012}
 /* お知らせ（本日達成など）の見出しの札：1枚ずつ虹色 */
 .rb .fc.lb:nth-child(7n+1){--c:#f58aa5}.rb .fc.lb:nth-child(7n+2){--c:#f3a96a}.rb .fc.lb:nth-child(7n+3){--c:#d8b84a}.rb .fc.lb:nth-child(7n+4){--c:#5fc592}
 .rb .fc.lb:nth-child(7n+5){--c:#5aaee8}.rb .fc.lb:nth-child(7n+6){--c:#9a86ea}.rb .fc.lb:nth-child(7n){--c:#e27cc4}
+/* 月間達成の見出しの札：1枚ずつの色ではなく、札をまたいで続くひと続きの淡い虹色（LIVE の印の虹色を、さらに淡くした色）が流れる。
+   --i＝左から何枚目か、--n＝見出しの枚数。札1枚の幅（1.3em）ずつずらして、同じ帯の続きを見せる */
+@keyframes lv-rbg{from{background-position:0 0,calc(var(--i,0) * -1.3em) 0}to{background-position:0 0,calc((var(--n,4) - var(--i,0)) * 1.3em) 0}}
+.rbg .fc.lb{background:linear-gradient(rgba(0,0,0,0) 0 50%,rgba(0,0,0,.08) 50% 100%) 0 0 / 100% 100% no-repeat,
+  linear-gradient(90deg,#f7a8bb,#f6c093,#e6cf85,#93d6b2,#8fc6ee,#b7a9f0,#eba3d4,#f7a8bb) calc(var(--i,0) * -1.3em) 0 / calc(var(--n,4) * 1.3em) 100% repeat-x;
+  color:#fff;text-shadow:0 1px 2px rgba(60,50,90,.55),0 0 3px rgba(60,50,90,.35);animation:lv-rbg 2.4s linear infinite}
+.rbg .fc.lb.f{animation:lv-flip .13s ease-out,lv-rbg 2.4s linear infinite}
+@media (prefers-reduced-motion:reduce){.rbg .fc.lb,.rbg .fc.lb.f{animation:none}}
 @media (prefers-reduced-motion:reduce){html.live .col.mok .nm{animation:none}}
 /* 順位の横の「本日達成」の印は出さない（主商材の達成は、名前の外枠の金で分かる） */
 /* 名前を押した時の詳細には、本日の数字（獲得 / 当日コミット）も出す */
@@ -1206,9 +1214,9 @@ html:not(.shot) .col{min-height:11em}</style>
     rows.forEach(function(x){
       if (x.off) return;
       var a = x.mc > 0 && x.main >= x.mc, b = x.sc > 0 && x.sub >= x.sc;
-      if (a && b) add('月間達成', san(x) + ' 主・副商材コミット達成', 'rainbow');
-      else if (a) add('月間達成', san(x) + ' 主商材コミット達成', 'rainbow');
-      else if (b) add('月間達成', san(x) + ' 副商材コミット達成', 'rainbow');
+      if (a && b) add('月間達成', san(x) + ' 主・副商材コミット達成', 'rbflow');
+      else if (a) add('月間達成', san(x) + ' 主商材コミット達成', 'rbflow');
+      else if (b) add('月間達成', san(x) + ' 副商材コミット達成', 'rbflow');
     });
     // 当日コミット達成（見出しの札の色は名前の枠と同じ：修正なし＝青、上方＝虹色、下方＝赤）
     var dayCol = function(rev){ return rev === 'up' ? 'rainbow' : rev === 'down' ? '#e60012' : '#0193be'; };
@@ -1559,12 +1567,12 @@ html:not(.shot) .col{min-height:11em}</style>
   function lvDone(x){
     var col = lvCol(x.name); if (!col) return;
     // 副商材だけの月間達成は、フラップのお知らせだけ（演出とネームプレートの光は主商材の達成の時だけ）
-    if (x.what !== '主商材') { lvToast('<small>月間達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成 ' + fmt(x.n) + '件', '#f59e0b', true); return; }
+    if (x.what !== '主商材') { lvToast('<small>月間達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成 ' + fmt(x.n) + '件', 'rbflow', true); return; }
     var big = lvDemoDone != null ? lvDemoDone : Number(x.c) >= DONE_BIG_MIN;
     var hd = col.querySelector('.hd'), c = lvCenter(hd), life = big ? 7600 : 2200, sh;
     col.classList.add('lv-done'); col.classList.toggle('sm', !big); setTimeout(function(){ col.classList.remove('lv-done', 'sm'); }, life);
     lvGlory(x, !big);
-    lvToast('<small>月間達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成 ' + fmt(x.n) + '件', '#f59e0b', true);
+    lvToast('<small>月間達成</small>' + esc(x.name) + '　' + x.what + 'コミット達成 ' + fmt(x.n) + '件', 'rbflow', true);
     if (!big) {
       lvLap(col, 'gold');
       lvTwinkles(hd.getBoundingClientRect(), 6, 1.4, 9, .1);
@@ -1672,7 +1680,7 @@ html:not(.shot) .col{min-height:11em}</style>
     if (n < 1) return 0;
     if (n !== flapN || f !== flapF) {
       var old = Array.prototype.map.call(box.children, function(c){ return c.textContent; }), h = '';
-      for (var i = 0; i < n; i++) h += '<span class="fc" aria-hidden="true">' + esc(old[i] || '') + '</span>';
+      for (var i = 0; i < n; i++) h += '<span class="fc" aria-hidden="true" style="--i:' + i + '">' + esc(old[i] || '') + '</span>';
       box.style.setProperty('--fh', fh + 'px'); box.style.fontSize = f + 'px'; box.innerHTML = h;
       flapN = n; flapF = f;
     }
@@ -1728,7 +1736,8 @@ html:not(.shot) .col{min-height:11em}</style>
     if (m.label) chars.push({ c: ' ' });
     for (i = 0; i < m.text.length; i++) chars.push({ c: m.text.charAt(i) });
     if (!flapFrame(chars.length)) return flapEnd();
-    box.className = (m.big ? 'big' : '') + (m.color === 'rainbow' ? ' rb' : ''); box.style.setProperty('--c', m.color === 'rainbow' ? '#9a86ea' : m.color); box.setAttribute('aria-label', m.label + ' ' + m.text);
+    box.className = (m.big ? 'big' : '') + (m.color === 'rainbow' ? ' rb' : '') + (m.color === 'rbflow' ? ' rbg' : ''); box.style.setProperty('--n', m.label.length);
+    box.style.setProperty('--c', m.color === 'rainbow' || m.color === 'rbflow' ? '#9a86ea' : m.color); box.setAttribute('aria-label', m.label + ' ' + m.text);
     flapTo(chars, m.hold || (m.big ? 6000 : (flapQ.length > 2 ? 2500 : 4200)), flapNext);
   }
   window.addEventListener('resize', function(){ if (live && !flapBusy) setTimeout(function(){ if (!flapBusy) flapIdle(); }, 250); });
