@@ -439,6 +439,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [tagInput, setTagInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 新規ノートの「アナウンス・共同編集など」を開いているか(ふだんは閉じて、すぐ本文を書けるようにする) */
+  const [draftExtraOpen, setDraftExtraOpen] = useState(false);
   /** 「アナウンス・共同編集」の設定を開いているか */
   const [moreOpen, setMoreOpen] = useState(false);
   /** 「入れるフォルダ」の選択を開いているか */
@@ -923,6 +925,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setLocalError(null);
     setSearch('');
     setSettingsOpen(false);
+    setDraftExtraOpen(false);
     setTagInput('');
     if (view.kind === 'shared' || view.kind === 'announce') setView({ kind: 'mine' });
     setSelectedId(null);
@@ -1561,6 +1564,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   // ── 本文ペイン ─────────────────────────────────────────
   const renderDraftPane = (dr: NoteDraft) => {
     const patch = (p: Partial<NoteDraft>) => setDraft(cur => (cur ? { ...cur, ...p } : cur));
+    // 「アナウンス・共同編集など」で、今オンにしている物の数(共有フォルダの中は、共同編集がいつもオンなので数えない)
+    const draftInCommon = !!dr.folderId && commonIds.has(dr.folderId);
+    const extraOn = Number(!!dr.announce) + Number(!!dr.allowEdit && !draftInCommon) + Number(!!dr.expiresOn);
+    // オンにしている物があるあいだは、閉じない(何が効いているかを、いつも見えるようにする)
+    const extraOpen = draftExtraOpen || extraOn > 0;
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
         {/* 未保存バー */}
@@ -1631,6 +1639,18 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 )}
               </select>
             </label>
+            <button
+              data-draft-extra-toggle
+              onClick={() => setDraftExtraOpen(o => !o)}
+              disabled={extraOn > 0}
+              aria-expanded={extraOpen}
+              title="アナウンスする・共同編集にする・自動で削除する日、を決められます(決めなくてもかまいません。あとからでも変えられます)"
+              className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border transition ${extraOpen ? 'border-[#0193be] bg-[#0193be]/10 text-[#0193be]' : `${border} ${hoverRow}`}`}
+            >
+              <span>アナウンス・共同編集など</span>
+              {extraOn > 0 && <span className="text-xs font-bold">{extraOn}件オン</span>}
+              <AccordionArrow open={extraOpen} />
+            </button>
           </div>
 
           <NoteAccordion open={settingsOpen} gap={12}>
@@ -1647,6 +1667,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             </div>
           </NoteAccordion>
 
+          <NoteAccordion open={extraOpen} gap={12}>
+          <div data-draft-extra className="space-y-3">
           {(() => {
             const count = dr.visibility === 'private' ? 0 : getRecipients({ owner: me.name, visibility: dr.visibility, sharedWith: dr.sharedWith }, users).length;
             return (
@@ -1730,6 +1752,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </span>
             </div>
           )}
+          </div>
+          </NoteAccordion>
 
           <NoteEditor
             key="draft"
