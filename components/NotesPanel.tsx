@@ -1957,11 +1957,18 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <AccordionArrow open={folderOpen} size={9} />
                 </button>
               )}
+              <button
+                data-note-history
+                onClick={() => { setMenuOpen(false); setHistoryOpen(true); }}
+                aria-label="履歴"
+                title={canEdit ? 'これまでに保存した内容を見て、前の版に戻せます' : 'これまでに保存された内容(いつ・だれが・どこを変えたか)を見られます'}
+                className={`text-sm px-3 py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap ${border} ${hoverRow}`}
+              ><NoteIcon name="clock" /><span className="hidden sm:inline"> 履歴</span></button>
               <div className="relative">
                 <button
                   data-note-more
                   onClick={() => setMenuOpen(o => !o)}
-                  aria-label="その他の操作" aria-expanded={menuOpen} title="その他の操作(履歴・リンクをコピーなど)"
+                  aria-label="その他の操作" aria-expanded={menuOpen} title="その他の操作(リンクをコピーなど)"
                   className={`text-lg leading-none px-2.5 py-1.5 rounded-md border ${border} ${hoverRow}`}
                 >⋯</button>
                 {menuOpen && (() => {
@@ -1970,12 +1977,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     <>
                       <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
                       <div data-note-menu className={`absolute right-0 top-full mt-1 z-40 w-64 rounded-lg border shadow-xl py-1 ${d ? 'bg-[#1a2234] border-slate-600' : 'bg-white border-slate-200'}`}>
-                        <button
-                          data-note-history
-                          onClick={() => { setMenuOpen(false); setHistoryOpen(true); }}
-                          title={canEdit ? 'これまでに保存した内容を見て、前の版に戻せます' : 'これまでに保存された内容(いつ・だれが・どこを変えたか)を見られます'}
-                          className={item}
-                        ><NoteIcon name="clock" />履歴</button>
                         <button
                           data-note-copy-link
                           onClick={() => copyNoteLink(n)}
