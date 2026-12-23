@@ -1678,14 +1678,13 @@ const App: React.FC = () => {
 
   const [searchSuggestIndex, setSearchSuggestIndex] = useState(-1);
 
-  /** 検索窓からノートを探すための下ごしらえ(自分が見られるノートの、題名・タグ・本文の文字) */
+  /** 検索窓からノートを探すための下ごしらえ(自分が見られるノートの、題名・本文の文字) */
   const noteSearchIndex = useMemo(() => notesApi.notes.map(note => ({
     note,
     title: (note.title || '').toLowerCase(),
-    tags: note.tags.map(t => t.toLowerCase()),
     text: (note.body || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim(),
   })), [notesApi.notes]);
-  /** 検索語に当たるノート(題名 → タグ → 本文 の順。それぞれ新しい順)。本文は2文字以上のときだけ探す */
+  /** 検索語に当たるノート(題名 → 本文 の順。それぞれ新しい順)。本文は2文字以上のときだけ探す */
   const findNoteResults = useCallback((query: string, max: number): SearchResultItem[] => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
@@ -1694,7 +1693,6 @@ const App: React.FC = () => {
       let hit: 'title' | 'tag' | 'body' | null = null;
       let snippet: string | undefined;
       if (e.title.includes(q)) hit = 'title';
-      else if (e.tags.some(t => t.includes(q))) hit = 'tag';
       else if (q.length >= 2) {
         const i = e.text.toLowerCase().indexOf(q);
         if (i >= 0) {
@@ -1773,7 +1771,7 @@ const App: React.FC = () => {
 
       // 前の日までに完了した案件(一覧から外れて「完了・削除済み」として残っているもの)も候補に足す(あとから届く)。
       // 同じ顧客IDに、いま一覧にある案件があっても、別の行として出す(以前は出していなかったので、完了済みが見つからなかった)
-      // ノート(題名・タグ・本文)も候補に足す。案件・メンバーが多くても押し出されないように、その分の場所を空ける
+      // ノート(題名・本文)も候補に足す。案件・メンバーが多くても押し出されないように、その分の場所を空ける
       const noteResults = findNoteResults(trimmedQuery, 5);
       const mainResults = [...customerResults, ...appResults, ...userResults];
       const baseResults = [...mainResults.slice(0, 12 - noteResults.length), ...noteResults];
@@ -3859,7 +3857,7 @@ const App: React.FC = () => {
                                   <div className="text-xs text-slate-400 truncate">
                                     {item.noteHit === 'body' && item.noteSnippet
                                       ? item.noteSnippet
-                                      : <>{item.note?.owner && <span>作成: {item.note.owner}</span>}{item.noteHit === 'tag' && <span className="ml-2">タグ: {(item.note?.tags ?? []).join(' ')}</span>}</>}
+                                      : <>{item.note?.owner && <span>作成: {item.note.owner}</span>}</>}
                                   </div>
                                 </div>
                                 <span data-search-suggest-note className="flex-shrink-0 text-xs bg-sky-50 text-sky-700 px-2 py-0.5 rounded-full" title="ノートです(押すと、Mikonote でこのノートを開きます)">ノート</span>

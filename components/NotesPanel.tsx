@@ -697,9 +697,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     return text;
   };
 
-  // 絞り込み(作った人・タグ)と並び順
+  // 絞り込み(作った人)と並び順
   const [ownerFilter, setOwnerFilter] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>(loadSortKey);
   const changeSort = (k: SortKey) => {
     setSortKey(k);
@@ -707,7 +706,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   };
   // 見ている場所(フォルダなど)を変えたら、絞り込みは解除する
   const viewId = view.kind === 'folder' ? `folder:${view.folderId}` : view.kind;
-  useEffect(() => { setOwnerFilter(''); setTagFilter(''); }, [viewId]);
+  useEffect(() => { setOwnerFilter(''); }, [viewId]);
   // フォルダを選んだら、そのフォルダ(サブフォルダを選んだときは、その親)のサブフォルダを開く。ほかの場所へ移ったら閉じる
   useEffect(() => {
     if (view.kind !== 'folder') { setOpenFolderId(null); return; }
@@ -746,7 +745,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (q) {
       const words = q.split(/\s+/).filter(Boolean);
       base = base.filter(n => {
-        const hay = `${n.title}\n${n.tags.join(' ')}\n${n.owner}\n${plainOf(n)}`.toLowerCase();
+        const hay = `${n.title}\n${n.owner}\n${plainOf(n)}`.toLowerCase();
         return words.every(w => hay.includes(w));
       });
     }
@@ -754,22 +753,16 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes, myNotes, otherNotes, announceNotes, sharedNotes, myFolders, sharedFolders, folderIdSet, view, search, myHiddenIds, api.placements]);
 
-  // 絞り込みの選択肢(今の一覧に出てくる人・タグだけ。件数つき)
+  // 絞り込みの選択肢(今の一覧に出てくる人だけ。件数つき)
+  // タグは画面から外した(データは notes.tags に残してある。入力・表示・絞り込み・検索には使わない)
   const ownerOptions = useMemo(() => {
     const m = new Map<string, number>();
     baseNotes.forEach(n => m.set(n.owner, (m.get(n.owner) ?? 0) + 1));
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ja'));
   }, [baseNotes]);
-  const tagOptions = useMemo(() => {
-    const m = new Map<string, number>();
-    baseNotes.forEach(n => n.tags.forEach(t => m.set(t, (m.get(t) ?? 0) + 1)));
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ja'));
-  }, [baseNotes]);
-  // 選んでいた人・タグが一覧から無くなったら(削除など)、その絞り込みは無かったことにする
+  // 選んでいた人が一覧から無くなったら(削除など)、その絞り込みは無かったことにする
   const activeOwner = ownerOptions.some(([o]) => o === ownerFilter) ? ownerFilter : '';
-  const activeTag = tagOptions.some(([t]) => t === tagFilter) ? tagFilter : '';
   const showOwnerFilter = ownerOptions.length > 1;
-  const showTagFilter = tagOptions.length > 0;
 
   /** ノートの「自分で並べた順」: 並べたことのないノート(新しく届いた物)が先(更新が新しい順)。そのあとに、並べた順 */
   const cmpNotesManual = (a: Note, b: Note) => {
@@ -782,7 +775,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const visibleNotes = useMemo(() => {
     let list = baseNotes;
     if (activeOwner) list = list.filter(n => n.owner === activeOwner);
-    if (activeTag) list = list.filter(n => n.tags.includes(activeTag));
     const byKey = (a: Note, b: Note) =>
       sortKey === 'manual' ? cmpNotesManual(a, b)
       : sortKey === 'title' ? (a.title || '').localeCompare(b.title || '', 'ja') || b.updatedAt.localeCompare(a.updatedAt)
@@ -790,7 +782,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       : b.updatedAt.localeCompare(a.updatedAt);
     return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || byKey(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseNotes, activeOwner, activeTag, sortKey, noteRank]);
+  }, [baseNotes, activeOwner, sortKey, noteRank]);
 
   // ── 並び替えモード(ドラッグで好きな順に並べる)。ノートとフォルダで、別々に入り切りする ──
   /** ノートの並び替えモード(一覧の上の「並び替え」) */
@@ -1052,7 +1044,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setLocalError(null);
     setSearch('');
     setSettingsOpen(false);
-    setTagInput(b.tagInput ?? '');
+    setTagInput('');   // タグの入力欄は外したので、書きかけのタグは引き継がない
     const folderOk = (id: string | null) => (id && (myFolders.some(f => f.id === id) || contribIds.has(id)) ? id : null);
     const target = b.kind === 'edit' ? notes.find(n => n.id === b.draft.id && (n.owner === me.name || n.allowEdit || n.editors.includes(me.name))) : undefined;
     if (b.kind === 'edit' && target) {
@@ -1513,11 +1505,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {(api.commentInfo.counts[n.id] ?? 0) > 0 && (
             <span data-comment-count title={`コメント ${api.commentInfo.counts[n.id]}件`}>💬 {api.commentInfo.counts[n.id]}</span>
           )}
-          {n.tags.length > 0 && (
-            <span className="truncate" title={n.tags.map(t => `#${t}`).join(' ')}>
-              #{n.tags[0]}{n.tags.length > 1 ? ` +${n.tags.length - 1}` : ''}
-            </span>
-          )}
         </div>
       </button>
       {/* 見出しのあるノートには、右上に▼を出す(フォルダ欄の ◀▶ と同じ三角)。
@@ -1645,23 +1632,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 )}
               </select>
             </label>
-            <div className="inline-flex items-center gap-1 flex-wrap">
-              <span className={`text-xs ${muted}`}>タグ</span>
-              {dr.tags.map(t => (
-                <span key={t} className={`inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5 ${d ? 'bg-slate-700' : 'bg-slate-200'}`}>
-                  #{t}
-                  <button onClick={() => patch({ tags: dr.tags.filter(x => x !== t) })} className="hover:text-red-500" aria-label={`タグ ${t} を外す`}>×</button>
-                </span>
-              ))}
-              <input
-                value={tagInput}
-                onChange={e => setTagInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addDraftTag(); } }}
-                onBlur={addDraftTag}
-                placeholder="＋タグ"
-                className={`${inputCls} w-24 !py-0.5 text-xs`}
-              />
-            </div>
           </div>
 
           <NoteAccordion open={settingsOpen} gap={12}>
@@ -2132,32 +2102,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     <AccordionArrow open={expiryOpen} size={9} />
                   </button>
                 )}
-                {isEditing ? (
-                  <div className="inline-flex items-center gap-1 flex-wrap">
-                    {shown.tags.map(t => (
-                      <span key={t} className={`inline-flex items-center gap-1 ${tagCls}`}>
-                        #{t}
-                        <button onClick={() => patchEdit({ tags: shown.tags.filter(x => x !== t) })} className="hover:text-red-500" aria-label={`タグ ${t} を外す`}>×</button>
-                      </span>
-                    ))}
-                    <input
-                      value={tagInput}
-                      onChange={e => setTagInput(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); addTag(); } }}
-                      onBlur={addTag}
-                      placeholder="＋タグ"
-                      className={`${inputCls} w-24 !py-0.5 text-xs`}
-                    />
-                  </div>
-                ) : (
-                  <>
-                    {n.tags.length > 0 && (
-                      <span data-note-ownerinfo className={`ml-auto flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 text-xs ${muted}`}>
-                        {n.tags.map(t => <span key={t}>#{t}</span>)}
-                      </span>
-                    )}
-                  </>
-                )}
               </div>
 
               <NoteAccordion open={folderOpen} gap={8}>
@@ -2366,7 +2310,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     <NoteIcon name="check-circle" /> 確認済み
                   </span>
                 )}
-                {n.tags.map(t => <span key={t}>#{t}</span>)}
                 <span className="inline-flex items-center gap-1" title="このノートを見られる人">
                   <VisibilityIcon visibility={n.visibility} /> {VISIBILITY_LABELS[n.visibility]}{n.visibility === 'members' ? `(${sharedLabel(n.sharedWith)})` : ''}
                 </span>
@@ -2529,7 +2472,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               <input
                 value={search}
                 onChange={e => { setSearch(e.target.value); if (e.target.value) setListCollapsed(false); if (e.target.value && step === 'folders') setStep('list'); }}
-                placeholder="タイトル・本文・タグを検索"
+                placeholder="タイトル・本文を検索"
                 className="w-full pl-8 pr-2 py-1.5 rounded-md text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-white/70"
               />
             </div>
@@ -2756,20 +2699,20 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </div>
               {/* 絞り込み・並び順(小さなボタン。絞り込みの中身は押したときだけ出す) */}
               <div className={`px-2 py-1 border-b ${border} flex items-center gap-1.5`}>
-                {(showOwnerFilter || showTagFilter) && (
+                {showOwnerFilter && (
                   <button
                     onClick={() => setFilterOpen(o => !o)}
                     aria-expanded={filterOpen}
                     data-filter-toggle
-                    title={(activeOwner || activeTag) ? `絞り込み中(${(activeOwner ? 1 : 0) + (activeTag ? 1 : 0)}件の条件)。押すと、条件を開け閉めします` : '絞り込み(作った人やタグで絞り込みます)'}
+                    title={activeOwner ? '絞り込み中(作った人)。押すと、条件を開け閉めします' : '絞り込み(作った人で絞り込みます)'}
                     aria-label="絞り込み"
                     className={`relative inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${
-                      (activeOwner || activeTag) ? 'border-[#0193be] bg-[#0193be] text-white'
+                      activeOwner ? 'border-[#0193be] bg-[#0193be] text-white'
                         : filterOpen ? `border-[#0193be] ${d ? 'text-[#4cc4ea]' : 'text-[#0193be]'}` : `${border} ${muted} ${hoverRow}`}`}
                   >
                     <NoteIcon name="filter" />
-                    {(activeOwner || activeTag) && (
-                      <span data-filter-count className={`absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-white text-[#0193be] border border-[#0193be] text-[10px] leading-[12px] font-bold text-center`}>{(activeOwner ? 1 : 0) + (activeTag ? 1 : 0)}</span>
+                    {activeOwner && (
+                      <span data-filter-count className={`absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-white text-[#0193be] border border-[#0193be] text-[10px] leading-[12px] font-bold text-center`}>1</span>
                     )}
                   </button>
                 )}
@@ -2875,7 +2818,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   ノートをドラッグして並べ替えられます。あなたの画面だけの並びです。
                 </div>
               </NoteAccordion>
-              <NoteAccordion open={filterOpen && (showOwnerFilter || showTagFilter)}>
+              <NoteAccordion open={filterOpen && showOwnerFilter}>
                 <div className={`px-2 py-1.5 border-b ${border} ${surface2} flex flex-wrap items-center gap-1.5`}>
                   {showOwnerFilter && (
                     <select
@@ -2889,21 +2832,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       {ownerOptions.map(([o, c]) => <option key={o} value={o}>{o === me.name ? `${o}(自分)` : o} ({c})</option>)}
                     </select>
                   )}
-                  {showTagFilter && (
-                    <select
-                      value={activeTag}
-                      onChange={e => setTagFilter(e.target.value)}
-                      aria-label="タグで絞り込む"
-                      title="タグで絞り込む"
-                      className={`${inputCls} !py-1 !text-xs min-w-0 flex-1 basis-24 ${activeTag ? '!border-[#0193be] font-bold' : ''}`}
-                    >
-                      <option value="">タグ: すべて</option>
-                      {tagOptions.map(([t, c]) => <option key={t} value={t}>#{t} ({c})</option>)}
-                    </select>
-                  )}
-                  {(activeOwner || activeTag) && (
+                  {activeOwner && (
                     <button
-                      onClick={() => { setOwnerFilter(''); setTagFilter(''); }}
+                      onClick={() => { setOwnerFilter(''); }}
                       className={`text-xs px-2 py-1 rounded border ${border} ${hoverRow} whitespace-nowrap`}
                     >解除</button>
                   )}
@@ -2926,7 +2857,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <div className={`p-4 text-sm ${muted}`}>読み込み中…</div>
                 ) : visibleNotes.length === 0 ? (
                   draft ? null : <div className={`p-4 text-sm ${muted}`}>
-                    {(activeOwner || activeTag) ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? 'アナウンスされているノートはありません。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
+                    {activeOwner ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? 'アナウンスされているノートはありません。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
                   </div>
                 ) : visibleNotes.map(n => renderNoteRow(n))}
                 {/* 「アナウンス」を開いているときだけ、一覧の一番下に非表示にしたアナウンスを出す */}
