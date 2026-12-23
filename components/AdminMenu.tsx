@@ -1246,10 +1246,6 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
                                                     );
                                                 })}
                                             </div>
-                                            <p className="text-xs text-slate-500 mt-2">
-                                                実績ボードの、商材ごとのカードの「本日 / 目標」に出ます。「–」のままの商材は、ボードでも「–」になります。今日の分だけで、日付が変わると未設定に戻ります。
-                                                最初の目標より多くすると<span className="font-bold text-[#a8893c]">上方修正</span>、少なくすると<span className="font-bold text-[#e60012]">下方修正</span>の扱いになります。入れ間違いを直すだけの時は「修正」を押してください。
-                                            </p>
                                             {targetError && <p className="text-xs text-[#e60012] mt-1" role="alert">{targetError}</p>}
                                         </section>
                                     )}
