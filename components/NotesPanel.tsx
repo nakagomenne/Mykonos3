@@ -159,16 +159,6 @@ const AnnounceOptionFields: React.FC<{
         <span className="text-sm font-bold text-red-500">重要</span>
         <span className={`text-xs ${sub}`}>まだ確認していない人には、Mykonos を開いたときに画面の中央に表示します</span>
       </label>
-      <label className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-sm font-bold">確認の期限</span>
-        <input
-          type="date" value={due} onChange={e => onChange({ important, due: e.target.value })}
-          className={`text-sm rounded-md border px-2 py-1 ${dark ? 'bg-slate-800 border-slate-600 text-slate-100' : 'bg-white border-slate-300 text-slate-800'}`}
-        />
-        {due
-          ? <button type="button" onClick={() => onChange({ important, due: '' })} className={`text-xs underline ${sub}`}>期限をなくす</button>
-          : <span className={`text-xs ${sub}`}>なしでもかまいません</span>}
-      </label>
     </div>
   );
 };
@@ -1566,7 +1556,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const patch = (p: Partial<NoteDraft>) => setDraft(cur => (cur ? { ...cur, ...p } : cur));
     // 「アナウンス・共同編集など」で、今オンにしている物の数(共有フォルダの中は、共同編集がいつもオンなので数えない)
     const draftInCommon = !!dr.folderId && commonIds.has(dr.folderId);
-    const extraOn = Number(!!dr.announce) + Number(!!dr.allowEdit && !draftInCommon) + Number(!!dr.expiresOn);
+    const extraOn = Number(!!dr.announce) + Number(!!dr.allowEdit && !draftInCommon);
     // オンにしている物があるあいだは、閉じない(何が効いているかを、いつも見えるようにする)
     const extraOpen = draftExtraOpen || extraOn > 0;
     return (
@@ -1644,7 +1634,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               onClick={() => setDraftExtraOpen(o => !o)}
               disabled={extraOn > 0}
               aria-expanded={extraOpen}
-              title="アナウンスする・共同編集にする・自動で削除する日、を決められます(決めなくてもかまいません。あとからでも変えられます)"
+              title="アナウンスする・共同編集にする、を決められます(決めなくてもかまいません。あとからでも変えられます)"
               className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border transition ${extraOpen ? 'border-[#0193be] bg-[#0193be]/10 text-[#0193be]' : `${border} ${hoverRow}`}`}
             >
               <span>アナウンス・共同編集など</span>
@@ -1727,31 +1717,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             </span>
           </label>
 
-          {api.expiryAvailable && (
-            <div data-draft-expiry className={`rounded-lg border px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1 ${dr.expiresOn ? (d ? 'border-rose-600 bg-rose-900/20' : 'border-rose-300 bg-rose-50') : `${border} ${surface2}`}`}>
-              <span className="text-sm"><NoteIcon name="clock" /> <b>自動で削除する日</b></span>
-              <input
-                type="date"
-                data-draft-expiry-input
-                value={dr.expiresOn ?? ''}
-                min={todayJst()}
-                onChange={ev => patch({ expiresOn: ev.target.value })}
-                className={`${inputCls} !w-auto !py-1 text-sm`}
-              />
-              {dr.expiresOn && (
-                <button
-                  type="button"
-                  onClick={() => patch({ expiresOn: '' })}
-                  className={`text-xs px-2.5 py-1 rounded-md border ${border} ${hoverRow}`}
-                >なしにする</button>
-              )}
-              <span className={`text-xs ${dr.expiresOn ? (d ? 'text-rose-300' : 'text-rose-700') : muted}`}>
-                {dr.expiresOn
-                  ? `${formatAnnounceDue(dr.expiresOn)} が終わると(次の日になると)、このノートは自動で削除されます`
-                  : '決めておくと、その日を過ぎたときに自動で削除されます(決めなくてもかまいません)'}
-              </span>
-            </div>
-          )}
           </div>
           </NoteAccordion>
 
@@ -1764,7 +1729,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             onChange={html => patch({ body: html })}
             onUploadImage={file => uploadNoteImage(file, me.name)}
             onUploadFile={uploadNoteFile}
-            templates={templates}
             onError={setLocalError}
           />
 
@@ -1800,8 +1764,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             </div>
             <ul className={`text-left text-sm space-y-1.5 rounded-lg border ${border} ${surface2} p-4 ${d ? 'text-slate-300' : 'text-slate-600'}`}>
               <li><NoteIcon name="megaphone" /> <b>アナウンス</b>:読んでほしいノートを、みんなに通知して確認状況も見られます</li>
-              <li><NoteIcon name="lock" /> <b>公開範囲</b>:非公開 / 全員 / 管理者のみ / 特定メンバー</li>
-              <li><NoteIcon name="paperclip" /> 案件の備考は、詳細画面の「ノートに保存」から移せます</li>
+              <li><NoteIcon name="lock" /> <b>公開範囲</b>:非公開 / 全員 / 特定メンバー</li>
             </ul>
           </div>
         </div>
@@ -2004,14 +1967,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                             title="確認済みのまま、アナウンスの一覧にもう一度並べます"
                             className={item}
                           ><NoteIcon name="megaphone" />アナウンスの一覧に戻す</button>
-                        )}
-                        {isOwner && api.expiryAvailable && !n.expiresOn && (
-                          <button
-                            data-note-expiry-menu
-                            onClick={() => { setMenuOpen(false); setSettingsOpen(false); setFolderOpen(false); setMoreOpen(false); setExpiryOpen(true); }}
-                            title="決めた日を過ぎたら、このノートを自動で削除する設定を開きます"
-                            className={item}
-                          ><NoteIcon name="clock" />自動で削除する日を決める</button>
                         )}
                         {isOwner && (
                           <button
@@ -2408,7 +2363,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               onChange={html => patchEdit({ body: html })}
               onUploadImage={isEditing ? file => uploadNoteImage(file, me.name) : undefined}
               onUploadFile={isEditing ? uploadNoteFile : undefined}
-              templates={isEditing ? templates : undefined}
               onError={setLocalError}
             />}
             {!isEditing && !n.body && (

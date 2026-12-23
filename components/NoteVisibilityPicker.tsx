@@ -92,7 +92,8 @@ const NoteVisibilityPicker: React.FC<NoteVisibilityPickerProps> = ({
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-1.5">
-        {OPTIONS.map(o => {
+        {/* 「管理者のみ」は、新しくは選べない(今そうなっているノートでだけ、選択肢に出す) */}
+        {OPTIONS.filter(o => o.value !== 'admin' || visibility === 'admin').map(o => {
           const active = visibility === o.value;
           return (
             <button

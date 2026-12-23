@@ -5747,7 +5747,6 @@ const App: React.FC = () => {
         onConfirmDuplicate={handleConfirmDuplicateCreation}
         isPrecheckTheme={isPrecheckTheme || isElecTheme}
         users={users}
-        onSaveToNote={(c) => setMoveToNoteCall(c)}
       />
 
       {isUsageGuideOpen && (
