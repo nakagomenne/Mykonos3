@@ -2010,7 +2010,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           <div className={`px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b ${border} ${iRead ? (d ? 'bg-emerald-900/30' : 'bg-emerald-50') : (d ? 'bg-amber-900/30' : 'bg-amber-50')}`}>
             <span className="text-sm flex-1 min-w-[200px]">
               {iRead
-                ? <><NoteIcon name="check-circle" /> {iHidden ? '確認済みです(アナウンスの一覧からは外しました)。手元に残したいときは、上のフォルダの欄から自分のフォルダに入れられます' : 'このお知らせを確認済みです'}</>
+                ? <><NoteIcon name="check-circle" /> {iHidden ? '確認済みです(アナウンスの一覧からは外しました)。もう一度見たいときは下の「あとで読む」、保管したいときは上のフォルダの欄から' : 'このお知らせを確認済みです'}</>
                 : <><NoteIcon name="megaphone" /> <span className="inline-flex items-center gap-1 align-middle mr-1"><AnnounceBadges note={n} /></span>{n.owner} さんからのアナウンスです。{n.announceDue ? `${formatAnnounceDue(n.announceDue)} までに、` : ''}内容を読んだら「確認しました」を押してください。</>}
             </span>
             {!iRead && (
