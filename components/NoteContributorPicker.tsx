@@ -6,7 +6,7 @@
 // ============================================================
 import React from 'react';
 import { User } from '../types';
-import { groupToken, sharedGroups } from '../services/notesService';
+import { groupToken, sharedGroups, personGroups, ROLE_GROUPS } from '../services/notesService';
 
 interface Props {
   /** ノートを入れられる人(人の名前、または商材の指定) */
@@ -25,14 +25,17 @@ const NoteContributorPicker: React.FC<Props> = ({ contributors, candidates, onCh
   const products = React.useMemo(() => {
     const all = new Set<string>();
     candidates.forEach(u => (u.availableProducts ?? []).forEach(p => all.add(p)));
-    return [...all].sort((a, b) => {
+    const list = [...all].filter(p => !ROLE_GROUPS.includes(p)).sort((a, b) => {
       const ia = PRODUCT_ORDER.indexOf(a), ib = PRODUCT_ORDER.indexOf(b);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b, 'ja');
     });
+    // 役割(回線前確者・電気契確者)も、だれかに付いていれば、商材のうしろに並べる
+    ROLE_GROUPS.forEach(r => { if (candidates.some(u => personGroups(u).includes(r))) list.push(r); });
+    return list;
   }, [candidates]);
 
   const groups = sharedGroups(contributors);
-  const coveredBy = (u: User): string[] => groups.filter(g => (u.availableProducts ?? []).includes(g));
+  const coveredBy = (u: User): string[] => groups.filter(g => personGroups(u).includes(g));
   const toggleGroup = (product: string) => {
     const token = groupToken(product);
     onChange(contributors.includes(token) ? contributors.filter(s => s !== token) : [...contributors, token]);
@@ -67,7 +70,7 @@ const NoteContributorPicker: React.FC<Props> = ({ contributors, candidates, onCh
                     data-contributor-group={p}
                     aria-pressed={on}
                     onClick={() => toggleGroup(p)}
-                    title={`「${p}」を案内できるメンバー全員が、ノートを入れられます。あとから入った人にも、自動で効きます`}
+                    title={`「${p}」${ROLE_GROUPS.includes(p) ? "の" : "を案内できる"}メンバー全員が、ノートを入れられます。あとから入った人にも、自動で効きます`}
                     className={presetBtn(on)}
                   >{p}</button>
                 );

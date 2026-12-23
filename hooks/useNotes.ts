@@ -53,9 +53,11 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const meData = useMemo(() => users?.find(u => u.name === meName) ?? me, [users, meName, me]);
   const meProductsKey = [...(meData?.availableProducts ?? [])].sort().join('\n');
   const meCreatedAt = meData?.createdAt;
+  const meIsLinePre = !!meData?.isLinePrechecker;
+  const meIsElec = !!meData?.isElecChecker;
   const viewer = useMemo(
-    () => (meName ? { name: meName, isAdmin: meIsAdmin, isSuperAdmin: false, availableProducts: meProductsKey ? meProductsKey.split('\n') : [] } : null),
-    [meName, meIsAdmin, meProductsKey]
+    () => (meName ? { name: meName, isAdmin: meIsAdmin, isSuperAdmin: false, availableProducts: meProductsKey ? meProductsKey.split('\n') : [], isLinePrechecker: meIsLinePre, isElecChecker: meIsElec } : null),
+    [meName, meIsAdmin, meProductsKey, meIsLinePre, meIsElec]
   );
   const viewerRef = useRef(viewer);
   useEffect(() => { viewerRef.current = viewer; }, [viewer]);

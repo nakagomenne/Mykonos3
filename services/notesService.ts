@@ -50,13 +50,27 @@ function q(value: string): string {
 // 公開範囲の判定
 // ────────────────────────────────────────────────────────────
 
-type Viewer = Pick<User, 'name' | 'isAdmin' | 'isSuperAdmin'> & { availableProducts?: string[] };
+type Viewer = Pick<User, 'name' | 'isAdmin' | 'isSuperAdmin'> & GroupSource;
 
 // ── 商材での公開 ──
 // 「特定メンバー」の共有相手(shared_with)には、人の名前のほかに「商材の指定」も入れられる。
 // 商材の指定は "@group:回線" の形で入れておき、見るたびに、その人の案内可能商材と照らし合わせる。
 // (名前の一覧ではないので、あとから入った人も、その商材が付いていれば自動で見られる)
 const GROUP_PREFIX = '@group:';
+// ── 役割での公開 ──
+// 商材と同じ形("@group:回線前確者")で、役割(回線前確者・電気契確者)も指定できる。
+// 見るたびに、その人に役割が付いているかと照らし合わせる(あとから役割が付いた人も自動で見られる)
+export const ROLE_GROUP_LINE = '回線前確者';
+export const ROLE_GROUP_ELEC = '電気契確者';
+export const ROLE_GROUPS = [ROLE_GROUP_LINE, ROLE_GROUP_ELEC];
+type GroupSource = { availableProducts?: string[]; isLinePrechecker?: boolean; isElecChecker?: boolean };
+/** この人が当てはまる「まとめての指定」(案内可能商材 + 役割) */
+export function personGroups(person: GroupSource): string[] {
+  const list = [...(person.availableProducts ?? [])];
+  if (person.isLinePrechecker) list.push(ROLE_GROUP_LINE);
+  if (person.isElecChecker) list.push(ROLE_GROUP_ELEC);
+  return list;
+}
 /** 商材の指定("@group:回線")を作る */
 export const groupToken = (product: string): string => `${GROUP_PREFIX}${product}`;
 export const isGroupToken = (value: string): boolean => value.startsWith(GROUP_PREFIX);
@@ -73,16 +87,16 @@ export function sharedLabel(sharedWith: string[]): string {
   return `${groups.join('・')}${names > 0 ? ` +${names}名` : ''}`;
 }
 /** この人が、共有相手に入っているか(名前で選ばれている / 指定された商材を案内できる) */
-function inSharedWith(sharedWith: string[], person: { name: string; availableProducts?: string[] }): boolean {
+function inSharedWith(sharedWith: string[], person: { name: string } & GroupSource): boolean {
   if (sharedWith.includes(person.name)) return true;
-  const products = person.availableProducts ?? [];
+  const products = personGroups(person);
   return products.length > 0 && sharedGroups(sharedWith).some(g => products.includes(g));
 }
 
 /** このノートが、この人あてに共有されているか(名前や商材で共有相手に入っている。全員公開・管理者公開は含めない) */
 export const isSharedToPerson = (
   note: { owner: string; visibility: NoteVisibility; sharedWith: string[] },
-  person: { name: string; availableProducts?: string[] },
+  person: { name: string } & GroupSource,
 ): boolean => note.owner !== person.name && note.visibility === 'members' && inSharedWith(note.sharedWith, person);
 
 /**
@@ -375,7 +389,7 @@ export async function fetchFolders(viewer: Viewer): Promise<NoteFolder[]> {
     `and(visibility.eq.members,shared_with.cs.{${q(viewer.name)}})`];
   if (isViewerAdmin(viewer)) conds.push('visibility.eq.admin');
   // 自分が案内できる商材で公開されているもの
-  (viewer.availableProducts ?? []).forEach(p => conds.push(`and(visibility.eq.members,shared_with.cs.{${q(groupToken(p))}})`));
+  personGroups(viewer).forEach(p => conds.push(`and(visibility.eq.members,shared_with.cs.{${q(groupToken(p))}})`));
   query = query.or(conds.join(','));
   const { data, error } = await query.order('sort_order', { ascending: true }).order('created_at', { ascending: true });
   if (error) fail('フォルダの取得に失敗しました', error);
@@ -470,7 +484,7 @@ export async function fetchNotes(viewer: Viewer): Promise<Note[]> {
     `and(visibility.eq.members,shared_with.cs.{${q(viewer.name)}})`];
   if (isViewerAdmin(viewer)) conds.push('visibility.eq.admin');
   // 自分が案内できる商材で公開されているもの
-  (viewer.availableProducts ?? []).forEach(p => conds.push(`and(visibility.eq.members,shared_with.cs.{${q(groupToken(p))}})`));
+  personGroups(viewer).forEach(p => conds.push(`and(visibility.eq.members,shared_with.cs.{${q(groupToken(p))}})`));
   const { data, error } = await supabase
     .from('notes')
     .select('*')

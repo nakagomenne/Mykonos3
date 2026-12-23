@@ -1,6 +1,6 @@
 import React from 'react';
 import { NoteVisibility, User } from '../types';
-import { VISIBILITY_LABELS, groupToken, sharedGroups, sharedNames } from '../services/notesService';
+import { VISIBILITY_LABELS, groupToken, sharedGroups, personGroups, ROLE_GROUPS, sharedNames } from '../services/notesService';
 import { VisibilityIcon } from './NoteIcons';
 
 interface NoteVisibilityPickerProps {
@@ -18,7 +18,7 @@ const OPTIONS: { value: NoteVisibility; desc: string }[] = [
   { value: 'private', desc: '自分だけが見られます' },
   { value: 'public',  desc: 'ログインしている全員が見られます' },
   { value: 'admin',   desc: '管理者だけが見られます' },
-  { value: 'members', desc: '選んだ商材・メンバーだけが見られます' },
+  { value: 'members', desc: '選んだ商材・役割・メンバーだけが見られます' },
 ];
 
 /** 案内可能商材の並び順(管理者メニューと同じ) */
@@ -36,10 +36,13 @@ const NoteVisibilityPicker: React.FC<NoteVisibilityPickerProps> = ({
   const products = React.useMemo(() => {
     const all = new Set<string>();
     candidates.forEach(u => (u.availableProducts ?? []).forEach(p => all.add(p)));
-    return [...all].sort((a, b) => {
+    const list = [...all].filter(p => !ROLE_GROUPS.includes(p)).sort((a, b) => {
       const ia = PRODUCT_ORDER.indexOf(a), ib = PRODUCT_ORDER.indexOf(b);
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b, 'ja');
     });
+    // 役割(回線前確者・電気契確者)も、だれかに付いていれば、商材のうしろに並べる
+    ROLE_GROUPS.forEach(r => { if (candidates.some(u => personGroups(u).includes(r))) list.push(r); });
+    return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users, owner]);
 
@@ -50,7 +53,7 @@ const NoteVisibilityPicker: React.FC<NoteVisibilityPickerProps> = ({
   const groups = sharedGroups(sharedWith);
   const isLit = (product: string) => groups.includes(product);
   /** この人が、点灯している商材で見られるか */
-  const coveredBy = (u: User): string[] => groups.filter(g => (u.availableProducts ?? []).includes(g));
+  const coveredBy = (u: User): string[] => groups.filter(g => personGroups(u).includes(g));
   const togglePreset = (product: string) => {
     const token = groupToken(product);
     onChange('members', isLit(product) ? sharedWith.filter(s => s !== token) : [...sharedWith, token]);
@@ -147,7 +150,9 @@ const NoteVisibilityPicker: React.FC<NoteVisibilityPickerProps> = ({
                     onClick={() => togglePreset(p)}
                     aria-pressed={on}
                     data-note-group={p}
-                    title={`「${p}」を案内できるメンバー全員に公開します。あとから入った人も、「${p}」が付いていれば自動で見られます。もう一度押すと、この指定を外します`}
+                    title={ROLE_GROUPS.includes(p)
+                      ? `「${p}」のメンバー全員に公開します。あとから「${p}」になった人も、自動で見られます。もう一度押すと、この指定を外します`
+                      : `「${p}」を案内できるメンバー全員に公開します。あとから入った人も、「${p}」が付いていれば自動で見られます。もう一度押すと、この指定を外します`}
                     className={presetBtn(on)}
                   >{p}</button>
                 );
@@ -181,11 +186,11 @@ const NoteVisibilityPicker: React.FC<NoteVisibilityPickerProps> = ({
           </div>
           {groups.length > 0 && (
             <p data-note-group-hint className={`text-[11px] mt-1.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
-              「{groups.join('・')}」を案内できるメンバー全員に公開します。あとから入った人も、自動で見られます。
+              「{groups.join('・')}」に当てはまるメンバー全員に公開します。あとから当てはまるようになった人も、自動で見られます。
             </p>
           )}
           {groups.length === 0 && pickedNames.length === 0 && (
-            <p className="text-[11px] text-amber-600 mt-1.5">商材かメンバーを選ぶまでは、自分以外には見えません。</p>
+            <p className="text-[11px] text-amber-600 mt-1.5">「まとめて選ぶ」のボタンかメンバーを選ぶまでは、自分以外には見えません。</p>
           )}
         </div>
       )}
