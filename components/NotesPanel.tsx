@@ -489,7 +489,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         className={cls}
       ><NoteIcon name="link" /> {copiedLinkId === n.id ? 'コピーしました' : 'リンクをコピー'}</button>
       {copiedLinkId === n.id && n.visibility === 'private' && (
-        <span className="text-xs text-amber-600">このノートは「自分だけ」なので、ほかの人は開けません</span>
+        <span className="text-xs text-amber-600">このノートは「非公開」なので、ほかの人は開けません</span>
       )}
     </>
   );
@@ -673,7 +673,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setShowMineInShared(on);
     try { localStorage.setItem(SHOW_MINE_STORAGE_KEY, on ? '1' : '0'); } catch { /* 覚えられなくても切り替えはできる */ }
   };
-  /** 「アナウンス(お知らせ)」に並べるノート(自分が非表示にしたものは除く) */
+  /** 「アナウンス」に並べるノート(自分が非表示にしたものは除く) */
   const announceNotes = useMemo(
     () => notes.filter(n => n.isAnnouncement && !myHiddenIds.has(n.id) && (showMineInShared || n.owner !== me.name)),
     [notes, myHiddenIds, showMineInShared, me.name]);
@@ -862,7 +862,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     saveOrderSafe('folders', mergeOrder(all, moved));
   };
 
-  // 自分が非表示にしたアナウンス(「アナウンス(お知らせ)」一覧の最下部に別枠で出す)
+  // 自分が非表示にしたアナウンス(「アナウンス」一覧の最下部に別枠で出す)
   const hiddenAnnouncements = useMemo(
     () => notes.filter(n => n.isAnnouncement && myHiddenIds.has(n.id))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -965,7 +965,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (draft.announce) {
       if (draft.visibility === 'private') {
         setSettingsOpen(true);
-        throw new Error('アナウンスするには、公開範囲を「自分だけ」以外にしてください');
+        throw new Error('アナウンスするには、公開範囲を「非公開」以外にしてください');
       }
       if (getRecipients({ owner: me.name, visibility: draft.visibility, sharedWith: draft.sharedWith }, users).length === 0) {
         throw new Error('アナウンスの対象者がいません。公開範囲を確認してください');
@@ -1408,7 +1408,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       case 'pinned': return <><NoteIcon name="star" /> ピン留め</>;
       case 'unsorted': return <><NoteIcon name="inbox" /> フォルダ未設定</>;
       case 'mine': return <><NoteIcon name="file-text" /> マイノート(すべて)</>;
-      case 'announce': return <><NoteIcon name="megaphone" /> アナウンス(お知らせ)</>;
+      case 'announce': return <><NoteIcon name="megaphone" /> アナウンス</>;
       case 'shared': return <><NoteIcon name="globe" /> 共有されたノート</>;
       case 'folder': return <><NoteIcon name="folder" /> {currentFolder?.name ?? 'フォルダ'}</>;
     }
@@ -1428,7 +1428,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       announceText = `アナウンス中 ${recipients.filter(name => readNames.has(name)).length}/${recipients.length}`;
     }
     const visibilityText = n.visibility === 'members' ? sharedLabel(n.sharedWith)
-      : n.visibility === 'private' ? '自分だけ'
+      : n.visibility === 'private' ? '非公開'
       : n.visibility === 'public' ? '全員'
       : VISIBILITY_LABELS[n.visibility];
     // 選択中のノートをもう一度押すと、目次(見出しの一覧)を開閉する。編集中は、書いている途中の本文から拾う
@@ -1699,7 +1699,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   {!dr.announce
                     ? '読んでほしい人に通知し、誰が確認したかを見られます'
                     : dr.visibility === 'private'
-                      ? '公開範囲を「自分だけ」以外にしてください'
+                      ? '公開範囲を「非公開」以外にしてください'
                       : `保存すると、見られる ${count} 名に通知します`}
                 </span>
               </label>
@@ -1731,7 +1731,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <span className="text-sm"><NoteIcon name="users" /> <b>共同編集にする</b></span>
             <span className={`text-xs ${dr.allowEdit && dr.visibility === 'private' ? 'text-amber-600 font-semibold' : muted}`}>
               {dr.allowEdit && dr.visibility === 'private'
-                ? '公開範囲を「自分だけ」以外にしてください(このままでは共同編集になりません)'
+                ? '公開範囲を「非公開」以外にしてください(このままでは共同編集になりません)'
                 : 'オンにすると、このノートを見られる人もタイトルと本文を編集できます(あとからでも変えられます)'}
             </span>
           </label>
@@ -1807,7 +1807,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             </div>
             <ul className={`text-left text-sm space-y-1.5 rounded-lg border ${border} ${surface2} p-4 ${d ? 'text-slate-300' : 'text-slate-600'}`}>
               <li><NoteIcon name="megaphone" /> <b>アナウンス</b>:読んでほしいノートを、みんなに通知して確認状況も見られます</li>
-              <li><NoteIcon name="lock" /> <b>公開範囲</b>:自分だけ / 全員 / 管理者 / 選んだメンバー</li>
+              <li><NoteIcon name="lock" /> <b>公開範囲</b>:非公開 / 全員 / 管理者のみ / 特定メンバー</li>
               <li><NoteIcon name="paperclip" /> 案件の備考は、詳細画面の「ノートに保存」から移せます</li>
             </ul>
           </div>
@@ -2319,8 +2319,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   ><NoteIcon name="bookmark" /> あとで読む</button>
                 )
               )}
-              {!canEdit && n.visibility !== 'private' && api.editRequestsAvailable && (
-                api.myEditRequestIds.has(n.id) ? (
+              {!canEdit && n.visibility !== 'private' && api.editRequestsAvailable && api.myEditRequestIds.has(n.id) && (
+                (
                   <button
                     data-note-edit-request="pending"
                     onClick={() => run(() => api.dropEditRequest(n.id, me.name))}
@@ -2328,14 +2328,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     title="共同編集を申請中です。押すと、申請を取り消します"
                     className={`${vbtn} ${d ? 'border-violet-500/60 bg-violet-900/30 text-violet-200' : 'border-violet-300 bg-violet-50 text-violet-700'} disabled:opacity-50`}
                   ><NoteIcon name="users" /> <span className="font-bold">共同編集を申請中</span><span className="opacity-70">(取り消す)</span></button>
-                ) : (
-                  <button
-                    data-note-edit-request="new"
-                    onClick={() => run(() => api.requestEdit(n.id))}
-                    disabled={busy}
-                    title={`このノートを編集できるように、${n.owner} さんたち(作った人と、すでに編集できる人)に申請します`}
-                    className={`${vbtn} ${vbtnIdle} disabled:opacity-50`}
-                  ><NoteIcon name="users" /> 共同編集を申請</button>
                 )
               )}
               {/* 共同編集できる人は、アナウンスも出せる */}
@@ -2701,7 +2693,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   歯車は、共有されているフォルダがあるときだけ出す(数が増えすぎないよう、表示するものを自分で選ぶ) */}
               <div data-side-section="shared" className={`mx-1 mt-2 pl-1 pt-2 pb-0.5 border-t ${border} text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[2.25rem]`}>
                 <span className="flex-1">シェアノート</span>
-                {sharedTopFolders.length > 0 && (
+                {sharedTopFolders.length > 0 && shownSharedFolders.length + mineSharedFolders.length > 0 && (
                   <button
                     data-shared-folder-pick
                     onClick={() => setSharedPickerOpen(true)}
@@ -2711,7 +2703,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   ><NoteIcon name="settings" className="text-base" /></button>
                 )}
               </div>
-              <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス(お知らせ)" badge={unreadAnnouncements.length} count={announceNotes.length} />
+              <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
               <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id) || api.editedShareIds.has(n.id) || api.laterIds.has(n.id)).length} />
               {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
 
@@ -2939,7 +2931,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     {(activeOwner || activeTag) ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? 'アナウンスされているノートはありません。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
                   </div>
                 ) : visibleNotes.map(n => renderNoteRow(n))}
-                {/* 「アナウンス(お知らせ)」を開いているときだけ、一覧の一番下に非表示にしたアナウンスを出す */}
+                {/* 「アナウンス」を開いているときだけ、一覧の一番下に非表示にしたアナウンスを出す */}
                 {view.kind === 'announce' && !search.trim() && hiddenAnnouncements.length > 0 && (
                   <>
                     <button
@@ -3073,7 +3065,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           appliesToContents={folderDlg.mode === 'edit'}
           subfolderCount={folderDlg.mode === 'edit' ? myFolders.filter(c => c.parentId === folderDlg.folder.id).length : 0}
           common={folderDlg.mode === 'edit' ? !!folderDlg.folder.isCommon : !!(folderDlg.common || folderDlg.parent?.isCommon)}
-          contributorsAvailable={api.contributorsAvailable}
+          contributorsAvailable={api.contributorsAvailable && folderDlg.mode === 'edit' && folderDlg.folder.contributors.length > 0}
           initialContributors={folderDlg.mode === 'edit' ? folderDlg.folder.contributors : (folderDlg.parent?.contributors ?? [])}
           noteCount={folderDlg.mode === 'edit' ? (() => {
             const ids = new Set([folderDlg.folder.id, ...myFolders.filter(c => c.parentId === folderDlg.folder.id).map(c => c.id)]);

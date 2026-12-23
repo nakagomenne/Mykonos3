@@ -101,7 +101,7 @@ const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
             </p>
           )}
           {!common && <div>
-            <label className="block text-xs font-bold mb-1 text-slate-500">公開範囲(このフォルダで新しく作るノートの、最初の設定になります)</label>
+            <label className="block text-xs font-bold mb-1 text-slate-500">このフォルダで作るノートの、公開範囲の初期設定(フォルダの中のノートが見えるかどうかは、ノートごとの公開範囲で決まります)</label>
             <NoteVisibilityPicker
               visibility={visibility}
               sharedWith={sharedWith}

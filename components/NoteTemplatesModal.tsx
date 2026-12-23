@@ -104,7 +104,7 @@ const NoteTemplatesModal: React.FC<NoteTemplatesModalProps> = ({ userName, isDar
                       type="button"
                       onClick={() => setEditing({ ...editing, visibility: v })}
                       className={`px-3 py-1.5 rounded-lg border text-sm ${editing.visibility === v ? 'border-[#0193be] bg-[#0193be]/10 text-[#0193be] font-bold' : `${border} text-slate-500`}`}
-                    >{v === 'private' ? <><NoteIcon name="lock" /> 自分だけ</> : <><NoteIcon name="globe" /> 全員に公開</>}</button>
+                    >{v === 'private' ? <><NoteIcon name="lock" /> 非公開</> : <><NoteIcon name="globe" /> 全員に公開</>}</button>
                   ))}
                 </div>
                 <div className="flex gap-2">
