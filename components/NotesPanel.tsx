@@ -1398,7 +1398,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     switch (view.kind) {
       case 'pinned': return <><NoteIcon name="star" /> ピン留め</>;
       case 'unsorted': return <><NoteIcon name="inbox" /> フォルダ未設定</>;
-      case 'mine': return <><NoteIcon name="file-text" /> マイノート(すべて)</>;
+      case 'mine': return <><NoteIcon name="file-text" /> 自分のノート(すべて)</>;
       case 'announce': return <><NoteIcon name="megaphone" /> アナウンス</>;
       case 'shared': return <><NoteIcon name="globe" /> 共有されたノート</>;
       case 'folder': return <><NoteIcon name="folder" /> {currentFolder?.name ?? 'フォルダ'}</>;
@@ -2572,7 +2572,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
              <div className="flex flex-col flex-1 min-h-0 w-full md:w-56 lg:w-60 overflow-y-auto p-2 gap-0.5">
               {/* マイノート: すべて・ピン留め・フォルダ未設定と、自分のフォルダ */}
               <div data-side-section="mine" className={`pl-2 pb-0.5 text-[11px] font-bold tracking-wide ${muted} flex items-center gap-0.5`}>
-                <span className="flex-1">マイノート</span>
+                <span className="flex-1">自分のノート</span>
                 <button
                   data-reorder-toggle-side
                   onClick={toggleFolderReorder}
@@ -2607,10 +2607,28 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               {/* 自分のフォルダと、マイノートに置くと選んだ共有フォルダ(見るだけ)。並び替えモードで、まとめて好きな順にできる */}
               {mineTopFolders.map(f => (f.owner === me.name ? renderFolder(f, 0) : renderSharedFolder(f, 0)))}
 
+              {/* みんなのノート: アナウンス・共有されたノートと、その下に共有フォルダ(みんなで使うフォルダ)。
+                  歯車は、共有されているフォルダがあるときだけ出す(数が増えすぎないよう、表示するものを自分で選ぶ) */}
+              <div data-side-section="shared" className={`mx-1 mt-2 pl-1 pt-2 pb-0.5 border-t ${border} text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[2.25rem]`}>
+                <span className="flex-1">みんなのノート</span>
+                {sharedTopFolders.length > 0 && shownSharedFolders.length + mineSharedFolders.length > 0 && (
+                  <button
+                    data-shared-folder-pick
+                    onClick={() => setSharedPickerOpen(true)}
+                    title={`共有フォルダを、フォルダ欄のどこに表示するかを選びます(${sharedTopFolders.length}件のうち${shownSharedFolders.length + mineSharedFolders.length}件を表示中)`}
+                    aria-label="表示する共有フォルダを選ぶ"
+                    className={`inline-flex items-center justify-center w-6 h-6 rounded ${hoverRow}`}
+                  ><NoteIcon name="settings" className="text-base" /></button>
+                )}
+              </div>
+              <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
+              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id) || api.editedShareIds.has(n.id) || api.laterIds.has(n.id)).length} />
+              {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
+
               {/* 共有フォルダ: 全員が同じフォルダを見て、知識をためていく場所。フォルダを作るのは管理者(フォルダが1つも無いあいだは、管理者にだけ見出しを出す) */}
               {api.commonAvailable && (commonTopFolders.length > 0 || isAdminMe) && (
                 <>
-                  <div data-side-section="common" title="全員が同じフォルダを見られる場所です。手順やルールなど、みんなで使う知識を入れます" className={`mx-1 mt-2 pl-1 pt-2 pb-0.5 border-t ${border} text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[2.25rem]`}>
+                  <div data-side-section="common" title="全員が同じフォルダを見られる場所です。手順やルールなど、みんなで使う知識を入れます" className={`mx-1 mt-1 pl-1 pb-0.5 text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[1.75rem]`}>
                     <span className="flex-1">共有フォルダ</span>
                     {isAdminMe && (
                       <button
@@ -2629,23 +2647,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 </>
               )}
 
-              {/* シェアノート: アナウンス・共有されたノートと、表示すると選んだ共有フォルダ。
-                  歯車は、共有されているフォルダがあるときだけ出す(数が増えすぎないよう、表示するものを自分で選ぶ) */}
-              <div data-side-section="shared" className={`mx-1 mt-2 pl-1 pt-2 pb-0.5 border-t ${border} text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[2.25rem]`}>
-                <span className="flex-1">シェアノート</span>
-                {sharedTopFolders.length > 0 && shownSharedFolders.length + mineSharedFolders.length > 0 && (
-                  <button
-                    data-shared-folder-pick
-                    onClick={() => setSharedPickerOpen(true)}
-                    title={`共有フォルダを、フォルダ欄のどこに表示するかを選びます(${sharedTopFolders.length}件のうち${shownSharedFolders.length + mineSharedFolders.length}件を表示中)`}
-                    aria-label="表示する共有フォルダを選ぶ"
-                    className={`inline-flex items-center justify-center w-6 h-6 rounded ${hoverRow}`}
-                  ><NoteIcon name="settings" className="text-base" /></button>
-                )}
-              </div>
-              <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
-              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id) || api.editedShareIds.has(n.id) || api.laterIds.has(n.id)).length} />
-              {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
 
               {/* スマホでは右上の「？」が出ないので、ここから使い方を開けるようにしておく */}
               <div className="flex-1 sm:hidden" />
