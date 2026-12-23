@@ -162,3 +162,37 @@ export function subscribeDailyCommits(onChange: () => void): () => void {
     .subscribe();
   return () => { supabase.removeChannel(channel); };
 }
+
+// ============================================================
+// 商材ごとの当日目標(チーム全体で、その日に獲得する件数)
+//   ・管理者が、管理者メニューの「当日コミット」で、その日の分を入れる
+//   ・app_settings の daily_targets に、日付と一緒に1つの JSON で置く(日付が今日でなければ「未設定」)
+//   ・実績ボードの、商材ごとのカードの「本日 / 目標」に出る。未設定の商材は「–」
+// ============================================================
+export const TARGET_KEYS = ['回線', '水', '電気', 'ガス'] as const;
+export type TargetKey = typeof TARGET_KEYS[number];
+export type DailyTargets = Partial<Record<TargetKey, number>>;
+export const DAILY_TARGETS_SETTING = 'daily_targets';
+export const DAILY_TARGET_MAX = 999;
+
+/** 設定の文字から、その日の当日目標を読む(日付が違う・読めない時は、すべて未設定) */
+export function parseDailyTargets(raw: string | null | undefined, date: string): DailyTargets {
+  const out: DailyTargets = {};
+  if (!raw) return out;
+  try {
+    const o = JSON.parse(raw);
+    if (!o || o.date !== date) return out;
+    TARGET_KEYS.forEach(k => {
+      const v = o[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= DAILY_TARGET_MAX) out[k] = v;
+    });
+  } catch { /* 読めない時は未設定 */ }
+  return out;
+}
+
+/** その日の当日目標を、設定に置く文字にする */
+export function serializeDailyTargets(date: string, targets: DailyTargets): string {
+  const o: Record<string, string | number> = { date };
+  TARGET_KEYS.forEach(k => { const v = targets[k]; if (v != null) o[k] = v; });
+  return JSON.stringify(o);
+}

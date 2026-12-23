@@ -9,7 +9,7 @@ import BulkTaskModal from './BulkTaskModal';
 import ConfirmationModal from './ConfirmationModal';
 import { ADMIN_USER_NAME, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD } from '../constants';
 import { processProfileImage } from '../utils/imageUtils';
-import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision } from '../services/commitService';
+import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision, DailyTargets, TARGET_KEYS, TargetKey, DAILY_TARGET_MAX } from '../services/commitService';
 
 interface Alert {
   type: 'schedule' | 'overdue';
@@ -51,6 +51,10 @@ interface AdminMenuProps {
     dailyCommits?: DailyCommit[];
     /** メンバーの今日のコミットを入れる・直す */
     onSetDailyCommit?: (userName: string, main: number, sub: number | null, asFix?: boolean) => Promise<void>;
+    /** 今日の、商材ごとの当日目標(未設定の商材は入らない) */
+    dailyTargets?: DailyTargets;
+    /** 今日の、商材ごとの当日目標を保存する(空にした商材は未設定に戻る) */
+    onSetDailyTargets?: (targets: DailyTargets) => Promise<void>;
 }
 
 type AdminTab = 'alerts' | 'users' | 'commits' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
@@ -294,6 +298,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     commitDate = '',
     dailyCommits = [],
     onSetDailyCommit,
+    dailyTargets,
+    onSetDailyTargets,
 }) => {    const [workHoursEditUser, setWorkHoursEditUser] = useState<User | null>(null);
 
     const [activeTab, setActiveTab] = useState<AdminTab>('users');
@@ -464,6 +470,35 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     /** コミットを取るメンバーの印を切り替える */
     const handleToggleTakesCommit = (name: string) => {
       setLocalUsers(prev => prev.map(u => u.name === name ? { ...u, takesCommit: !u.takesCommit } : u));
+    };
+
+    // ── 商材ごとの当日目標(今日の分。実績ボードのカードの「本日 / 目標」に出る) ──
+    // 入力中の文字(商材ごと)。保存するか、画面を開き直すと消える
+    const [targetDrafts, setTargetDrafts] = useState<Partial<Record<TargetKey, string>>>({});
+    const [targetSaving, setTargetSaving] = useState(false);
+    const [targetNote, setTargetNote] = useState('');
+    const [targetError, setTargetError] = useState('');
+    useEffect(() => { if (!isOpen) { setTargetDrafts({}); setTargetNote(''); setTargetError(''); } }, [isOpen, commitDate]);
+    const targetSaved = (k: TargetKey) => (dailyTargets?.[k] != null ? String(dailyTargets[k]) : '');
+    const targetText = (k: TargetKey) => targetDrafts[k] ?? targetSaved(k);
+    /** 入っている文字が、目標として使えるか(空＝未設定は使える) */
+    const targetValid = (t: string) => { const v = t.trim(); if (!v) return true; const n = Number(v); return /^\d+(\.\d)?$/.test(v) && n <= DAILY_TARGET_MAX; };
+    const targetDirty = TARGET_KEYS.some(k => targetText(k).trim() !== targetSaved(k));
+    const targetInvalid = TARGET_KEYS.some(k => !targetValid(targetText(k)));
+    const handleSaveTargets = async () => {
+      if (!onSetDailyTargets || !targetDirty || targetInvalid) return;
+      const next: DailyTargets = {};
+      TARGET_KEYS.forEach(k => { const v = targetText(k).trim(); if (v) next[k] = Number(v); });
+      setTargetSaving(true); setTargetError(''); setTargetNote('');
+      try {
+        await onSetDailyTargets(next);
+        setTargetDrafts({});
+        setTargetNote('保存しました');
+      } catch (err: any) {
+        setTargetError(`当日目標の保存に失敗しました: ${err?.message ?? err}`);
+      } finally {
+        setTargetSaving(false);
+      }
     };
 
     // ── 当日コミット(今日の分を、管理者が入れる・直す) ──
@@ -1154,6 +1189,45 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
 
                             {activeTab === 'commits' && (
                                 <div role="tabpanel" aria-labelledby="tab-commits" data-admin-commits>
+                                    {onSetDailyTargets && (
+                                        <section className="mb-4 p-3 border border-slate-200 rounded-lg bg-slate-50" data-daily-targets>
+                                            <div className="flex items-center justify-between gap-3 mb-2">
+                                                <h3 className="text-sm font-bold text-slate-700">商材ごとの当日目標（{commitDate}）</h3>
+                                                <div className="flex items-center gap-3">
+                                                    {targetNote && !targetDirty && <span className="text-xs text-emerald-600" role="status" data-target-note>{targetNote}</span>}
+                                                    {targetInvalid && <span className="text-xs text-amber-600" data-target-invalid>0〜{DAILY_TARGET_MAX} の数（小数は1桁まで）で入れてください</span>}
+                                                    <button
+                                                        onClick={handleSaveTargets}
+                                                        disabled={!targetDirty || targetInvalid || targetSaving}
+                                                        data-target-save
+                                                        className="bg-[#0193be] text-white text-sm font-bold py-1.5 px-4 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                                                    >
+                                                        {targetSaving ? '保存中…' : '目標を保存'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
+                                                {TARGET_KEYS.map(k => (
+                                                    <label key={k} className="flex items-center gap-1.5">
+                                                        <span className="font-bold">{k}</span>
+                                                        <input
+                                                            type="text"
+                                                            inputMode="decimal"
+                                                            value={targetText(k)}
+                                                            onChange={e => { setTargetDrafts(prev => ({ ...prev, [k]: e.target.value })); setTargetNote(''); }}
+                                                            placeholder="–"
+                                                            data-target-input={k}
+                                                            aria-label={`${k}の当日目標`}
+                                                            className={`w-20 px-2 py-1 border rounded-md text-sm font-bold text-right bg-white focus:ring-[#0193be] focus:border-[#0193be] ${targetValid(targetText(k)) ? 'text-slate-800 border-slate-300' : 'text-[#e60012] border-[#e60012]'}`}
+                                                        />
+                                                        <span className="text-xs text-slate-500">件</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                            <p className="text-xs text-slate-500 mt-2">実績ボードの、商材ごとのカードの「本日 / 目標」に出ます。空のままの商材は「–」になります。今日の分だけで、日付が変わると未設定に戻ります。</p>
+                                            {targetError && <p className="text-xs text-[#e60012] mt-1" role="alert">{targetError}</p>}
+                                        </section>
+                                    )}
                                     {!commitAvailable ? (
                                         <div className="text-center py-10 text-sm text-slate-500">
                                             <p>当日コミットは、まだ使えません。</p>
