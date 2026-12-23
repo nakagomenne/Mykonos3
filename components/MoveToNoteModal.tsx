@@ -34,7 +34,7 @@ const MoveToNoteModal: React.FC<MoveToNoteModalProps> = ({
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [done, setDone] = useState<null | 'completed' | 'kept'>(null);
 
-  const myFolders = api.folders.filter(f => f.owner === me.name);
+  const myFolders = api.folders.filter(f => f.owner === me.name && !f.isCommon);
   const tops = myFolders.filter(f => !f.parentId || !myFolders.some(p => p.id === f.parentId));
   const options: { id: string; label: string }[] = [];
   tops.forEach(f => {

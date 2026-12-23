@@ -185,7 +185,7 @@ function rowToFolder(row: any): NoteFolder {
 
 /** viewer が、ほかの人のこのフォルダに、自分のノートを入れられるか(フォルダを見られて、入れられる人に選ばれている) */
 export function canContribute(folder: NoteFolder, viewer: Viewer): boolean {
-  // 共用の棚は、見られる人(全員)がノートを入れられる
+  // 共有フォルダは、見られる人(全員)がノートを入れられる
   if (folder.isCommon) return canView(folder, viewer);
   if (folder.owner === viewer.name) return false;
   return canView(folder, viewer) && inSharedWith(folder.contributors ?? [], viewer);
@@ -210,16 +210,16 @@ export async function fetchFolderContributorsAvailable(): Promise<boolean> {
   return !!contributorsAvailableCache;
 }
 
-// ── 共用の棚 ──
+// ── 共有フォルダ ──
 // 全員が同じフォルダを見て、知識をためていく場所。フォルダは管理者が作り、だれでも自分のノートを入れられる。
 // 棚に入れたノートは「全員に公開・共同編集オン」にそろえる(ノートごとの公開範囲を考えなくてよいように)
 const COMMON_SQL_HINT =
   'データベースの更新が必要です(supabase/migrations/20261222_add_note_common_folders.sql を実行してください)';
-/** 共用の棚に入れたノートにそろえる設定 */
+/** 共有フォルダに入れたノートにそろえる設定 */
 export const COMMON_NOTE_SHARE = { visibility: 'public' as NoteVisibility, sharedWith: [] as string[], allowEdit: true };
 
 let commonAvailableCache: boolean | null = null;
-/** 共用の棚が使えるか(追加の SQL を実行済みか)。使えると分かったら覚えておく */
+/** 共有フォルダが使えるか(追加の SQL を実行済みか)。使えると分かったら覚えておく */
 export async function fetchCommonFoldersAvailable(): Promise<boolean> {
   if (commonAvailableCache) return true;
   try {
@@ -399,7 +399,7 @@ export async function fetchFolders(viewer: Viewer): Promise<NoteFolder[]> {
 export async function createFolder(params: {
   owner: string; name: string; parentId: string | null;
   visibility?: NoteVisibility; sharedWith?: string[]; sortOrder?: number; contributors?: string[];
-  /** 共用の棚のフォルダとして作るか */
+  /** 共有フォルダとして作るか */
   isCommon?: boolean;
 }): Promise<NoteFolder> {
   const row: Record<string, unknown> = {
@@ -412,7 +412,7 @@ export async function createFolder(params: {
   };
   // 「ノートを入れられる人」は、選んだときだけ送る(追加の SQL を実行する前でも、ふつうのフォルダは作れるように)
   if (params.contributors && params.contributors.length > 0) row.contributors = params.contributors;
-  // 共用の棚のフォルダは、いつも全員に公開
+  // 共有フォルダは、いつも全員に公開
   if (params.isCommon) { row.is_common = true; row.visibility = 'public'; row.shared_with = []; }
   const { data, error } = await supabase
     .from('note_folders')

@@ -559,9 +559,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   }, [initialNoteId]);
 
   // ── 派生データ ─────────────────────────────────────────
-  // 共用の棚のフォルダは、作った管理者にとっても「自分のフォルダ」には数えない(全員と同じ「共用の棚」に並べる)
+  // 共有フォルダは、作った管理者にとっても「自分のフォルダ」には数えない(全員と同じ「共有フォルダ」に並べる)
   const myFolders = useMemo(() => folders.filter(f => f.owner === me.name && !f.isCommon), [folders, me.name]);
-  /** 自分が管理者か(共用の棚のフォルダを作る・名前を変える・削除する、棚からノートを外す、ができる) */
+  /** 自分が管理者か(共有フォルダを作る・名前を変える・削除する、棚からノートを外す、ができる) */
   const isAdminMe = (() => { const u = users.find(x => x.name === me.name) ?? me; return !!(u.isAdmin || u.isSuperAdmin); })();
   /** 自分で並べた順(ID → 何番目か) */
   const folderRank = useMemo(() => new Map(api.orders.folders.map((id, i) => [id, i])), [api.orders.folders]);
@@ -591,18 +591,16 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topFolders, myFolders, folderRank]);
 
-  // ── ほかの人から共有されたフォルダ(見られるものだけ)。中のノートは、ノートごとの公開範囲で見られるものだけ並ぶ ──
+  // ── みんなで使うフォルダ(共有フォルダ = is_common)。全員の画面に並ぶ ──
+  // 個人のフォルダを人に見せる仕組み(フォルダの公開範囲・共同フォルダ)は、やめた。
+  // フォルダは自分の整理用で、ほかの人のフォルダは並べない(note_folders の visibility / contributors は、データだけ残してある)
   const sharedFolders = useMemo(
-    () => {
-      // 商材で公開されたフォルダの判定には、自分の最新の案内可能商材を使う
-      const viewer = users.find(u => u.name === me.name) ?? me;
-      return folders.filter(f => (f.owner !== me.name || !!f.isCommon) && canView(f, viewer));
-    },
-    [folders, me, users]);
+    () => folders.filter(f => !!f.isCommon),
+    [folders]);
   /** 共同フォルダ: ほかの人のフォルダのうち、自分もノートを入れられるもの(一番上 → そのサブフォルダの順) */
   const contribFlat = useMemo(() => {
     const viewer = users.find(u => u.name === me.name) ?? me;
-    // 共用の棚は、だれでも入れられる。共同フォルダは、「入れられる人」に選ばれているときだけ
+    // 共有フォルダは、だれでも入れられる。共同フォルダは、「入れられる人」に選ばれているときだけ
     const list = sharedFolders.filter(f => !!f.isCommon || (api.contributorsAvailable && canContribute(f, viewer))).sort(cmpFolders);
     const out: { folder: NoteFolder; depth: number }[] = [];
     list.filter(f => !f.parentId || !list.some(p => p.id === f.parentId)).forEach(f => {
@@ -619,12 +617,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedFolders, folderRank]);
   const sharedChildrenOf = (id: string) => sharedFolders.filter(f => f.parentId === id).sort(cmpFolders);
-  /** 共用の棚のフォルダ(一番上の階層)。全員の画面に、いつも並ぶ */
+  /** 共有フォルダ(一番上の階層)。全員の画面に、いつも並ぶ */
   const commonTopFolders = useMemo(
     () => sharedFolders.filter(f => !!f.isCommon && (!f.parentId || !sharedFolders.some(p => p.id === f.parentId))).sort(cmpFolders),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sharedFolders, folderRank]);
-  /** 共用の棚のフォルダ(サブフォルダを含む)の ID */
+  /** 共有フォルダ(サブフォルダを含む)の ID */
   const commonIds = useMemo(() => new Set(folders.filter(f => !!f.isCommon).map(f => f.id)), [folders]);
   /** 共有フォルダ(サブフォルダを含む)に入っていて、自分が見られるノートの数 */
   const sharedFolderNoteCount = (folderId: string) => {
@@ -934,9 +932,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       title: '',
       body: '',
       folderId: folder?.id ?? null,
-      visibility: folder?.visibility ?? 'private',
-      sharedWith: folder?.sharedWith ?? [],
-      // 共用の棚で作るノートは、全員が編集できる
+      // 自分のフォルダで作るノートは、いつも非公開で始まる(公開範囲は、ノートごとに選ぶ)
+      visibility: 'private',
+      sharedWith: [],
+      // 共有フォルダで作るノートは、全員が編集できる
       ...(folder?.isCommon ? { allowEdit: true } : {}),
       tags: [],
       pinned: view.kind === 'pinned',
@@ -963,7 +962,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         throw new Error('アナウンスの対象者がいません。公開範囲を確認してください');
       }
     }
-    // 共用の棚に作るノートは、いつも「全員に公開・全員が編集できる」
+    // 共有フォルダに作るノートは、いつも「全員に公開・全員が編集できる」
     const inCommon = !!draft.folderId && commonIds.has(draft.folderId);
     const note = await api.addNote({
       title: draft.title,
@@ -1153,10 +1152,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   // 公開範囲・フォルダ: 編集中は下書きに、閲覧中はその場で保存する(本文の編集とは独立)
   const changeVisibility = (id: string, v: NoteVisibility, sh: string[]) => {
-    // 共用の棚に入っているノートは、いつも全員に公開(棚の中に、見えないノートを作らない)
+    // 共有フォルダに入っているノートは、いつも全員に公開(棚の中に、見えないノートを作らない)
     const cur = isEditing && editDraft && editDraft.id === id ? editDraft : notes.find(x => x.id === id);
     if (v !== 'public' && cur?.folderId && commonIds.has(cur.folderId)) {
-      setLocalError('共用の棚に入っているノートは、全員が見られます。公開範囲を変えるときは、先に棚から出してください(フォルダの欄で、ほかのフォルダか「フォルダなし」を選びます)');
+      setLocalError('共有フォルダに入っているノートは、全員が見られます。公開範囲を変えるときは、先に共有フォルダから出してください(フォルダの欄で、ほかのフォルダか「フォルダなし」を選びます)');
       return;
     }
     if (isEditing) patchEdit({ visibility: v, sharedWith: sh });
@@ -1178,7 +1177,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
    */
   const askContribPut = (target: 'draft' | string, folderId: string | null, current: { visibility: NoteVisibility; sharedWith: string[] }): boolean => {
     const folder = folderId && contribIds.has(folderId) ? folders.find(f => f.id === folderId) : undefined;
-    // 共用の棚に入れるときは、いつも確かめる(全員が見られて、全員が編集できるようになるので)
+    // 共有フォルダに入れるときは、いつも確かめる(全員が見られて、全員が編集できるようになるので)
     if (!folder || (!folder.isCommon && sameShare(current, folder))) return false;
     setContribPut({ target, folder });
     return true;
@@ -1294,7 +1293,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               <button
                 data-folder-gear
                 onClick={() => setFolderMenuId(id => (id === f.id ? null : f.id))}
-                title="フォルダの設定(サブフォルダ・名前や公開範囲・削除)"
+                title="フォルダの設定(サブフォルダ・名前・削除)"
                 aria-label="フォルダの設定"
                 aria-expanded={folderMenuId === f.id}
                 className={`${pos} inline-flex items-center justify-center rounded-md transition ${d ? 'hover:bg-white/15' : 'hover:bg-black/10'}`}
@@ -1309,7 +1308,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       </button>
                     )}
                     <button className={`w-full text-left px-3 py-2 flex items-center gap-2 ${hoverRow}`} onClick={() => { setFolderMenuId(null); setFolderDlg({ mode: 'edit', folder: f }); }}>
-                      <NoteIcon name="settings" className="text-base" />{f.isCommon ? '名前を変える' : '名前・公開範囲を変える'}
+                      <NoteIcon name="settings" className="text-base" />名前を変える
                     </button>
                     <button className="w-full text-left px-3 py-2 flex items-center gap-2 text-red-500 hover:bg-red-500/10" onClick={() => { setFolderMenuId(null); setDeleteFolderTarget(f); }}>
                       <TrashIcon className="w-4 h-4" />このフォルダを削除
@@ -1335,7 +1334,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           <SideItem
             v={{ kind: 'folder', folderId: f.id }}
             icon={<NoteIcon name="folder" />}
-            label={f.visibility === 'private' ? f.name : <>{f.name} <VisibilityIcon visibility={f.visibility} />{api.contributorsAvailable && f.contributors.length > 0 && <span data-folder-contrib-mark title="共同フォルダ(ほかの人も、ノートを入れられます)"> <NoteIcon name="users" /></span>}</>}
+            label={<>{f.name}{false && <VisibilityIcon visibility={f.visibility} />}{api.contributorsAvailable && f.contributors.length > 0 && <span data-folder-contrib-mark title="共同フォルダ(ほかの人も、ノートを入れられます)"> <NoteIcon name="users" /></span>}</>}
             count={folderNoteCount(f.id)}
             depth={depth}
             gearSpace={Number(sideGear) + Number(kids.length > 0)}
@@ -1362,7 +1361,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       <div
         data-shared-folder={f.id}
         data-reorder-folder={f.id}
-        title={f.isCommon ? '共用の棚のフォルダ(全員が見られて、だれでも自分のノートを入れられます)' : contribIds.has(f.id) ? `${f.owner} さんの共同フォルダ(あなたも、自分のノートを入れられます)` : `${f.owner} さんが共有しているフォルダ`}
+        title={f.isCommon ? '共有フォルダ(全員が見られて、だれでも自分のノートを入れられます)' : contribIds.has(f.id) ? `${f.owner} さんの共同フォルダ(あなたも、自分のノートを入れられます)` : `${f.owner} さんが共有しているフォルダ`}
         className={`relative ${dragCls('folders', f.id)}`}
         {...(depth === 0
           ? (f.isCommon ? dragProps('folders:common-top', f.id, moveFolder(commonTopFolders)) : api.shownFolders.get(f.id) === 'mine'
@@ -1379,7 +1378,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           depth={depth}
           gearSpace={Number(!!f.isCommon && isAdminMe && listFolded && isViewActive({ kind: 'folder', folderId: f.id })) + Number(kids.length > 0)}
         />
-        {/* 共用の棚のフォルダは、管理者なら設定できる(歯車は、ふだんは一覧の見出しに出す。一覧をたたんでいるあいだだけ、ここに出す) */}
+        {/* 共有フォルダは、管理者なら設定できる(歯車は、ふだんは一覧の見出しに出す。一覧をたたんでいるあいだだけ、ここに出す) */}
         {!!f.isCommon && isAdminMe && listFolded && isViewActive({ kind: 'folder', folderId: f.id }) && (
           <span className="hidden md:contents">{folderGear(f, depth, `absolute ${kids.length > 0 ? 'right-7' : 'right-1'} top-1/2 -translate-y-1/2 w-6 h-6`)}</span>
         )}
@@ -1617,7 +1616,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <option key={folder.id} value={folder.id}>{depth ? '　└ ' : ''}{folder.name}</option>
                 ))}
                 {contribFlat.some(x => x.folder.isCommon) && (
-                  <optgroup label="共用の棚(全員が見られます)">
+                  <optgroup label="共有フォルダ(全員が見られます)">
                     {contribFlat.filter(x => x.folder.isCommon).map(({ folder, depth }) => (
                       <option key={folder.id} value={folder.id}>{depth ? '　└ ' : ''}{folder.name}</option>
                     ))}
@@ -1830,7 +1829,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             {item(null, noneLabel, 0)}
             {folderOptions.map(({ folder, depth }) => item(folder.id, folder.name, depth))}
             {extra.some(x => x.folder.isCommon) && (
-              <div data-folder-choices-common className={`pt-2 mt-1 border-t ${border} text-[11px] font-bold ${muted}`}>共用の棚(入れると、全員が見られます)</div>
+              <div data-folder-choices-common className={`pt-2 mt-1 border-t ${border} text-[11px] font-bold ${muted}`}>共有フォルダ(入れると、全員が見られます)</div>
             )}
             {extra.filter(x => x.folder.isCommon).map(({ folder, depth }) => item(folder.id, folder.name, depth))}
             {extra.some(x => !x.folder.isCommon) && (
@@ -2212,7 +2211,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                         onChange={ev => {
                           const on = ev.target.checked;
                           if (!on && n.folderId && commonIds.has(n.folderId)) {
-                            setLocalError('共用の棚に入っているノートは、全員が編集できます。変えるときは、先に棚から出してください');
+                            setLocalError('共有フォルダに入っているノートは、全員が編集できます。変えるときは、先に共有フォルダから出してください');
                             return;
                           }
                           void run(() => api.saveNote(n.id, { allowEdit: on }));
@@ -2608,17 +2607,17 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               {/* 自分のフォルダと、マイノートに置くと選んだ共有フォルダ(見るだけ)。並び替えモードで、まとめて好きな順にできる */}
               {mineTopFolders.map(f => (f.owner === me.name ? renderFolder(f, 0) : renderSharedFolder(f, 0)))}
 
-              {/* 共用の棚: 全員が同じフォルダを見て、知識をためていく場所。フォルダを作るのは管理者(フォルダが1つも無いあいだは、管理者にだけ見出しを出す) */}
+              {/* 共有フォルダ: 全員が同じフォルダを見て、知識をためていく場所。フォルダを作るのは管理者(フォルダが1つも無いあいだは、管理者にだけ見出しを出す) */}
               {api.commonAvailable && (commonTopFolders.length > 0 || isAdminMe) && (
                 <>
                   <div data-side-section="common" title="全員が同じフォルダを見られる場所です。手順やルールなど、みんなで使う知識を入れます" className={`mx-1 mt-2 pl-1 pt-2 pb-0.5 border-t ${border} text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[2.25rem]`}>
-                    <span className="flex-1">共用の棚</span>
+                    <span className="flex-1">共有フォルダ</span>
                     {isAdminMe && (
                       <button
                         data-common-folder-add
                         onClick={() => setFolderDlg({ mode: 'create', parent: null, common: true })}
-                        title="共用の棚にフォルダを作ります(管理者だけ)"
-                        aria-label="共用の棚にフォルダを作る"
+                        title="共有フォルダを作ります(管理者だけ)"
+                        aria-label="共有フォルダを作る"
                         className={`inline-flex items-center justify-center w-6 h-6 rounded ${hoverRow}`}
                       ><PlusIcon className="w-4 h-4" /></button>
                     )}
@@ -2943,18 +2942,18 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       )}
 
       {/* 共同フォルダに入れるとき: 公開範囲をフォルダにそろえるか */}
-      {/* 共用の棚に入れるとき: 全員が見られて、全員が編集できるようになることを確かめる */}
+      {/* 共有フォルダに入れるとき: 全員が見られて、全員が編集できるようになることを確かめる */}
       {contribPut && contribPut.folder.isCommon && createPortal(
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90]" onClick={() => setContribPut(null)}>
           <div data-common-put className={`${d ? 'bg-[#1a2234] text-slate-200' : 'bg-white text-slate-700'} rounded-xl shadow-2xl w-full max-w-md p-5 space-y-3`} onClick={e => e.stopPropagation()}>
-            <h2 className="text-lg font-bold"><NoteIcon name="folder-open" /> 共用の棚に入れますか?</h2>
+            <h2 className="text-lg font-bold"><NoteIcon name="folder-open" /> 共有フォルダに入れますか?</h2>
             <p className="text-sm leading-relaxed">
-              「{contribPut.folder.name}」は共用の棚のフォルダです。入れると、このノートは<b>全員が見られて、全員が編集できる</b>ようになります。
+              「{contribPut.folder.name}」は共有フォルダです。入れると、このノートは<b>全員が見られて、全員が編集できる</b>ようになります。
             </p>
-            <p className={`text-xs leading-relaxed ${muted}`}>だれかが書き換えても、「履歴」から前の内容に戻せます。棚から出すときは、フォルダの欄で、ほかのフォルダか「フォルダなし」を選びます。</p>
+            <p className={`text-xs leading-relaxed ${muted}`}>だれかが書き換えても、「履歴」から前の内容に戻せます。共有フォルダから出すときは、フォルダの欄で、ほかのフォルダか「フォルダなし」を選びます。</p>
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button onClick={() => setContribPut(null)} className={`px-3 py-2 rounded-lg border text-sm ${border}`}>キャンセル</button>
-              <button data-common-put-ok onClick={() => confirmContribPut(true)} className="px-4 py-2 rounded-lg bg-[#0193be] text-white text-sm font-bold">棚に入れる</button>
+              <button data-common-put-ok onClick={() => confirmContribPut(true)} className="px-4 py-2 rounded-lg bg-[#0193be] text-white text-sm font-bold">共有フォルダに入れる</button>
             </div>
           </div>
         </div>,
@@ -2994,31 +2993,23 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           appliesToContents={folderDlg.mode === 'edit'}
           subfolderCount={folderDlg.mode === 'edit' ? myFolders.filter(c => c.parentId === folderDlg.folder.id).length : 0}
           common={folderDlg.mode === 'edit' ? !!folderDlg.folder.isCommon : !!(folderDlg.common || folderDlg.parent?.isCommon)}
-          contributorsAvailable={api.contributorsAvailable && folderDlg.mode === 'edit' && folderDlg.folder.contributors.length > 0}
           initialContributors={folderDlg.mode === 'edit' ? folderDlg.folder.contributors : (folderDlg.parent?.contributors ?? [])}
           noteCount={folderDlg.mode === 'edit' ? (() => {
             const ids = new Set([folderDlg.folder.id, ...myFolders.filter(c => c.parentId === folderDlg.folder.id).map(c => c.id)]);
             return myNotes.filter(n => !!n.folderId && ids.has(n.folderId)).length;
           })() : 0}
           onClose={() => setFolderDlg(null)}
-          onSubmit={async (name, visibility, sharedWith, applyToNotes, contributors) => {
+          onSubmit={async (name) => {
             if (folderDlg.mode === 'create') {
-              // 共用の棚のフォルダ(棚のフォルダのサブフォルダも)は、いつも全員に公開
+              // 共有フォルダ(棚のフォルダのサブフォルダも)は、いつも全員に公開
               const f = folderDlg.common || folderDlg.parent?.isCommon
                 ? await api.addFolder({ name, parentId: folderDlg.parent?.id ?? null, isCommon: true })
-                : await api.addFolder({ name, parentId: folderDlg.parent?.id ?? null, visibility, sharedWith, contributors });
+                : await api.addFolder({ name, parentId: folderDlg.parent?.id ?? null });
               setView({ kind: 'folder', folderId: f.id });
               setSearch('');
             } else {
               const f = folderDlg.folder;
               if (name !== f.name) await api.renameFolder(f.id, name);
-              if (f.isCommon) return;   // 共用の棚のフォルダは、名前だけ変えられる
-              const sameShared = JSON.stringify([...sharedWith].sort()) === JSON.stringify([...f.sharedWith].sort());
-              if (visibility !== f.visibility || !sameShared) await api.setFolderVisibility(f.id, visibility, sharedWith);
-              if (applyToNotes) await api.setNotesVisibilityInFolder(f.id, visibility, sharedWith);
-              if (api.contributorsAvailable && [...contributors].sort().join('\n') !== [...f.contributors].sort().join('\n')) {
-                await api.setFolderContributors(f.id, contributors);
-              }
             }
           }}
         />

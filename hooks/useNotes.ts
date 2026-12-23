@@ -424,8 +424,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     void svc.fetchFolderContributorsAvailable().then(ok => { if (!cancelled) setContributorsAvailable(ok); });
     return () => { cancelled = true; };
   }, [viewer, unavailable]);
-  // ── 共用の棚(全員が同じフォルダを見て、知識をためる場所) ──
-  /** 共用の棚の欄があるか(SQL 未実行なら false。このときは、共用の棚を出さない) */
+  // ── 共有フォルダ(全員が同じフォルダを見て、知識をためる場所) ──
+  /** 共有フォルダの欄があるか(SQL 未実行なら false。このときは、共有フォルダを出さない) */
   const [commonAvailable, setCommonAvailable] = useState(false);
   useEffect(() => {
     if (!viewer || unavailable) { setCommonAvailable(false); return; }

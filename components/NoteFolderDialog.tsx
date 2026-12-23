@@ -25,7 +25,7 @@ interface NoteFolderDialogProps {
   /** 共同フォルダ(「ノートを入れられる人」)を設定できるか(SQL 未実行なら false。欄を出さない) */
   contributorsAvailable?: boolean;
   initialContributors?: string[];
-  /** 共用の棚のフォルダか(公開範囲は選ばない。いつも全員) */
+  /** 共有フォルダか(公開範囲は選ばない。いつも全員) */
   common?: boolean;
   isDarkMode?: boolean;
   /** applyToNotes: 中のノートの公開範囲も、同じ設定にそろえるか / contributors: ノートを入れられる人 */
@@ -78,7 +78,7 @@ const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
       >
         <div className={`p-4 border-b ${border} flex items-center justify-between`}>
           <h2 className="text-lg font-bold">
-            <NoteIcon name="folder" /> {mode === 'create' ? (parentName ? `「${parentName}」にサブフォルダを作成` : common ? '共用の棚にフォルダを作成' : 'フォルダを作成') : common ? '共用の棚のフォルダの名前' : 'フォルダの設定'}
+            <NoteIcon name="folder" /> {mode === 'create' ? (parentName ? `「${parentName}」にサブフォルダを作成` : common ? '共有フォルダを作成' : 'フォルダを作成') : common ? '共有フォルダの名前' : 'フォルダの名前'}
           </h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600"><XMarkIcon className="w-6 h-6" /></button>
         </div>
@@ -95,62 +95,15 @@ const NoteFolderDialog: React.FC<NoteFolderDialogProps> = ({
               placeholder="例: 料金改定、運用ルール"
             />
           </div>
-          {common && (
-            <p data-folder-common-note className="text-xs text-slate-500 leading-relaxed">
-              共用の棚のフォルダは、全員が見られて、だれでも自分のノートを入れられます。入れたノートは、全員が見られて、全員が編集できます。フォルダを作る・名前を変える・削除するのは、管理者だけです。
+          {!common && (
+            <p data-folder-private-note className="text-xs text-slate-500 leading-relaxed">
+              自分の整理用のフォルダです(ほかの人には見えません)。ノートを人に見せるときは、ノートごとの公開範囲で選ぶか、「共有フォルダ」に入れます。
             </p>
           )}
-          {!common && <div>
-            <label className="block text-xs font-bold mb-1 text-slate-500">このフォルダで作るノートの、公開範囲の初期設定(フォルダの中のノートが見えるかどうかは、ノートごとの公開範囲で決まります)</label>
-            <NoteVisibilityPicker
-              visibility={visibility}
-              sharedWith={sharedWith}
-              users={users}
-              owner={owner}
-              isDarkMode={isDarkMode}
-              onChange={(v, s) => { setVisibility(v); setSharedWith(s); }}
-            />
-            {mode === 'edit' && subfolderCount > 0 && (
-              <p data-folder-subfolder-note className="text-xs text-slate-500 mt-2">
-                公開範囲{contributorsAvailable ? 'や「ノートを入れられる人」' : ''}を変えて保存すると、サブフォルダ({subfolderCount}個)にも同じ設定が入ります。
-              </p>
-            )}
-            {appliesToContents && noteCount > 0 && (
-              <label className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 cursor-pointer ${applyToNotes ? 'border-amber-400 bg-amber-50/70 text-slate-700' : border}`}>
-                <input
-                  type="checkbox"
-                  data-folder-apply-notes
-                  checked={applyToNotes}
-                  onChange={e => setApplyToNotes(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0193be] focus:ring-[#0193be]"
-                />
-                <span className="text-sm">
-                  <span className="font-semibold">フォルダの中のノート({noteCount}件)の公開範囲も、これにそろえる</span>
-                  <span className="block text-xs text-slate-500 mt-0.5">
-                    {applyToNotes
-                      ? '保存すると、このフォルダ(サブフォルダを含む)に入っている自分のノートの公開範囲が、すべて上の設定に変わります。元の設定には戻せません。'
-                      : 'チェックを入れないときは、ノートの公開範囲は変わりません(ノートごとの設定のままです)。'}
-                  </span>
-                </span>
-              </label>
-            )}
-            {appliesToContents && noteCount === 0 && visibilityChanged && (
-              <p className="text-xs text-slate-500 mt-2">すでにフォルダの中にあるノートの公開範囲は変わりません(ノートごとの設定のままです)。</p>
-            )}
-          </div>}
-          {!common && contributorsAvailable && visibility !== 'private' && (
-            <div>
-              <label className="block text-xs font-bold mb-1 text-slate-500">ノートを入れられる人(共同フォルダ)</label>
-              <NoteContributorPicker
-                contributors={contributors}
-                candidates={contributorCandidates}
-                isDarkMode={isDarkMode}
-                onChange={setContributors}
-              />
-              <p className="text-xs text-slate-500 mt-1.5">
-                選ばれた人は、自分のノートをこのフォルダに入れたり外したりできます。フォルダの名前・公開範囲の変更や削除は、あなただけができます。ノートの中身を直せるかは、ノートごとの「共同編集」の設定のままです。
-              </p>
-            </div>
+          {common && (
+            <p data-folder-common-note className="text-xs text-slate-500 leading-relaxed">
+              共有フォルダは、全員が見られて、だれでも自分のノートを入れられます。入れたノートは、全員が見られて、全員が編集できます。フォルダを作る・名前を変える・削除するのは、管理者だけです。
+            </p>
           )}
           {error && <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{error}</div>}
         </div>
