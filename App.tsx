@@ -10,7 +10,7 @@ import { setNoteLinkApi, replaceNoteLinks } from './components/noteLinks';
 import { useMikopos } from './hooks/useMikopos';
 import { useDailyCommits } from './hooks/useDailyCommits';
 import DailyCommitModal from './components/DailyCommitModal';
-import { renameCommitUser, COMMIT_SQL_FILE, DailyTargets, DAILY_TARGETS_SETTING, parseDailyTargets, serializeDailyTargets } from './services/commitService';
+import { renameCommitUser, COMMIT_SQL_FILE, DailyTargets, DAILY_TARGETS_SETTING, parseDailyTargets, parseDailyTargetFirsts, nextDailyTargetFirsts, serializeDailyTargets } from './services/commitService';
 import type { MikoposNotice } from './hooks/useMikopos';
 import MikoposTimeline from './components/MikoposTimeline';
 import MikoposLogo from './components/MikoposLogo';
@@ -413,8 +413,10 @@ const App: React.FC = () => {
     [users, dailyCommits.date]);
   // 実績ボードと管理者メニューに渡す、今日の商材ごとの当日目標(未設定の商材は入らない)
   const dailyTargets = useMemo(() => parseDailyTargets(dailyTargetsRaw, dailyCommits.date), [dailyTargetsRaw, dailyCommits.date]);
-  const handleSetDailyTargets = async (targets: DailyTargets) => {
-    const raw = serializeDailyTargets(dailyCommits.date, targets);
+  /** その日に最初に入れた当日目標(上方・下方の判定に使う) */
+  const dailyTargetFirsts = useMemo(() => parseDailyTargetFirsts(dailyTargetsRaw, dailyCommits.date), [dailyTargetsRaw, dailyCommits.date]);
+  const handleSetDailyTargets = async (targets: DailyTargets, asFix = false) => {
+    const raw = serializeDailyTargets(dailyCommits.date, targets, nextDailyTargetFirsts(dailyTargetFirsts, targets, asFix));
     await updateAppSetting(DAILY_TARGETS_SETTING, raw);
     setDailyTargetsRaw(raw);
   };
@@ -5949,6 +5951,7 @@ const App: React.FC = () => {
             dailyCommits={dailyCommits.commits}
             onSetDailyCommit={dailyCommits.adminSet}
             dailyTargets={dailyTargets}
+            dailyTargetFirsts={dailyTargetFirsts}
             onSetDailyTargets={handleSetDailyTargets}
             feedbackReports={feedbackReports}
             onDeleteFeedback={async (id) => {

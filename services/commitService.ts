@@ -165,34 +165,64 @@ export function subscribeDailyCommits(onChange: () => void): () => void {
 
 // ============================================================
 // 商材ごとの当日目標(チーム全体で、その日に獲得する件数)
-//   ・管理者が、管理者メニューの「当日コミット」で、その日の分を入れる
+//   ・管理者が、管理者メニューの「当日コミット」で、その日の分を 1〜99 から選ぶ
 //   ・app_settings の daily_targets に、日付と一緒に1つの JSON で置く(日付が今日でなければ「未設定」)
+//       { date, 回線: 20, …, first: { 回線: 18, … } }   first＝その日に最初に入れた目標
+//   ・個人の当日コミットと同じく、最初の目標より多くすると「上方修正」、少なくすると「下方修正」。
+//     「修正」で保存した時は入れ間違いの訂正として扱い、最初の目標も同じ数に置き換える
 //   ・実績ボードの、商材ごとのカードの「本日 / 目標」に出る。未設定の商材は「–」
 // ============================================================
 export const TARGET_KEYS = ['回線', '水', '電気', 'ガス'] as const;
 export type TargetKey = typeof TARGET_KEYS[number];
 export type DailyTargets = Partial<Record<TargetKey, number>>;
 export const DAILY_TARGETS_SETTING = 'daily_targets';
-export const DAILY_TARGET_MAX = 999;
+/** 選べる上限(1〜99) */
+export const DAILY_TARGET_MAX = 99;
+
+const pickTargets = (o: any): DailyTargets => {
+  const out: DailyTargets = {};
+  if (!o || typeof o !== 'object') return out;
+  TARGET_KEYS.forEach(k => {
+    const v = o[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 999) out[k] = v;
+  });
+  return out;
+};
+const readTargets = (raw: string | null | undefined, date: string): any => {
+  if (!raw) return null;
+  try { const o = JSON.parse(raw); return o && o.date === date ? o : null; } catch { return null; }
+};
 
 /** 設定の文字から、その日の当日目標を読む(日付が違う・読めない時は、すべて未設定) */
 export function parseDailyTargets(raw: string | null | undefined, date: string): DailyTargets {
+  return pickTargets(readTargets(raw, date));
+}
+
+/** その日に最初に入れた当日目標(記録が無い商材は、今の目標と同じとみなす＝修正なし) */
+export function parseDailyTargetFirsts(raw: string | null | undefined, date: string): DailyTargets {
+  const o = readTargets(raw, date);
+  const cur = pickTargets(o), first = pickTargets(o?.first);
   const out: DailyTargets = {};
-  if (!raw) return out;
-  try {
-    const o = JSON.parse(raw);
-    if (!o || o.date !== date) return out;
-    TARGET_KEYS.forEach(k => {
-      const v = o[k];
-      if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= DAILY_TARGET_MAX) out[k] = v;
-    });
-  } catch { /* 読めない時は未設定 */ }
+  TARGET_KEYS.forEach(k => { if (cur[k] != null) out[k] = first[k] ?? cur[k]; });
+  return out;
+}
+
+/**
+ * 当日目標を保存する時の「最初の目標」を決める。
+ * まだ無かった商材は、今回の数が最初の目標になる。あった商材は、最初の目標を残す(上方・下方の判定に使う)。
+ * asFix(「修正」ボタン)の時は、最初の目標も今回の数に置き換える(上方にも下方にもならない)。
+ */
+export function nextDailyTargetFirsts(prevFirsts: DailyTargets, next: DailyTargets, asFix: boolean): DailyTargets {
+  const out: DailyTargets = {};
+  TARGET_KEYS.forEach(k => { const v = next[k]; if (v != null) out[k] = asFix ? v : (prevFirsts[k] ?? v); });
   return out;
 }
 
 /** その日の当日目標を、設定に置く文字にする */
-export function serializeDailyTargets(date: string, targets: DailyTargets): string {
-  const o: Record<string, string | number> = { date };
-  TARGET_KEYS.forEach(k => { const v = targets[k]; if (v != null) o[k] = v; });
+export function serializeDailyTargets(date: string, targets: DailyTargets, firsts: DailyTargets = targets): string {
+  const o: Record<string, any> = { date };
+  const first: Record<string, number> = {};
+  TARGET_KEYS.forEach(k => { const v = targets[k]; if (v != null) { o[k] = v; first[k] = firsts[k] ?? v; } });
+  o.first = first;
   return JSON.stringify(o);
 }
