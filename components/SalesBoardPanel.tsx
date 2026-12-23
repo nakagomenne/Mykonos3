@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DailyCommit } from '../services/commitService';
+import { DailyCommit, DailyTargets } from '../services/commitService';
 
 // 営業実績ボード（通常／LIVE）。ヘッダーの Mykonos ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く。
 // 画面そのものは public/sales-board.html に置いてあり、ここでは枠に入れて見せる。
@@ -16,19 +16,22 @@ const readLoadingHeight = (): number => {
 /** そのメンバーが今日、非稼働か(Mykonos の非稼働日の予定から) */
 export interface BoardDayOff { name: string; off: boolean }
 
-const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommits?: DailyCommit[]; dayOff?: BoardDayOff[] }> = ({ open, isDarkMode, dayCommits, dayOff }) => {
+const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommits?: DailyCommit[]; dayOff?: BoardDayOff[]; dayTargets?: DailyTargets }> = ({ open, isDarkMode, dayCommits, dayOff, dayTargets }) => {
   // 今日の当日コミットを、ボードに知らせる（ボードは名前で突き合わせて、必達の枠と数字に出す）
   const dayCommitsRef = useRef(dayCommits);
   dayCommitsRef.current = dayCommits;
   // 今日の稼働・非稼働も、一緒に知らせる（ボードは、名前が合うメンバーの稼働・非稼働をこれで決める）
   const dayOffRef = useRef(dayOff);
   dayOffRef.current = dayOff;
+  // 商材ごとの当日目標も、一緒に知らせる（未設定の商材は、ボードで「–」になる）
+  const dayTargetsRef = useRef(dayTargets);
+  dayTargetsRef.current = dayTargets;
   const sendDayCommits = useCallback(() => {
     const target = frameRef.current?.contentWindow;
     if (!target) return;
     const commits = (dayCommitsRef.current ?? []).map(c => ({ name: c.userName, main: c.main, sub: c.sub, firstMain: c.firstMain, firstSub: c.firstSub }));
     const off = dayOffRef.current ? dayOffRef.current.map(o => ({ name: o.name, off: o.off })) : undefined;
-    target.postMessage({ type: 'nne-day-commits', commits, off }, window.location.origin);
+    target.postMessage({ type: 'nne-day-commits', commits, off, targets: dayTargetsRef.current ?? {} }, window.location.origin);
   }, []);
   // 開いている間だけボードを読み込む。閉じ終わったら外す（閉じている間に、裏で数字を取り続けないため）
   const [mounted, setMounted] = useState(open);
@@ -70,7 +73,7 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommit
   }, [sendDayCommits]);
 
   // 当日コミットが入った・直された時も、開いているボードに渡す
-  useEffect(() => { if (mounted) sendDayCommits(); }, [dayCommits, dayOff, mounted, sendDayCommits]);
+  useEffect(() => { if (mounted) sendDayCommits(); }, [dayCommits, dayOff, dayTargets, mounted, sendDayCommits]);
 
   if (!mounted) return null;
   const shown = open && contentHeight > 0;

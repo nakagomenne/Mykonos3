@@ -10,7 +10,7 @@ import { setNoteLinkApi, replaceNoteLinks } from './components/noteLinks';
 import { useMikopos } from './hooks/useMikopos';
 import { useDailyCommits } from './hooks/useDailyCommits';
 import DailyCommitModal from './components/DailyCommitModal';
-import { renameCommitUser, COMMIT_SQL_FILE } from './services/commitService';
+import { renameCommitUser, COMMIT_SQL_FILE, DailyTargets, DAILY_TARGETS_SETTING, parseDailyTargets, parseDailyTargetFirsts, nextDailyTargetFirsts, serializeDailyTargets } from './services/commitService';
 import type { MikoposNotice } from './hooks/useMikopos';
 import MikoposTimeline from './components/MikoposTimeline';
 import MikoposLogo from './components/MikoposLogo';
@@ -220,6 +220,8 @@ const App: React.FC = () => {
   const [announcementExpiresAt, setAnnouncementExpiresAt] = useState<string>('');
   const [announcementPriority, setAnnouncementPriority] = useState<string>('medium');
   const [workRules, setWorkRules] = useState<string>('');
+  // 商材ごとの当日目標(app_settings に置いてある文字のまま持つ。日付が今日の分だけを使う)
+  const [dailyTargetsRaw, setDailyTargetsRaw] = useState<string>('');
   const [isWorkRulesModalOpen, setIsWorkRulesModalOpen] = useState(false);
   const [isUsageGuideOpen, setIsUsageGuideOpen] = useState(false);
   const [isSalesBoardOpen, setIsSalesBoardOpen] = useState(false);   // 営業実績ボード（通常／LIVE）
@@ -409,6 +411,15 @@ const App: React.FC = () => {
   const boardDayOff = useMemo(
     () => users.filter(u => !u.isBot).map(u => ({ name: u.name, off: (u.nonWorkingDays || []).includes(dailyCommits.date) })),
     [users, dailyCommits.date]);
+  // 実績ボードと管理者メニューに渡す、今日の商材ごとの当日目標(未設定の商材は入らない)
+  const dailyTargets = useMemo(() => parseDailyTargets(dailyTargetsRaw, dailyCommits.date), [dailyTargetsRaw, dailyCommits.date]);
+  /** その日に最初に入れた当日目標(上方・下方の判定に使う) */
+  const dailyTargetFirsts = useMemo(() => parseDailyTargetFirsts(dailyTargetsRaw, dailyCommits.date), [dailyTargetsRaw, dailyCommits.date]);
+  const handleSetDailyTargets = async (targets: DailyTargets, asFix = false) => {
+    const raw = serializeDailyTargets(dailyCommits.date, targets, nextDailyTargetFirsts(dailyTargetFirsts, targets, asFix));
+    await updateAppSetting(DAILY_TARGETS_SETTING, raw);
+    setDailyTargetsRaw(raw);
+  };
   const [isCommitPromptOpen, setIsCommitPromptOpen] = useState(false);
   const [isCommitModalOpen, setIsCommitModalOpen] = useState(false);
   const commitMe = currentUser ? users.find(u => u.name === currentUser.name) : undefined;
@@ -836,6 +847,7 @@ const App: React.FC = () => {
         if (settings.announcement_expires_at   !== undefined) setAnnouncementExpiresAt(settings.announcement_expires_at);
         if (settings.announcement_priority     !== undefined) setAnnouncementPriority(settings.announcement_priority || 'medium');
         if (settings.work_rules                !== undefined) setWorkRules(settings.work_rules);
+        if (settings[DAILY_TARGETS_SETTING]    !== undefined) setDailyTargetsRaw(settings[DAILY_TARGETS_SETTING]);
 
       } catch (err: any) {
         if (!isMounted) return;
@@ -954,6 +966,7 @@ const App: React.FC = () => {
         if (settings.announcement_expires_at   !== undefined) setAnnouncementExpiresAt(settings.announcement_expires_at);
         if (settings.announcement_priority     !== undefined) setAnnouncementPriority(settings.announcement_priority || 'medium');
         if (settings.work_rules                !== undefined) setWorkRules(settings.work_rules);
+        if (settings[DAILY_TARGETS_SETTING]    !== undefined) setDailyTargetsRaw(settings[DAILY_TARGETS_SETTING]);
       },
 
       // ── feedback_reports ──
@@ -4590,7 +4603,7 @@ const App: React.FC = () => {
       {/* 営業実績ボード：ロゴを押すと、ヘッダーとコンテンツの間にアコーディオンで開く */}
       {currentUser && (
         <Suspense fallback={null}>
-          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} dayCommits={dailyCommits.commits} dayOff={boardDayOff} />
+          <SalesBoardPanel open={isSalesBoardOpen} isDarkMode={isDarkMode} dayCommits={dailyCommits.commits} dayOff={boardDayOff} dayTargets={dailyTargets} />
         </Suspense>
       )}
       
@@ -5937,6 +5950,9 @@ const App: React.FC = () => {
             commitDate={dailyCommits.date}
             dailyCommits={dailyCommits.commits}
             onSetDailyCommit={dailyCommits.adminSet}
+            dailyTargets={dailyTargets}
+            dailyTargetFirsts={dailyTargetFirsts}
+            onSetDailyTargets={handleSetDailyTargets}
             feedbackReports={feedbackReports}
             onDeleteFeedback={async (id) => {
               await apiDeleteFeedbackReport(id);

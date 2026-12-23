@@ -9,7 +9,7 @@ import BulkTaskModal from './BulkTaskModal';
 import ConfirmationModal from './ConfirmationModal';
 import { ADMIN_USER_NAME, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD } from '../constants';
 import { processProfileImage } from '../utils/imageUtils';
-import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision } from '../services/commitService';
+import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision, DailyTargets, TARGET_KEYS, TargetKey, DAILY_TARGET_MAX } from '../services/commitService';
 
 interface Alert {
   type: 'schedule' | 'overdue';
@@ -51,6 +51,12 @@ interface AdminMenuProps {
     dailyCommits?: DailyCommit[];
     /** メンバーの今日のコミットを入れる・直す */
     onSetDailyCommit?: (userName: string, main: number, sub: number | null, asFix?: boolean) => Promise<void>;
+    /** 今日の、商材ごとの当日目標(未設定の商材は入らない) */
+    dailyTargets?: DailyTargets;
+    /** 今日の、商材ごとの当日目標を保存する(空にした商材は未設定に戻る) */
+    /** その日に最初に入れた当日目標(上方・下方の判定に使う) */
+    dailyTargetFirsts?: DailyTargets;
+    onSetDailyTargets?: (targets: DailyTargets, asFix?: boolean) => Promise<void>;
 }
 
 type AdminTab = 'alerts' | 'users' | 'commits' | 'announcement' | 'work_rules' | 'tasks' | 'version' | 'export' | 'feedback';
@@ -294,6 +300,9 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     commitDate = '',
     dailyCommits = [],
     onSetDailyCommit,
+    dailyTargets,
+    dailyTargetFirsts,
+    onSetDailyTargets,
 }) => {    const [workHoursEditUser, setWorkHoursEditUser] = useState<User | null>(null);
 
     const [activeTab, setActiveTab] = useState<AdminTab>('users');
@@ -464,6 +473,38 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     /** コミットを取るメンバーの印を切り替える */
     const handleToggleTakesCommit = (name: string) => {
       setLocalUsers(prev => prev.map(u => u.name === name ? { ...u, takesCommit: !u.takesCommit } : u));
+    };
+
+    // ── 商材ごとの当日目標(今日の分。実績ボードのカードの「本日 / 目標」に出る) ──
+    // 選びかけの数(商材ごと)。保存するか、画面を開き直すと消える
+    const [targetDrafts, setTargetDrafts] = useState<Partial<Record<TargetKey, string>>>({});
+    const [targetSaving, setTargetSaving] = useState(false);
+    /** いま押されているのが「修正」か(ボタンの「保存中…」をどちらに出すか) */
+    const [targetSavingFix, setTargetSavingFix] = useState(false);
+    const [targetNote, setTargetNote] = useState('');
+    const [targetError, setTargetError] = useState('');
+    useEffect(() => { if (!isOpen) { setTargetDrafts({}); setTargetNote(''); setTargetError(''); } }, [isOpen, commitDate]);
+    const targetSaved = (k: TargetKey) => (dailyTargets?.[k] != null ? String(dailyTargets[k]) : '');
+    const targetText = (k: TargetKey) => targetDrafts[k] ?? targetSaved(k);
+    /** 保存済みの目標が、最初の目標から上方修正('up')・下方修正('down')されているか */
+    const targetRev = (k: TargetKey) => commitRevision(dailyTargetFirsts?.[k] ?? null, dailyTargets?.[k] ?? null);
+    const targetDirty = TARGET_KEYS.some(k => targetText(k) !== targetSaved(k));
+    const targetHasRev = TARGET_KEYS.some(k => !!targetRev(k));
+    /** asFix＝「修正」ボタン。入れ間違いの訂正として保存する(上方にも下方にもならない。すでに付いた上方・下方も外れる) */
+    const handleSaveTargets = async (asFix = false) => {
+      if (!onSetDailyTargets || !(targetDirty || (asFix && targetHasRev))) return;
+      const next: DailyTargets = {};
+      TARGET_KEYS.forEach(k => { const v = targetText(k); if (v) next[k] = Number(v); });
+      setTargetSaving(true); setTargetSavingFix(asFix); setTargetError(''); setTargetNote('');
+      try {
+        await onSetDailyTargets(next, asFix);
+        setTargetDrafts({});
+        setTargetNote(asFix ? '修正しました' : '保存しました');
+      } catch (err: any) {
+        setTargetError(`当日目標の保存に失敗しました: ${err?.message ?? err}`);
+      } finally {
+        setTargetSaving(false);
+      }
     };
 
     // ── 当日コミット(今日の分を、管理者が入れる・直す) ──
@@ -1154,6 +1195,60 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
 
                             {activeTab === 'commits' && (
                                 <div role="tabpanel" aria-labelledby="tab-commits" data-admin-commits>
+                                    {onSetDailyTargets && (
+                                        <section className="mb-4 p-3 border border-slate-200 rounded-lg bg-slate-50" data-daily-targets>
+                                            <div className="flex items-center justify-between gap-3 mb-2">
+                                                <h3 className="text-sm font-bold text-slate-700">商材ごとの当日目標（{commitDate}）</h3>
+                                                <div className="flex items-center gap-3">
+                                                    {targetNote && !targetDirty && <span className="text-xs text-emerald-600" role="status" data-target-note>{targetNote}</span>}
+                                                    <button
+                                                        onClick={() => handleSaveTargets()}
+                                                        disabled={!targetDirty || targetSaving}
+                                                        data-target-save
+                                                        className="bg-[#0193be] text-white text-sm font-bold py-1.5 px-4 rounded-lg hover:bg-[#017a9a] transition disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                                                    >
+                                                        {targetSaving && !targetSavingFix ? '保存中…' : '目標を保存'}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleSaveTargets(true)}
+                                                        disabled={!(targetDirty || targetHasRev) || targetSaving}
+                                                        data-target-fix
+                                                        title="入れ間違いの訂正として保存します（上方にも下方にもなりません）"
+                                                        className="bg-white text-slate-600 border border-slate-300 text-sm font-bold py-1.5 px-4 rounded-lg hover:bg-slate-50 transition disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                                                    >
+                                                        {targetSaving && targetSavingFix ? '保存中…' : '修正'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-700">
+                                                {TARGET_KEYS.map(k => {
+                                                    const text = targetText(k), saved = dailyTargets?.[k], first = dailyTargetFirsts?.[k];
+                                                    const rev = targetDrafts[k] === undefined ? targetRev(k) : '';
+                                                    const inList = (n: number) => Number.isInteger(n) && n >= 1 && n <= DAILY_TARGET_MAX;
+                                                    return (
+                                                        <label key={k} className="flex items-center gap-1.5">
+                                                            <span className="font-bold">{k}</span>
+                                                            <select
+                                                                value={text}
+                                                                onChange={e => { setTargetDrafts(prev => ({ ...prev, [k]: e.target.value })); setTargetNote(''); }}
+                                                                data-target-input={k}
+                                                                aria-label={`${k}の当日目標`}
+                                                                className={`px-2 py-1 border rounded-md text-sm font-bold bg-white focus:ring-[#0193be] focus:border-[#0193be] ${rev === 'up' ? 'text-[#a8893c] border-[#c2a45a]' : rev === 'down' ? 'text-[#e60012] border-[#e60012]' : 'text-slate-800 border-slate-300'}`}
+                                                            >
+                                                                <option value="">–</option>
+                                                                {Array.from({ length: DAILY_TARGET_MAX }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                                                                {/* 一覧に無い数(前の作りで入れた小数など)が入っていたら、そのまま見えるように残す */}
+                                                                {saved != null && !inList(saved) && <option value={saved}>{saved}</option>}
+                                                            </select>
+                                                            <span className="text-xs text-slate-500">件</span>
+                                                            {rev && <span className={`text-xs font-bold ${rev === 'up' ? 'text-[#a8893c]' : 'text-[#e60012]'}`} data-target-rev={k}>{rev === 'up' ? '上方' : '下方'}（最初 {first}）</span>}
+                                                        </label>
+                                                    );
+                                                })}
+                                            </div>
+                                            {targetError && <p className="text-xs text-[#e60012] mt-1" role="alert">{targetError}</p>}
+                                        </section>
+                                    )}
                                     {!commitAvailable ? (
                                         <div className="text-center py-10 text-sm text-slate-500">
                                             <p>当日コミットは、まだ使えません。</p>
