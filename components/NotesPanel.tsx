@@ -16,7 +16,6 @@ import NoteSharedFolderPicker from './NoteSharedFolderPicker';
 import NoteReadStatus from './NoteReadStatus';
 import NoteComments from './NoteComments';
 import { noteLinkUrl } from './noteLinks';
-import NoteConfirmDialog from './NoteConfirmDialog';
 import NotesHelpModal from './NotesHelpModal';
 import NoteHistoryModal from './NoteHistoryModal';
 import { NoteIcon, VisibilityIcon } from './NoteIcons';
@@ -435,7 +434,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   useEffect(() => {
     if (announceTarget) setAnnounceOpts({ important: announceTarget.announceImportant, due: announceTarget.announceDue ?? '' });
   }, [announceTarget]);
-  const [confirmTarget, setConfirmTarget] = useState<Note | null>(null);
   const [templates, setTemplates] = useState<NoteTemplate[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [tagInput, setTagInput] = useState('');
@@ -1156,50 +1154,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setAnnounceTarget(null);
   });
 
-  /** アナウンスの「確認しました」ダイアログで、キャンセル以外を選んだとき(確認済み+非表示。必要ならコピーも作る) */
-  /** 「確認しました」→ 原本を自分のフォルダに入れて、アナウンスは非表示にする */
-  const handleConfirmPlace = (folderId: string) => confirmTarget && run(async () => {
-    const target = confirmTarget;
-    await api.hideAnnouncement(target.id);
-    try {
-      await api.placeNote(target.id, folderId);
-    } catch (e) {
-      try { await api.unhideAnnouncement(target.id); } catch { /* 戻せなくてもアナウンス一覧の最下部から見られる */ }
-      throw e;
-    }
-    setConfirmTarget(null);
-    if (view.kind === 'announce' && selectedId === target.id) {
-      setSelectedId(null);
-      setStep('list');
-    }
-  });
-
-  const handleConfirmHide = (copy: boolean) => confirmTarget && run(async () => {
-    const target = confirmTarget;
-    // 先に「確認済み+非表示」を記録する(DBの更新漏れなどで失敗したとき、コピーだけが増えないように)
-    await api.hideAnnouncement(target.id);
-    let created: Note | null = null;
-    if (copy) {
-      try {
-        created = await api.copyToMine(target);
-      } catch (e) {
-        try { await api.unhideAnnouncement(target.id); } catch { /* 戻せなくてもアナウンス一覧の最下部から見られる */ }
-        throw e;
-      }
-    }
-    setConfirmTarget(null);
-    if (created) {
-      setSearch('');
-      setView({ kind: 'unsorted' });
-      setSelectedId(created.id);
-      endEdit();
-      foldPanes();
-      setStep('note');
-    } else if (view.kind === 'announce' && selectedId === target.id) {
-      setSelectedId(null);   // 非表示にしたアナウンスは上の一覧から最下部の「非表示のアナウンス」へ移るので、開いたままにしない
-      setStep('list');
-    }
-  });
+  /** アナウンスの「確認しました」: 押すだけで確認済みにして、アナウンスの一覧から外す(ノートは開いたまま。「一覧に戻す」で戻せる) */
+  const handleConfirmAnnounce = (n: Note) => run(() => api.hideAnnouncement(n.id));
 
   const patchEdit = (p: Partial<NoteEditDraft>) => setEditDraft(cur => (cur ? { ...cur, ...p } : cur));
 
@@ -2054,25 +2010,27 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           <div className={`px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b ${border} ${iRead ? (d ? 'bg-emerald-900/30' : 'bg-emerald-50') : (d ? 'bg-amber-900/30' : 'bg-amber-50')}`}>
             <span className="text-sm flex-1 min-w-[200px]">
               {iRead
-                ? <><NoteIcon name="check-circle" /> {iHidden ? '確認済みで、アナウンスの一覧では非表示にしています' : 'このお知らせを確認済みです'}</>
+                ? <><NoteIcon name="check-circle" /> {iHidden ? '確認済みです(アナウンスの一覧からは外しました)。手元に残したいときは、上のフォルダの欄から自分のフォルダに入れられます' : 'このお知らせを確認済みです'}</>
                 : <><NoteIcon name="megaphone" /> <span className="inline-flex items-center gap-1 align-middle mr-1"><AnnounceBadges note={n} /></span>{n.owner} さんからのアナウンスです。{n.announceDue ? `${formatAnnounceDue(n.announceDue)} までに、` : ''}内容を読んだら「確認しました」を押してください。</>}
             </span>
             {!iRead && (
               <button
-                onClick={() => { setLocalError(null); setConfirmTarget(n); }}
+                data-announce-confirm
+                onClick={() => handleConfirmAnnounce(n)}
                 disabled={busy}
                 className="px-3 py-1.5 rounded-md text-sm font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50"
               >確認しました</button>
             )}
             {iRead && !iHidden && (
               <button
-                onClick={() => { setLocalError(null); setConfirmTarget(n); }}
+                onClick={() => handleConfirmAnnounce(n)}
                 disabled={busy}
                 className={`px-3 py-1.5 rounded-md text-sm font-bold border ${border} ${hoverRow} disabled:opacity-50`}
               >非表示にする</button>
             )}
             {iHidden && (
               <button
+                data-announce-unhide
                 onClick={() => run(() => api.unhideAnnouncement(n.id))}
                 disabled={busy}
                 className={`px-3 py-1.5 rounded-md text-sm font-bold border ${border} ${hoverRow} disabled:opacity-50`}
@@ -3219,18 +3177,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           );
         })()}
       </ConfirmationModal>
-
-      <NoteConfirmDialog
-        isOpen={!!confirmTarget}
-        noteTitle={confirmTarget?.title ?? ''}
-        busy={busy}
-        error={localError}
-        folders={api.placementsAvailable ? flatFolders.map(({ folder, depth }) => ({ id: folder.id, name: folder.name, depth })) : []}
-        onPlaceAndHide={handleConfirmPlace}
-        onCopyAndHide={() => handleConfirmHide(true)}
-        onHide={() => handleConfirmHide(false)}
-        onCancel={() => { setConfirmTarget(null); setLocalError(null); }}
-      />
 
       <ConfirmationModal
         isOpen={!!announceTarget}
