@@ -189,7 +189,7 @@ const AnnounceBadges: React.FC<{ note: Note; done?: boolean }> = ({ note, done =
 const FoldArrow: React.FC<{ dir: 'left' | 'right'; className?: string }> = ({ dir, className = '' }) => (
   // 外側の枠は、ロゴを押したときの1回転に使う(三角そのものの半回転とは別に動かすため)
   <span className="note-fold-spin360">
-    <svg viewBox="0 0 10 10" width="16" height="16" aria-hidden="true" className={`note-fold-arrow ${dir === 'left' ? 'note-fold-arrow-cw' : ''} ${className}`}>
+    <svg viewBox="0 0 10 10" width="22" height="22" aria-hidden="true" className={`note-fold-arrow ${dir === 'left' ? 'note-fold-arrow-cw' : ''} ${className}`}>
       <path d={dir === 'left' ? 'M8 1 L2 5 L8 9 Z' : 'M2 1 L8 5 L2 9 Z'} fill="currentColor" />
     </svg>
   </span>
@@ -518,6 +518,20 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [foldersCollapsed, setFoldersCollapsed] = useState(!!initialNoteId);
   /** ノートを開いたとき: フォルダ欄だけをたたむ(ノート一覧は出したままにして、続けて別のノートを選べるようにする) */
   const foldPanes = () => { setFoldersCollapsed(true); };
+  /** ロゴを押したときに、次は「たたむ」か「開く」か(全部たたんだら開く番、全部開いたらたたむ番) */
+  const logoFoldDir = useRef<'fold' | 'expand'>('fold');
+  /**
+   * ロゴを押すたびに、欄を1つずつ動かす(PC の横並びのときだけ)。
+   * 左(フォルダ欄)から順にたたみ、たたむ欄がなくなったら、逆の順(ノート一覧 → フォルダ欄)で開いていく
+   */
+  const stepFoldByLogo = () => {
+    if (typeof window !== 'undefined' && !window.matchMedia('(min-width: 768px)').matches) return;
+    const f = foldersCollapsed, l = listCollapsed;
+    if (f && l) logoFoldDir.current = 'expand';
+    else if (!f && !l) logoFoldDir.current = 'fold';
+    if (logoFoldDir.current === 'fold') { if (!f) setFoldersCollapsed(true); else setListCollapsed(true); }
+    else { if (l) setListCollapsed(false); else setFoldersCollapsed(false); }
+  };
 
   /** 一覧で目次(見出しの一覧)を開いているノート。選択中のノートをもう一度押すと開く */
   const [outlineOpenId, setOutlineOpenId] = useState<string | null>(null);
@@ -2494,7 +2508,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               aria-label="戻る"
             ><ChevronLeftIcon className="w-5 h-5" /></button>
           )}
-          <MikonoteLogo turns={(foldersFolded ? 1 : 0) + (listFolded ? 1 : 0)} playIntro={playLogoIntro} onPlay={(spinAt, big) => playLogoSpin(spinAt, big)} />
+          <MikonoteLogo turns={(foldersFolded ? 1 : 0) + (listFolded ? 1 : 0)} playIntro={playLogoIntro} onPlay={(spinAt, big) => { stepFoldByLogo(); playLogoSpin(spinAt, big); }} />
           {/* 右寄せ: 検索・新規ノート・保存状態・ヘルプ・閉じる */}
           <div className="flex-1 min-w-0 flex items-center justify-end gap-2 md:gap-3">
             <div className="relative min-w-0 flex-1 sm:flex-none sm:w-[270px]">
