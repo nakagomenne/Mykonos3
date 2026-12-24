@@ -78,7 +78,7 @@ async function shoot(plan, scale) {
   try {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: scale, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', colorScheme: 'light' });
     const page = await ctx.newPage();
-    const auto = { commits: plan.commits || [], off: plan.off || null, targets: plan.targets || {}, commitOnly: !!plan.commitOnly };
+    const auto = { commits: plan.commits || [], off: plan.off || null, targets: plan.targets || {}, targetFirsts: plan.targetFirsts || {}, commitOnly: !!plan.commitOnly };
     await page.addInitScript(a => { window.NNE_AUTO = a; }, auto);
     await page.goto(`http://127.0.0.1:${server.address().port}/sales-board.html`, { waitUntil: 'load' });
     await page.waitForSelector('html[data-nne-rendered]', { timeout: 90000 });   // 本番の数字が出るまで待つ
