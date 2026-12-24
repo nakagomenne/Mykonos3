@@ -4,6 +4,7 @@ import { CallRequest, ListType, Rank, User } from '../types';
 import { LIST_TYPE_OPTIONS, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, NON_PRECHECK_RANK_OPTIONS, PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, ELEC_AP_RETURN_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, ELEC_ASSIGNEE_NAME, JIRA_TRACKING_TARGET_RANKS, filterLineRankOptions } from '../constants';
 import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 import AlertModal from './AlertModal';
+import ConfirmationModal from './ConfirmationModal';
 import RankSelector from './RankSelector';
 import EmojiPicker from './EmojiPicker';
 
@@ -21,6 +22,14 @@ interface CallEditFormProps {
   currentUserHasLineProduct?: boolean;
   isDarkMode?: boolean;
 }
+
+/** 見込留守のランク → もとの見込のランク */
+const ABSENTEE_TO_MIKOMI_RANK: Record<string, Rank> = {
+  '見込S留守': '見込S',
+  '見込A留守': '見込A',
+  '見込B留守': '見込B',
+  '見込C留守': '見込C',
+};
 
 const SLIDER_MIN = 11 * 60; // 11:00
 const SLIDER_MAX = 21 * 60; // 21:00
@@ -61,6 +70,8 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
 
   // AP戻し / 回線受注 / 電気受注 チェック状態
   const [isApReturn, setIsApReturn] = useState(false);
+  /** 見込留守の案件を保存するときに「見込に戻しますか?」と聞いている間、保存しようとしている中身 */
+  const [rankBackPending, setRankBackPending] = useState<Partial<Omit<CallRequest, 'id'>> | null>(null);
   const [isLineOrder, setIsLineOrder] = useState(false);
   const [isElecOrder, setIsElecOrder] = useState(false);
 
@@ -380,11 +391,11 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
       return `${todayStr}T待機中`;
     })();
 
-    onSave({
+    const payload: Partial<Omit<CallRequest, 'id'>> = {
       customerId,
       assignee,
       requester,
-      listType,
+      listType: listType as ListType,
       rank,
       dateTime: jiraTrackingDateTime ?? `${date}T${time}`,
       notes,
@@ -397,7 +408,14 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
         createdAt: new Date().toISOString(),
       } : {}),
       ...(isJiraTrackingTransition && call.prechecker ? { prechecker: '' } : {}),
-    });
+    };
+    // 見込留守のランクのまま保存しようとしているときは、見込に戻すかを先に聞く
+    // (自分でランクを変えたときは、聞かない)
+    if (rank === call.rank && ABSENTEE_TO_MIKOMI_RANK[rank]) {
+      setRankBackPending(payload);
+      return;
+    }
+    onSave(payload);
   };
   
   const mainColorClassLight = isElecTheme ? 'text-[#2d5a9e]/80' : isPrecheckTheme ? 'text-[#118f82]/80' : 'text-[#0193be]/80';
@@ -716,6 +734,20 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
       >
         <p>{alertContent.message}</p>
       </AlertModal>
+      <ConfirmationModal
+        isOpen={!!rankBackPending}
+        onClose={() => setRankBackPending(null)}
+        onConfirm={() => { const p = rankBackPending; setRankBackPending(null); if (p) onSave(p); }}
+        title="ランクを見込に戻しますか?"
+        confirmLabel="そのまま保存"
+        confirmClassName="bg-slate-200 text-slate-700 hover:bg-slate-300"
+        cancelLabel="キャンセル"
+        extraLabel={`${ABSENTEE_TO_MIKOMI_RANK[call.rank] ?? '見込'}に戻す`}
+        onExtra={() => { const p = rankBackPending; setRankBackPending(null); if (p) onSave({ ...p, rank: ABSENTEE_TO_MIKOMI_RANK[call.rank] ?? p.rank, absenceCount: 0 }); }}
+      >
+        <p data-rank-back-dialog>この案件のランクは「{call.rank}」です。</p>
+        <p className="mt-2">「{ABSENTEE_TO_MIKOMI_RANK[call.rank] ?? '見込'}に戻す」を選ぶと、ランクが「{ABSENTEE_TO_MIKOMI_RANK[call.rank] ?? '見込'}」に変わり、留守回数も 0 に戻ります。</p>
+      </ConfirmationModal>
     </>
   );
 };
