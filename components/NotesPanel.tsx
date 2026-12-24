@@ -18,6 +18,7 @@ import NoteComments from './NoteComments';
 import { noteLinkUrl } from './noteLinks';
 import NotesHelpModal from './NotesHelpModal';
 import NoteHistoryModal from './NoteHistoryModal';
+import NoteCommonRequests from './NoteCommonRequests';
 import { NoteIcon, VisibilityIcon } from './NoteIcons';
 import ConfirmationModal from './ConfirmationModal';
 import { XMarkIcon, PlusIcon, TrashIcon, ChevronLeftIcon, MagnifyingGlassIcon } from './icons';
@@ -502,6 +503,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [sharedPickerOpen, setSharedPickerOpen] = useState(false);
   /** 共同フォルダにノートを入れるときの「公開範囲をそろえますか」(target: 新規の下書き / ノートのID) */
   const [contribPut, setContribPut] = useState<{ target: 'draft' | string; folder: NoteFolder } | null>(null);
+  /** 共有フォルダへの申請の一覧を開いているか */
+  const [requestsOpen, setRequestsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [draft, setDraft] = useState<NoteDraft | null>(null);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -658,6 +661,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     [sharedFolders, folderRank, commonFolderRank, commonOrderOn]);
   /** 共有フォルダ(サブフォルダを含む)の ID */
   const commonIds = useMemo(() => new Set(folders.filter(f => !!f.isCommon).map(f => f.id)), [folders]);
+  /** 共有フォルダを直接は変えられず、申請になる人か(申請の仕組みが使えて、管理者でない) */
+  const mustRequest = api.commonRequestsAvailable && !isAdminMe;
   /** 共有フォルダ(サブフォルダを含む)に入っていて、自分が見られるノートの数 */
   const sharedFolderNoteCount = (folderId: string) => {
     const ids = new Set([folderId, ...sharedChildrenOf(folderId).map(c => c.id)]);
@@ -955,6 +960,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   /** 本文を編集できるか(オーナー、または共同編集がオンのノート) */
   const canEdit = !!selected && (isOwner || selected.allowEdit || selected.editors.includes(me.name));
   const isEditing = !!selected && canEdit && editingId === selected.id;
+  /** いまの「保存」が、共有フォルダへの申請になるか(新規の下書き / 開いているノートの編集) */
+  const draftIsRequest = mustRequest && !!draft?.folderId && commonIds.has(draft.folderId);
+  const editIsRequest = mustRequest && !!selected?.folderId && commonIds.has(selected.folderId);
   /** 開いているノートの目次(編集中は、書いている途中の本文から拾う) */
   const selectedOutlineBody = selected ? (isEditing && editDraft && editDraft.id === selected.id ? editDraft.body : selected.body) : '';
   const selectedOutline = useMemo(() => outlineOf(selectedOutlineBody), [selectedOutlineBody]);
@@ -1043,6 +1051,18 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     }
     // 共有フォルダに作るノートは、いつも「全員に公開・全員が編集できる」
     const inCommon = !!draft.folderId && commonIds.has(draft.folderId);
+    // 管理者以外が共有フォルダに作るときは、ノートを作らずに申請する(管理者が反映すると、共有フォルダに出る)
+    if (inCommon && mustRequest) {
+      if (draft.announce) throw new Error('共有フォルダへの申請と、アナウンスは同時にできません。反映されてから、アナウンスしてください');
+      await api.requestCommon({ kind: 'new', folderId: draft.folderId, title: draft.title, body: draft.body });
+      setDraft(null);
+      if (!recovered) clearBackup();
+      setTagInput('');
+      endEdit();
+      setStep('list');
+      setRequestsOpen(true);
+      return;
+    }
     const note = await api.addNote({
       title: draft.title,
       body: draft.body,
@@ -1263,6 +1283,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   };
   const changeFolder = (id: string, folderId: string | null) => {
     const n = notes.find(x => x.id === id);
+    if (mustRequest && n?.folderId && commonIds.has(n.folderId) && folderId !== n.folderId) {
+      setLocalError('共有フォルダのノートを動かせるのは管理者だけです(動かしたいときは、管理者に頼んでください)');
+      return;
+    }
     const current = isEditing && editDraft && editDraft.id === id ? editDraft : n;
     if (current && askContribPut(id, folderId, current)) return;
     applyFolder(id, folderId);
@@ -1272,6 +1296,17 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const put = contribPut;
     if (!put) return;
     setContribPut(null);
+    // 管理者以外が、自分のノートを共有フォルダに入れるときは、動かさずに申請する
+    if (mustRequest && put.folder.isCommon && put.target !== 'draft') {
+      const id = put.target;
+      const cur = isEditing && editDraft && editDraft.id === id ? editDraft : notes.find(x => x.id === id);
+      if (!cur) return;
+      void run(async () => {
+        await api.requestCommon({ kind: 'add', noteId: id, folderId: put.folder.id, title: cur.title, body: cur.body });
+        setRequestsOpen(true);
+      });
+      return;
+    }
     const a = align ? (put.folder.isCommon ? COMMON_NOTE_SHARE : { visibility: put.folder.visibility, sharedWith: put.folder.sharedWith }) : undefined;
     if (put.target === 'draft') setDraft(cur => (cur ? { ...cur, folderId: put.folder.id, ...(a ?? {}) } : cur));
     else applyFolder(put.target, put.folder.id, a);
@@ -1288,6 +1323,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const handleSaveEdit = (force = false) => selected && editDraft && run(async () => {
     const n = selected;
     const dr = editDraft;
+    // 管理者以外が共有フォルダのノートを直したときは、書き換えずに申請する
+    if (mustRequest && n.folderId && commonIds.has(n.folderId)) {
+      if (dr.folderId !== n.folderId) throw new Error('共有フォルダのノートを動かせるのは管理者だけです');
+      if (dr.title !== n.title || dr.body !== n.body) {
+        await api.requestCommon({ kind: 'edit', noteId: n.id, title: dr.title, body: dr.body });
+        setRequestsOpen(true);
+      }
+      if (!recovered) clearBackup();
+      endEdit();
+      setSettingsOpen(false);
+      setTagInput('');
+      return;
+    }
     // 編集している間に他の人が内容を更新していたら、上書きする前に確かめる
     const changedByOther = dr.baseTitle !== undefined && dr.baseBody !== undefined &&
       (n.title !== dr.baseTitle || n.body !== dr.baseBody);
@@ -1359,7 +1407,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const newKeyRef = useRef<() => void>(() => {});
   newKeyRef.current = () => { handleNewNote(); };
   const newKeyActive = !draft && !isEditing && !minimized && !busy && !unavailable && !helpOpen
-    && !folderDlg && !overwriteConfirm && !pendingAction && !deleteNoteTarget && !deleteFolderTarget && !bulkDeleteOpen && !announceTarget;
+    && !folderDlg && !requestsOpen && !overwriteConfirm && !pendingAction && !deleteNoteTarget && !deleteFolderTarget && !bulkDeleteOpen && !announceTarget;
   useEffect(() => {
     if (!newKeyActive) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1484,7 +1532,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       <div
         data-shared-folder={f.id}
         data-reorder-folder={f.id}
-        title={f.isCommon ? '共有フォルダ(全員が見られて、だれでも自分のノートを入れられます)' : contribIds.has(f.id) ? `${f.owner} さんの共同フォルダ(あなたも、自分のノートを入れられます)` : `${f.owner} さんが共有しているフォルダ`}
+        title={f.isCommon ? (mustRequest ? '共有フォルダ(全員が見られます。ノートを作る・入れる・直すときは、管理者に申請します)' : '共有フォルダ(全員が見られて、だれでも自分のノートを入れられます)') : contribIds.has(f.id) ? `${f.owner} さんの共同フォルダ(あなたも、自分のノートを入れられます)` : `${f.owner} さんが共有しているフォルダ`}
         className={`relative ${f.isCommon && commonOrderOn && !isAdminMe ? '' : dragCls('folders', f.id)}`}
         {...(depth === 0
           ? (f.isCommon ? dragProps(commonOrderOn ? 'folders:common-top' : 'folders:shared-common-top', f.id, moveFolder(commonTopFolders, true)) : api.shownFolders.get(f.id) === 'mine'
@@ -1705,7 +1753,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             onClick={handleSaveDraft}
             disabled={busy}
             className="text-sm px-5 py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50"
-           title="保存(Ctrl+S)">{busy ? '保存中…' : <>保存<KeyHint>Ctrl+S</KeyHint></>}</button>
+           title="保存(Ctrl+S)">{busy ? (draftIsRequest ? '申請中…' : '保存中…') : <>{draftIsRequest ? '申請する' : '保存'}<KeyHint>Ctrl+S</KeyHint></>}</button>
         </div>
 
         <div className="p-4 space-y-3">
@@ -1874,7 +1922,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               onClick={handleSaveDraft}
               disabled={busy}
               className="text-sm px-6 py-2 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50"
-             title="保存(Ctrl+S)">{busy ? '保存中…' : <>保存<KeyHint>Ctrl+S</KeyHint></>}</button>
+             title="保存(Ctrl+S)">{busy ? (draftIsRequest ? '申請中…' : '保存中…') : <>{draftIsRequest ? '申請する' : '保存'}<KeyHint>Ctrl+S</KeyHint></>}</button>
           </div>
         </div>
       </div>
@@ -2003,7 +2051,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 onClick={() => handleSaveEdit()}
                 disabled={busy}
                 className="text-sm px-5 py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50 whitespace-nowrap"
-               title="保存(Ctrl+S)">{busy ? '保存中…' : <>保存<KeyHint>Ctrl+S</KeyHint></>}</button>
+               title="保存(Ctrl+S)">{busy ? (editIsRequest ? '申請中…' : '保存中…') : <>{editIsRequest ? '申請する' : '保存'}<KeyHint>Ctrl+S</KeyHint></>}</button>
             </>
           ) : (
             <>
@@ -2757,6 +2805,21 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   {commonTopFolders.length === 0 && (
                     <div data-common-empty className={`px-2 py-1 text-xs leading-relaxed ${muted}`}>右の「＋」でフォルダを作ると、全員の画面に出ます。</div>
                   )}
+                  {/* 共有フォルダへの申請: 管理者には確認待ちの件数、ほかの人には自分の申請と結果 */}
+                  {api.commonRequestsAvailable && (isAdminMe || api.myCommonRequests.length > 0) && (
+                    <button
+                      data-common-requests-open
+                      onClick={() => setRequestsOpen(true)}
+                      title={isAdminMe ? '共有フォルダへの申請を確認します(反映・修正・却下)' : '共有フォルダに出した申請と、その結果を見ます'}
+                      className={`mx-1 flex items-center gap-1.5 px-2 py-1.5 rounded-md text-sm ${hoverRow}`}
+                    >
+                      <NoteIcon name="inbox" />
+                      <span className="flex-1 text-left">{isAdminMe ? '申請の確認' : '自分の申請'}</span>
+                      {api.commonRequestBadge > 0 && (
+                        <span data-common-requests-badge className="min-w-[1.25rem] h-5 px-1 rounded-full bg-red-500 text-white text-[11px] font-bold inline-flex items-center justify-center">{api.commonRequestBadge}</span>
+                      )}
+                    </button>
+                  )}
                 </>
               )}
 
@@ -3062,18 +3125,50 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       {contribPut && contribPut.folder.isCommon && createPortal(
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90]" onClick={() => setContribPut(null)}>
           <div data-common-put className={`${d ? 'bg-[#1a2234] text-slate-200' : 'bg-white text-slate-700'} rounded-xl shadow-2xl w-full max-w-md p-5 space-y-3`} onClick={e => e.stopPropagation()}>
-            <h2 className="text-lg font-bold"><NoteIcon name="folder-open" /> 共有フォルダに入れますか?</h2>
-            <p className="text-sm leading-relaxed">
-              「{contribPut.folder.name}」は共有フォルダです。入れると、このノートは<b>全員が見られて、全員が編集できる</b>ようになります。
-            </p>
-            <p className={`text-xs leading-relaxed ${muted}`}>だれかが書き換えても、「履歴」から前の内容に戻せます。共有フォルダから出すときは、フォルダの欄で、ほかのフォルダか「フォルダなし」を選びます。</p>
+            <h2 className="text-lg font-bold"><NoteIcon name="folder-open" /> {mustRequest ? '共有フォルダに申請しますか?' : '共有フォルダに入れますか?'}</h2>
+            {mustRequest ? (
+              <>
+                <p className="text-sm leading-relaxed">
+                  「{contribPut.folder.name}」は共有フォルダです。<b>管理者が確認してから</b>、共有フォルダに入ります。{contribPut.target === 'draft' ? '「申請する」を押したときに、申請されます。' : 'それまで、ノートは今の場所のままです。'}
+                </p>
+                <p className={`text-xs leading-relaxed ${muted}`}>入ったノートは全員が見られます。入ったあとに内容を直すときも、申請になります(動かす・削除するのは管理者だけです)。</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm leading-relaxed">
+                  「{contribPut.folder.name}」は共有フォルダです。入れると、このノートは<b>{api.commonRequestsAvailable ? '全員が見られる' : '全員が見られて、全員が編集できる'}</b>ようになります。
+                </p>
+                <p className={`text-xs leading-relaxed ${muted}`}>だれかが書き換えても、「履歴」から前の内容に戻せます。共有フォルダから出すときは、フォルダの欄で、ほかのフォルダか「フォルダなし」を選びます。</p>
+              </>
+            )}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button onClick={() => setContribPut(null)} className={`px-3 py-2 rounded-lg border text-sm ${border}`}>キャンセル</button>
-              <button data-common-put-ok onClick={() => confirmContribPut(true)} className="px-4 py-2 rounded-lg bg-[#0193be] text-white text-sm font-bold">共有フォルダに入れる</button>
+              <button data-common-put-ok onClick={() => confirmContribPut(true)} className="px-4 py-2 rounded-lg bg-[#0193be] text-white text-sm font-bold">{mustRequest ? (contribPut.target === 'draft' ? 'このフォルダで作る' : '申請する') : '共有フォルダに入れる'}</button>
             </div>
           </div>
         </div>,
         document.body
+      )}
+      {requestsOpen && (
+        <NoteCommonRequests
+          isAdmin={isAdminMe}
+          requests={isAdminMe ? api.pendingCommonRequests : api.myCommonRequests}
+          folders={folders}
+          notes={notes}
+          isDarkMode={d}
+          onApprove={api.approveCommonRequest}
+          onReject={api.rejectCommonRequest}
+          onWithdraw={r => api.withdrawCommonRequest(r.id)}
+          onFinish={r => api.finishCommonRequest(r.id)}
+          onKeep={async r => {
+            await api.addNote({ title: r.title, body: r.body, visibility: 'private' });
+            if (r.status === 'pending') await api.withdrawCommonRequest(r.id);
+            else await api.finishCommonRequest(r.id);
+          }}
+          onUploadImage={file => uploadNoteImage(file, me.name)}
+          onUploadFile={uploadNoteFile}
+          onClose={() => setRequestsOpen(false)}
+        />
       )}
       {contribPut && !contribPut.folder.isCommon && createPortal(
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[90]" onClick={() => setContribPut(null)}>

@@ -3895,13 +3895,13 @@ const App: React.FC = () => {
             <button
               onClick={() => { setNotesInitialId(null); setIsNotesOpen(true); }}
               className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass}`}
-              title={notesApi.pendingEditRequests.length > 0 ? `ノート(共同編集の申請が${notesApi.pendingEditRequests.length}件あります)` : notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない・編集された、または「あとで読む」を付けた共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
+              title={notesApi.commonRequestBadge > 0 ? `ノート(共有フォルダへの申請が${notesApi.commonRequestBadge}件あります)` : notesApi.pendingEditRequests.length > 0 ? `ノート(共同編集の申請が${notesApi.pendingEditRequests.length}件あります)` : notesApi.newShareBadgeCount > 0 ? `ノート(まだ開いていない・編集された、または「あとで読む」を付けた共有ノートが${notesApi.newShareBadgeCount}件あります)` : 'ノート'}
             >
               <NotebookIcon className="w-6 h-6" />
               {/* 数字 = まだ確認していないアナウンス + 自分あてに共有されて、まだ開いていないノート + 自分が承認できる共同編集の申請 */}
-              {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length > 0 && (
+              {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length + notesApi.commonRequestBadge > 0 && (
                 <span data-notes-badge className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0193be] px-1 text-xs font-semibold text-white ring-2 ring-white animate-badge-pop">
-                  {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length > 9 ? '9+' : notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length}
+                  {notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length + notesApi.commonRequestBadge > 9 ? '9+' : notesApi.unreadAnnouncements.length + notesApi.newShareBadgeCount + notesApi.pendingEditRequests.length + notesApi.commonRequestBadge}
                 </span>
               )}
             </button>

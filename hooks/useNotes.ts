@@ -64,6 +64,23 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
 
   const notesRef = useRef<Note[]>([]);
   useEffect(() => { notesRef.current = notes; }, [notes]);
+  const foldersRef = useRef<NoteFolder[]>([]);
+  useEffect(() => { foldersRef.current = folders; }, [folders]);
+  /**
+   * 共有フォルダを直接変えられない人か(申請の仕組みが使えて、管理者でない)。
+   * このときは、共有フォルダのノートの保存・削除・移動を止める(画面側は、代わりに「申請」を出す)
+   */
+  const commonLockedRef = useRef(false);
+  const isCommonFolderId = (id: string | null | undefined) => !!id && foldersRef.current.some(f => f.id === id && !!f.isCommon);
+  /** この変更が、共有フォルダの決まりで止められるか(ピン留めだけの変更は、自分の目印なので通す) */
+  const commonBlocked = (noteId: string | null, patch?: svc.NotePatch): boolean => {
+    if (!commonLockedRef.current) return false;
+    if (patch && isCommonFolderId(patch.folderId)) return true;
+    const note = noteId ? notesRef.current.find(n => n.id === noteId) : undefined;
+    if (!note || !isCommonFolderId(note.folderId)) return false;
+    if (patch && Object.keys(patch).every(k => k === 'pinned')) return false;
+    return true;
+  };
   const readsRef = useRef<NoteRead[]>([]);
   useEffect(() => { readsRef.current = reads; }, [reads]);
   const onEditRequestRef = useRef(onEditRequest);
@@ -261,6 +278,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const saveNote = useCallback(async (id: string, patch: svc.NotePatch) => {
     const v = viewerRef.current;
     if (!v) return;
+    if (commonBlocked(id, patch)) throw new Error(svc.COMMON_LOCK_MESSAGE);
     await flush(id); // ピン留めなど、先に送信待ちの変更があれば先に送る
     inflight.current.add(id);
     try {
@@ -282,6 +300,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const editNote = useCallback((id: string, patch: svc.NotePatch, opts?: { immediate?: boolean }) => {
     const v = viewerRef.current;
     if (!v) return;
+    if (commonBlocked(id, patch)) { setError(svc.COMMON_LOCK_MESSAGE); return; }
     setNotes(prev => prev.map(n => {
       if (n.id !== id) return n;
       const next: Note = { ...n, ...patch, updatedAt: new Date().toISOString(), updatedBy: v.name };
@@ -309,12 +328,14 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const addNote = useCallback(async (params: Omit<svc.NewNoteParams, 'owner'>): Promise<Note> => {
     const v = viewerRef.current;
     if (!v) throw new Error('ログインしていません');
+    if (commonLockedRef.current && isCommonFolderId(params.folderId)) throw new Error(svc.COMMON_LOCK_MESSAGE);
     const note = await svc.createNote({ ...params, owner: v.name });
     setNotes(prev => (prev.some(n => n.id === note.id) ? prev : [note, ...prev]));
     return note;
   }, []);
 
   const removeNote = useCallback(async (id: string) => {
+    if (commonBlocked(id)) throw new Error('共有フォルダのノートを削除できるのは管理者だけです');
     window.clearTimeout(timers.current.get(id));
     timers.current.delete(id);
     pending.current.delete(id);
@@ -991,7 +1012,111 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     }
   }, []);
 
+  // ── 共有フォルダへの申請 ──────────────────────────────
+  // 管理者以外は、共有フォルダに「新しく作る・自分のノートを入れる・直す」を申請する。管理者が 反映・修正・却下 を選ぶ
+  const [commonRequests, setCommonRequests] = useState<svc.NoteCommonRequest[]>([]);
+  const [commonRequestsAvailable, setCommonRequestsAvailable] = useState(false);
+  const loadCommonRequests = useCallback(async () => {
+    try {
+      const list = await svc.fetchCommonRequests();
+      setCommonRequestsAvailable(list !== null);
+      setCommonRequests(list ?? []);
+    } catch { /* 取れないあいだは、前の内容のまま */ }
+  }, []);
+  useEffect(() => {
+    if (!viewer || unavailable) { setCommonRequests([]); setCommonRequestsAvailable(false); return; }
+    void loadCommonRequests();
+    // 申請と結果は、30秒ごとに取り直す(管理者には新しい申請が、申請した人には結果が届く)
+    const timer = window.setInterval(() => { void loadCommonRequests(); }, 30 * 1000);
+    return () => window.clearInterval(timer);
+  }, [viewer?.name, unavailable, loadCommonRequests]);
+  // 管理者かどうかは、メンバーの一覧の最新の内容で見る(画面側の判定と同じ)
+  const meIsAdminNow = !!(meData?.isAdmin || meData?.isSuperAdmin);
+  commonLockedRef.current = commonRequestsAvailable && !meIsAdminNow;
+  /** 管理者が見る、確認待ちの申請(古い順) */
+  const pendingCommonRequests = useMemo(
+    () => commonRequests.filter(r => r.status === 'pending').sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [commonRequests]);
+  /** 自分が出した申請のうち、まだ片づけていないもの(新しい順) */
+  const myCommonRequests = useMemo(
+    () => commonRequests.filter(r => r.requester === meName && !r.requesterDone),
+    [commonRequests, meName]);
+  /** ノートのアイコンに足す数: 管理者は確認待ちの件数、ほかの人は結果が出てまだ見ていない件数 */
+  const commonRequestBadge = !commonRequestsAvailable ? 0
+    : meIsAdminNow ? pendingCommonRequests.length
+    : myCommonRequests.filter(r => r.status !== 'pending').length;
+
+  /** 申請する(同じノートへの自分の確認待ちの申請があれば、新しい内容に置き換える) */
+  const requestCommon = useCallback(async (params: {
+    kind: svc.CommonRequestKind; noteId?: string | null; folderId?: string | null; title: string; body: string;
+  }) => {
+    const v = viewerRef.current;
+    if (!v) throw new Error('ログインしていません');
+    if (params.noteId) {
+      const old = commonRequestsRef.current.filter(r => r.status === 'pending' && r.requester === v.name && r.noteId === params.noteId);
+      for (const r of old) { try { await svc.deleteCommonRequest(r.id); } catch { /* 残っても、あとで取り下げられる */ } }
+    }
+    await svc.createCommonRequest({ ...params, requester: v.name });
+    await loadCommonRequests();
+  }, [loadCommonRequests]);
+  const commonRequestsRef = useRef<svc.NoteCommonRequest[]>([]);
+  useEffect(() => { commonRequestsRef.current = commonRequests; }, [commonRequests]);
+
+  /** 申請を反映する(管理者)。edited を渡すと、その内容に直してから反映する */
+  const approveCommonRequest = useCallback(async (req: svc.NoteCommonRequest, edited?: { title: string; body: string }) => {
+    const v = viewerRef.current;
+    if (!v) throw new Error('ログインしていません');
+    const title = edited ? edited.title : req.title;
+    const body = edited ? edited.body : req.body;
+    const modified = !!edited && (edited.title !== req.title || edited.body !== req.body);
+    if (req.kind !== 'edit' && !isCommonFolderId(req.folderId)) throw new Error('入れる先の共有フォルダが見つかりません(削除されたかもしれません)。却下して、申請し直してもらってください');
+    const decided = await svc.decideCommonRequest(req.id, { status: 'approved', reviewer: v.name, modified, title, body });
+    if (!decided) { await loadCommonRequests(); throw new Error('この申請は、ほかの管理者がすでに対応しました'); }
+    try {
+      let saved: Note;
+      if (req.kind === 'new') {
+        saved = await svc.createNote({ owner: req.requester, title, body, folderId: req.folderId, ...svc.COMMON_NOTE_SHARE });
+      } else {
+        const prev = req.noteId ? await svc.fetchNoteById(req.noteId) : null;
+        if (!prev) throw new Error('もとのノートが見つかりません(削除されたかもしれません)');
+        if ((prev.title !== title || prev.body !== body) && (prev.title || prev.body)) await svc.saveNoteVersion(prev);
+        saved = await svc.updateNote(prev.id, req.kind === 'add'
+          ? { title, body, folderId: req.folderId, ...svc.COMMON_NOTE_SHARE }
+          : { title, body }, v.name);
+      }
+      setNotes(prev => (prev.some(n => n.id === saved.id) ? prev.map(n => (n.id === saved.id ? saved : n)) : [saved, ...prev]));
+    } catch (e) {
+      await svc.reopenCommonRequest(req.id);
+      await loadCommonRequests();
+      throw e;
+    }
+    await loadCommonRequests();
+  }, [loadCommonRequests]);
+
+  /** 申請を却下する(管理者)。理由は、申請した人に見える */
+  const rejectCommonRequest = useCallback(async (req: svc.NoteCommonRequest, reason: string) => {
+    const v = viewerRef.current;
+    if (!v) throw new Error('ログインしていません');
+    const decided = await svc.decideCommonRequest(req.id, { status: 'rejected', reviewer: v.name, reviewNote: reason });
+    await loadCommonRequests();
+    if (!decided) throw new Error('この申請は、ほかの管理者がすでに対応しました');
+  }, [loadCommonRequests]);
+
+  /** 申請を取り下げる(申請した人。確認待ちのあいだだけ) */
+  const withdrawCommonRequest = useCallback(async (id: string) => {
+    await svc.deleteCommonRequest(id);
+    await loadCommonRequests();
+  }, [loadCommonRequests]);
+
+  /** 結果を見た申請を、一覧から片づける(申請した人) */
+  const finishCommonRequest = useCallback(async (id: string) => {
+    await svc.setCommonRequestDone(id);
+    await loadCommonRequests();
+  }, [loadCommonRequests]);
+
   return {
+    commonRequests, commonRequestsAvailable, pendingCommonRequests, myCommonRequests, commonRequestBadge,
+    requestCommon, approveCommonRequest, rejectCommonRequest, withdrawCommonRequest, finishCommonRequest, reloadCommonRequests: loadCommonRequests,
     editRequestsAvailable, pendingEditRequests, myEditRequestIds, requestEdit, dropEditRequest, setEditor,
     notes, folders, reads, loading, unavailable, error, saveState,
     myReadIds, myHiddenIds, unreadAnnouncements, readsLoaded,

@@ -1316,3 +1316,132 @@ export async function fetchMyEditedNoteIds(userName: string): Promise<Set<string
   if (error) return new Set();
   return new Set((data ?? []).map((r: any) => r.note_id).filter(Boolean));
 }
+
+// ────────────────────────────────────────────────────────────
+// 共有フォルダへの申請
+//   共有フォルダを直接変えられるのは管理者だけ。ほかの人は「申請」し、管理者が 反映・修正・却下 を選ぶ。
+//   申請の仕組み(note_common_requests)がまだ無いあいだは、今までどおり全員がそのまま変えられる
+// ────────────────────────────────────────────────────────────
+
+/** new = 新しいノートを作る / add = 自分のノートを入れる / edit = 共有フォルダのノートを直す */
+export type CommonRequestKind = 'new' | 'add' | 'edit';
+export type CommonRequestStatus = 'pending' | 'approved' | 'rejected';
+export interface NoteCommonRequest {
+  id: string;
+  kind: CommonRequestKind;
+  noteId: string | null;
+  folderId: string | null;
+  title: string;
+  body: string;
+  requester: string;
+  status: CommonRequestStatus;
+  reviewer: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  /** 管理者が内容を直してから反映したか */
+  modified: boolean;
+  /** 申請した人が、結果を見て一覧から片づけたか */
+  requesterDone: boolean;
+  createdAt: string;
+}
+export const COMMON_REQUEST_KIND_LABELS: Record<CommonRequestKind, string> = {
+  new: '新しいノート', add: 'ノートを入れる', edit: 'ノートを直す',
+};
+/** 管理者以外が、共有フォルダをそのまま変えようとしたときの案内 */
+export const COMMON_LOCK_MESSAGE = '共有フォルダのノートを直接変えられるのは管理者だけです。内容を直すときは、編集して「申請する」を押してください(管理者が確認してから反映されます)';
+
+const rowToCommonRequest = (row: any): NoteCommonRequest => ({
+  id: row.id,
+  kind: row.kind,
+  noteId: row.note_id ?? null,
+  folderId: row.folder_id ?? null,
+  title: row.title ?? '',
+  body: row.body ?? '',
+  requester: row.requester,
+  status: row.status ?? 'pending',
+  reviewer: row.reviewer ?? null,
+  reviewNote: row.review_note ?? null,
+  reviewedAt: row.reviewed_at ?? null,
+  modified: row.modified === true,
+  requesterDone: row.requester_done === true,
+  createdAt: row.created_at ?? new Date().toISOString(),
+});
+
+const COMMON_REQUEST_SQL_HINT = 'データベースの更新が必要です(supabase/migrations/20261224_add_note_common_requests.sql を実行してください)';
+const isCommonRequestSqlMissing = (error: any) => isMissingTableError(error) || /note_common_requests/.test(String(error?.message ?? ''));
+
+/** 申請の一覧(新しい順)。申請の仕組みがまだ無い(SQL 未実行)ときは null */
+export async function fetchCommonRequests(): Promise<NoteCommonRequest[] | null> {
+  const { data, error } = await supabase
+    .from('note_common_requests').select('*').order('created_at', { ascending: false }).limit(300);
+  if (error) {
+    if (isCommonRequestSqlMissing(error)) return null;
+    fail('共有フォルダへの申請の取得に失敗しました', error);
+  }
+  return (data ?? []).map(rowToCommonRequest);
+}
+
+export async function createCommonRequest(params: {
+  kind: CommonRequestKind; noteId?: string | null; folderId?: string | null; title: string; body: string; requester: string;
+}): Promise<NoteCommonRequest> {
+  const { data, error } = await supabase.from('note_common_requests').insert({
+    kind: params.kind,
+    note_id: params.noteId ?? null,
+    folder_id: params.folderId ?? null,
+    title: params.title,
+    body: params.body,
+    requester: params.requester,
+    status: 'pending',
+  }).select('*').single();
+  if (error) {
+    if (isCommonRequestSqlMissing(error)) throw new Error(`申請できませんでした: ${COMMON_REQUEST_SQL_HINT}`);
+    fail('申請に失敗しました', error);
+  }
+  return rowToCommonRequest(data);
+}
+
+/**
+ * 確認待ちの申請を、反映済み / 却下 に変える。
+ * 「確認待ち」のものだけを書き換えるので、ほかの管理者が先に対応していたら null を返す(二重に反映しない)
+ */
+export async function decideCommonRequest(id: string, patch: {
+  status: 'approved' | 'rejected'; reviewer: string; reviewNote?: string | null; modified?: boolean; title?: string; body?: string;
+}): Promise<NoteCommonRequest | null> {
+  const row: Record<string, unknown> = {
+    status: patch.status, reviewer: patch.reviewer, review_note: patch.reviewNote ?? null,
+    reviewed_at: new Date().toISOString(), modified: !!patch.modified,
+  };
+  if (patch.title !== undefined) row.title = patch.title;
+  if (patch.body !== undefined) row.body = patch.body;
+  const { data, error } = await supabase
+    .from('note_common_requests').update(row).eq('id', id).eq('status', 'pending').select('*');
+  if (error) fail('申請の更新に失敗しました', error);
+  const hit = (data ?? [])[0];
+  return hit ? rowToCommonRequest(hit) : null;
+}
+
+/** 反映の途中で失敗したとき、申請を「確認待ち」に戻す */
+export async function reopenCommonRequest(id: string): Promise<void> {
+  await supabase.from('note_common_requests')
+    .update({ status: 'pending', reviewer: null, review_note: null, reviewed_at: null, modified: false }).eq('id', id);
+}
+
+/** 申請を消す(申請した人が取り下げるとき) */
+export async function deleteCommonRequest(id: string): Promise<void> {
+  const { error } = await supabase.from('note_common_requests').delete().eq('id', id);
+  if (error) fail('申請の取り下げに失敗しました', error);
+}
+
+/** 申請した人が、結果を見て一覧から片づける(記録は残す) */
+export async function setCommonRequestDone(id: string): Promise<void> {
+  const { error } = await supabase.from('note_common_requests').update({ requester_done: true }).eq('id', id);
+  if (error) fail('申請の更新に失敗しました', error);
+}
+
+/** ノート1件を、公開範囲に関係なく取り出す(申請を反映するとき、申請した人の非公開のノートを読むため)。無ければ null */
+export async function fetchNoteById(id: string): Promise<Note | null> {
+  const { data, error } = await supabase.from('notes').select('*').eq('id', id).limit(1);
+  if (error) fail('ノートの取得に失敗しました', error);
+  const hit = (data ?? [])[0];
+  return hit ? rowToNote(hit) : null;
+}
