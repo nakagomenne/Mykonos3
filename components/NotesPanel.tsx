@@ -581,8 +581,27 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   /** 自分で並べた順(ID → 何番目か) */
   const folderRank = useMemo(() => new Map(api.orders.folders.map((id, i) => [id, i])), [api.orders.folders]);
   const noteRank = useMemo(() => new Map(api.orders.notes.map((id, i) => [id, i])), [api.orders.notes]);
+  /** 共有フォルダの並び順(全員共通。ID → 何番目か)。覚える場所が無いときは、人ごとの並びのまま */
+  const commonOrderOn = api.commonOrdersAvailable;
+  const commonFolderRank = useMemo(() => new Map(api.commonOrders.folders.map((id, i) => [id, i])), [api.commonOrders.folders]);
+  const commonNoteRank = useMemo(() => new Map(api.commonOrders.notes.map((id, i) => [id, i])), [api.commonOrders.notes]);
+  // ほかの人(管理者)が並べ替えた結果を、開いている間も取りに行く
+  useEffect(() => {
+    if (minimized) return;
+    void api.reloadCommonOrders();
+    const t = window.setInterval(() => { void api.reloadCommonOrders(); }, 30 * 1000);
+    return () => window.clearInterval(t);
+  }, [api.reloadCommonOrders, minimized]);
   /** フォルダの並び順: 自分で並べた物が先(並べた順)。並べていない物は、自分のフォルダ → 共有フォルダ(作った人ごと)の順 */
   const cmpFolders = (a: NoteFolder, b: NoteFolder) => {
+    // 共有フォルダどうしは、全員共通の並び(並べた順 → まだ並べていない物は、作った順)
+    if (commonOrderOn && a.isCommon && b.isCommon) {
+      const ca = commonFolderRank.get(a.id), cb = commonFolderRank.get(b.id);
+      if (ca !== undefined && cb !== undefined) return ca - cb;
+      if (ca !== undefined) return -1;
+      if (cb !== undefined) return 1;
+      return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'ja');
+    }
     const ia = folderRank.get(a.id), ib = folderRank.get(b.id);
     if (ia !== undefined && ib !== undefined) return ia - ib;
     if (ia !== undefined) return -1;
@@ -624,7 +643,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedFolders, users, me, folderRank, api.contributorsAvailable]);
+  }, [sharedFolders, users, me, folderRank, commonFolderRank, commonOrderOn, api.contributorsAvailable]);
   const contribIds = useMemo(() => new Set(contribFlat.map(x => x.folder.id)), [contribFlat]);
   /** 共有フォルダのうち、一番上の階層に並べるもの(親フォルダが見えないサブフォルダも、ここに入る) */
   const sharedTopFolders = useMemo(
@@ -636,7 +655,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const commonTopFolders = useMemo(
     () => sharedFolders.filter(f => !!f.isCommon && (!f.parentId || !sharedFolders.some(p => p.id === f.parentId))).sort(cmpFolders),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sharedFolders, folderRank]);
+    [sharedFolders, folderRank, commonFolderRank, commonOrderOn]);
   /** 共有フォルダ(サブフォルダを含む)の ID */
   const commonIds = useMemo(() => new Set(folders.filter(f => !!f.isCommon).map(f => f.id)), [folders]);
   /** 共有フォルダ(サブフォルダを含む)に入っていて、自分が見られるノートの数 */
@@ -713,7 +732,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   // 絞り込み(作った人)と並び順
   const [ownerFilter, setOwnerFilter] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>(loadSortKey);
+  const inCommonViewRef = useRef(false);
+  /** 共有フォルダを見ているときの並び順(最初は、全員共通の「並べた順」。切り替えても、自分の画面だけで、覚えない) */
+  const [commonSort, setCommonSort] = useState<SortKey>('manual');
   const changeSort = (k: SortKey) => {
+    if (inCommonViewRef.current) { setCommonSort(k); return; }
     setSortKey(k);
     try { localStorage.setItem(SORT_STORAGE_KEY, k); } catch { /* 覚えられなくても並び替えはできる */ }
   };
@@ -781,6 +804,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const activeOwner = ownerOptions.some(([o]) => o === ownerFilter) ? ownerFilter : '';
   const showOwnerFilter = ownerOptions.length > 1;
 
+  /** 共有フォルダ(全員共通の並び)の一覧を見ているか。検索中は違う */
+  const inCommonView = commonOrderOn && view.kind === 'folder' && commonIds.has(view.folderId) && !search.trim();
+  inCommonViewRef.current = inCommonView;
+  /** いま効いている並び順 */
+  const activeSort: SortKey = inCommonView ? commonSort : sortKey;
+  /** 共有フォルダのノートの並び(全員共通): 並べた順。まだ並べていないノート(新しく入った物)は、そのあとに入った順 */
+  const cmpNotesCommon = (a: Note, b: Note) => {
+    const ia = commonNoteRank.get(a.id), ib = commonNoteRank.get(b.id);
+    if (ia !== undefined && ib !== undefined) return ia - ib;
+    if (ia !== undefined) return -1;
+    if (ib !== undefined) return 1;
+    return a.createdAt.localeCompare(b.createdAt);
+  };
   /** ノートの「自分で並べた順」: 並べたことのないノート(新しく届いた物)が先(更新が新しい順)。そのあとに、並べた順 */
   const cmpNotesManual = (a: Note, b: Note) => {
     const ia = noteRank.get(a.id), ib = noteRank.get(b.id);
@@ -793,15 +829,17 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     let list = baseNotes;
     if (activeOwner) list = list.filter(n => n.owner === activeOwner);
     const byKey = (a: Note, b: Note) =>
-      sortKey === 'manual' ? cmpNotesManual(a, b)
-      : sortKey === 'title' ? (a.title || '').localeCompare(b.title || '', 'ja') || b.updatedAt.localeCompare(a.updatedAt)
-      : sortKey === 'created' ? b.createdAt.localeCompare(a.createdAt)
+      activeSort === 'manual' ? cmpNotesManual(a, b)
+      : activeSort === 'title' ? (a.title || '').localeCompare(b.title || '', 'ja') || b.updatedAt.localeCompare(a.updatedAt)
+      : activeSort === 'created' ? b.createdAt.localeCompare(a.createdAt)
       : b.updatedAt.localeCompare(a.updatedAt);
     // 「最近開いたノート」は、いつも開いた順(ピン留めや並び順の設定は使わない)
     if (isRecentView) return list;
+    // 共有フォルダの「並べた順」は、全員共通(ピン留めは人ごとなので、ここでは上に出さない)
+    if (inCommonView && activeSort === 'manual') return [...list].sort(cmpNotesCommon);
     return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || byKey(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseNotes, activeOwner, sortKey, noteRank, isRecentView]);
+  }, [baseNotes, activeOwner, activeSort, noteRank, isRecentView, inCommonView, commonNoteRank]);
 
   // ── 並び替えモード(ドラッグで好きな順に並べる)。ノートとフォルダで、別々に入り切りする ──
   /** ノートの並び替えモード(一覧の上の「並び替え」) */
@@ -818,7 +856,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setDragItem(null); setDropAt(null);
     if (reorderMode) { setReorderMode(false); return; }
     // ノートの並び替えを始めるときは、並び順を「ユーザー設定順」にする
-    if (sortKey !== 'manual') changeSort('manual');
+    if (activeSort !== 'manual') changeSort('manual');
     setReorderMode(true);
   };
   const toggleFolderReorder = () => {
@@ -828,6 +866,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   /** ドラッグできる行に付ける設定。onMove: 動かした結果を保存する */
   const dragProps = (group: string, id: string, onMove: (dragId: string, targetId: string, after: boolean) => void): React.HTMLAttributes<HTMLDivElement> => {
     if (!canReorder(group)) return {};
+    // 共有フォルダの並びは全員に効くので、動かせるのは管理者だけ
+    if (group.includes(':common') && !isAdminMe) return {};
     const isAfter = (e: React.DragEvent<HTMLDivElement>) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
     return {
       draggable: true,
@@ -861,14 +901,26 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const shown = visibleNotes.map(n => n.id);
     const moved = moveInList(shown, dragId, targetId, after);
     if (moved === shown) return;
+    if (inCommonView) {
+      // 共有フォルダ: 全員共通の並びとして保存する
+      const allCommon = notes.filter(n => !!n.folderId && commonIds.has(n.folderId)).sort(cmpNotesCommon).map(n => n.id);
+      api.saveCommonOrder('notes', mergeOrder(allCommon, moved)).catch((e: any) => setLocalError(e?.message ?? '並び順を保存できませんでした'));
+      return;
+    }
     const all = [...notes].sort(cmpNotesManual).map(n => n.id);
     saveOrderSafe('notes', mergeOrder(all, moved));
   };
   /** フォルダを動かす(siblings = 同じ並びにあるフォルダ)。ほかのフォルダの位置は変えない */
-  const moveFolder = (siblings: NoteFolder[]) => (dragId: string, targetId: string, after: boolean) => {
+  const moveFolder = (siblings: NoteFolder[], common = false) => (dragId: string, targetId: string, after: boolean) => {
     const shown = siblings.map(f => f.id);
     const moved = moveInList(shown, dragId, targetId, after);
     if (moved === shown) return;
+    if (common && commonOrderOn) {
+      // 共有フォルダ: 全員共通の並びとして保存する
+      const allCommon = folders.filter(f => !!f.isCommon).sort(cmpFolders).map(f => f.id);
+      api.saveCommonOrder('folders', mergeOrder(allCommon, moved)).catch((e: any) => setLocalError(e?.message ?? '並び順を保存できませんでした'));
+      return;
+    }
     const all = [...folders].sort(cmpFolders).map(f => f.id);
     saveOrderSafe('folders', mergeOrder(all, moved));
   };
@@ -1428,12 +1480,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         data-shared-folder={f.id}
         data-reorder-folder={f.id}
         title={f.isCommon ? '共有フォルダ(全員が見られて、だれでも自分のノートを入れられます)' : contribIds.has(f.id) ? `${f.owner} さんの共同フォルダ(あなたも、自分のノートを入れられます)` : `${f.owner} さんが共有しているフォルダ`}
-        className={`relative ${dragCls('folders', f.id)}`}
+        className={`relative ${f.isCommon && commonOrderOn && !isAdminMe ? '' : dragCls('folders', f.id)}`}
         {...(depth === 0
-          ? (f.isCommon ? dragProps('folders:common-top', f.id, moveFolder(commonTopFolders)) : api.shownFolders.get(f.id) === 'mine'
+          ? (f.isCommon ? dragProps(commonOrderOn ? 'folders:common-top' : 'folders:shared-common-top', f.id, moveFolder(commonTopFolders, true)) : api.shownFolders.get(f.id) === 'mine'
             ? dragProps('folders:mine-top', f.id, moveFolder(mineTopFolders))
             : dragProps('folders:shared-top', f.id, moveFolder(shownSharedFolders)))
-          : dragProps(`folders:child:${f.parentId}`, f.id, moveFolder(sharedChildrenOf(f.parentId ?? ''))))}
+          : dragProps(f.isCommon && commonOrderOn ? `folders:common-child:${f.parentId}` : `folders:child:${f.parentId}`, f.id, moveFolder(sharedChildrenOf(f.parentId ?? ''), !!f.isCommon)))}
       >
         {dropLine(f.id)}
         <SideItem
@@ -1504,7 +1556,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       <div
         data-reorder-note={n.id}
         className={`relative ${dragCls('notes', n.id)}`}
-        {...dragProps(`notes:${n.pinned ? 'pinned' : 'normal'}`, n.id, moveNote)}
+        {...dragProps(inCommonView ? 'notes:common' : `notes:${n.pinned ? 'pinned' : 'normal'}`, n.id, moveNote)}
       >
       {dropLine(n.id)}
       <button
@@ -2652,7 +2704,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </div>
               <NoteAccordion open={folderReorder}>
                 <div data-folder-reorder-hint className={`mx-1 mb-1 px-2 py-1.5 rounded-md text-xs leading-relaxed ${d ? 'bg-[#0193be]/20 text-sky-200' : 'bg-[#0193be]/10 text-[#01607a]'}`}>
-                  フォルダをドラッグして並べ替えられます。あなたの画面だけの並びです。
+                  フォルダをドラッグして並べ替えられます。あなたの画面だけの並びです。{commonOrderOn && (isAdminMe ? '共有フォルダの並びだけは、全員の画面に反映されます。' : '共有フォルダの並びは全員共通で、管理者だけが変えられます。')}
                 </div>
               </NoteAccordion>
               {api.openedAvailable && <SideItem v={{ kind: 'recent' }} icon={<NoteIcon name="clock" />} label="最近開いたノート" />}
@@ -2802,10 +2854,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 ><NoteIcon name="check-square" /></button>
                 <button
                   data-reorder-toggle
-                  style={isRecentView ? { display: 'none' } : undefined}
+                  style={isRecentView || (inCommonView && !isAdminMe) ? { display: 'none' } : undefined}
                   onClick={() => { if (!reorderMode && selectMode) { setSelectMode(false); setPicked(new Set()); } toggleReorder(); }}
                   aria-pressed={reorderMode}
-                  title={reorderMode ? 'ノートの並び替えを終わります' : '並び替え(ノートを、ドラッグして好きな順に並べ替えます。自分の画面だけの並びです)'}
+                  title={reorderMode ? 'ノートの並び替えを終わります' : inCommonView ? '並び替え(共有フォルダのノートを、ドラッグして並べ替えます。全員の画面の並びが変わります)' : '並び替え(ノートを、ドラッグして好きな順に並べ替えます。自分の画面だけの並びです)'}
                   aria-label={reorderMode ? '並び替えを終わる' : '並び替え'}
                   className={`inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${
                     reorderMode ? 'border-[#0193be] bg-[#0193be] text-white' : `${border} ${muted} ${hoverRow}`}`}
@@ -2813,15 +2865,15 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 <span
                   data-sort-button
                   style={isRecentView ? { display: 'none' } : undefined}
-                  title={`並び順: ${SORT_LABELS[sortKey]}(ピン留めしたノートは常に上に出ます)`}
+                  title={inCommonView ? `並び順: ${activeSort === 'manual' ? '全員共通の並び' : SORT_LABELS[activeSort]}(切り替えても、自分の画面だけです)` : `並び順: ${SORT_LABELS[sortKey]}(ピン留めしたノートは常に上に出ます)`}
                   className={`relative inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${border} ${muted} ${hoverRow} focus-within:ring-2 focus-within:ring-[#0193be]`}
                 >
                   <NoteIcon name="sort-desc" />
                   <select
                     data-sort-select
-                    value={sortKey}
+                    value={activeSort}
                     onChange={e => { const k = e.target.value as SortKey; changeSort(k); if (k !== 'manual') { setReorderMode(false); setDragItem(null); setDropAt(null); } }}
-                    aria-label={`並び順(今は ${SORT_LABELS[sortKey]})`}
+                    aria-label={`並び順(今は ${SORT_LABELS[activeSort]})`}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-sm"
                   >
                     {(Object.keys(SORT_LABELS) as SortKey[]).map(k => <option key={k} value={k} className={d ? 'bg-slate-800 text-slate-100' : 'bg-white text-slate-800'}>{SORT_LABELS[k]}</option>)}
@@ -2872,7 +2924,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </NoteAccordion>
               <NoteAccordion open={reorderMode}>
                 <div data-reorder-hint className={`px-3 py-1.5 border-b ${border} text-xs leading-relaxed ${d ? 'bg-[#0193be]/20 text-sky-200' : 'bg-[#0193be]/10 text-[#01607a]'}`}>
-                  ノートをドラッグして並べ替えられます。あなたの画面だけの並びです。
+                  {inCommonView ? 'ノートをドラッグして並べ替えられます。共有フォルダの並びは、全員の画面に反映されます。' : 'ノートをドラッグして並べ替えられます。あなたの画面だけの並びです。'}
                 </div>
               </NoteAccordion>
               <NoteAccordion open={filterOpen && showOwnerFilter}>

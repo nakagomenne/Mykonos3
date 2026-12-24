@@ -1207,6 +1207,12 @@ export async function fetchUserOrders(userName: string): Promise<NoteUserOrders 
   return { notes: idList(data?.note_order), folders: idList(data?.folder_order) };
 }
 
+/**
+ * 共有フォルダの並び順(全員共通)を入れておく行の名前。
+ * 人ごとの並び順と同じテーブルに、この名前の1行として持つ(メンバーの名前とは重ならない書き方にしてある)
+ */
+export const COMMON_ORDER_OWNER = '@common-folders';
+
 /** 自分で並べた順を保存する */
 export async function saveUserOrders(userName: string, orders: NoteUserOrders): Promise<void> {
   const { error } = await supabase.from('note_user_orders').upsert(

@@ -601,6 +601,41 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     }
   }, [loadOrders]);
 
+  // ── 共有フォルダの並び順(全員共通) ──
+  //    人ごとの並び順と同じテーブルに、共通の1行として持つ。テーブルが無いときは使わない(人ごとの並びのまま)
+  const [commonOrders, setCommonOrders] = useState<svc.NoteUserOrders>({ notes: [], folders: [] });
+  const commonOrdersRef = useRef(commonOrders);
+  useEffect(() => { commonOrdersRef.current = commonOrders; }, [commonOrders]);
+  const [commonOrdersAvailable, setCommonOrdersAvailable] = useState(false);
+  const reloadCommonOrders = useCallback(async () => {
+    if (!viewerRef.current?.name) return;
+    try {
+      const fromDb = await svc.fetchUserOrders(svc.COMMON_ORDER_OWNER);
+      setCommonOrdersAvailable(fromDb !== null);
+      if (fromDb === null) return;
+      // 中身が同じなら、作り直さない(並べ替えの途中で画面が動かないように)
+      const cur = commonOrdersRef.current;
+      if (JSON.stringify(cur) !== JSON.stringify(fromDb)) setCommonOrders(fromDb);
+    } catch { /* 通信の失敗は、前の内容を残す */ }
+  }, []);
+  useEffect(() => {
+    if (!viewer || unavailable) { setCommonOrders({ notes: [], folders: [] }); setCommonOrdersAvailable(false); return; }
+    void reloadCommonOrders();
+  }, [viewer, unavailable, reloadCommonOrders]);
+  /** 共有フォルダの並び順を保存する(全員の画面に効く) */
+  const saveCommonOrder = useCallback(async (kind: 'notes' | 'folders', ids: string[]) => {
+    if (!viewerRef.current?.name) return;
+    const next = { ...commonOrdersRef.current, [kind]: ids };
+    commonOrdersRef.current = next;
+    setCommonOrders(next);
+    try {
+      await svc.saveUserOrders(svc.COMMON_ORDER_OWNER, next);
+    } catch (e) {
+      await reloadCommonOrders();
+      throw e;
+    }
+  }, [reloadCommonOrders]);
+
   // ── コメントの数と、まだ見ていないコメント ───────────────
   const [commentMeta, setCommentMeta] = useState<svc.NoteCommentMeta[]>([]);
   /** 自分が各ノートのコメントを最後に見た日時 */
@@ -970,6 +1005,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     placements, placementsAvailable, placeNote,
     shownFolders, showSharedFolder,
     orders, saveOrder,
+    commonOrders, commonOrdersAvailable, saveCommonOrder, reloadCommonOrders,
     commentInfo, commentSeen, commentSeenAvailable, commentSeenLoaded, markCommentsSeen, reloadCommentMeta: loadCommentMeta,
   };
 }
