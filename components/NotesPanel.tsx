@@ -1372,10 +1372,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     return () => window.removeEventListener('keydown', onKey);
   }, [newKeyActive]);
 
-  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; depth?: number; gearSpace?: number }> =
-    ({ v, icon, label, count, badge, newCount, depth = 0, gearSpace = 0 }) => (
+  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; depth?: number; gearSpace?: number; onAgain?: () => void }> =
+    ({ v, icon, label, count, badge, newCount, depth = 0, gearSpace = 0, onAgain }) => (
       <button
-        onClick={() => selectView(v)}
+        onClick={() => {
+          // サブフォルダのあるフォルダ: 選んでいるフォルダをもう一度押すと、サブフォルダを開閉する(PC の横並びのとき)
+          if (onAgain && isViewActive(v) && !listCollapsed && !search.trim() && window.matchMedia('(min-width: 768px)').matches) { onAgain(); return; }
+          selectView(v);
+        }}
         className={`w-full flex items-center gap-2 ${gearSpace >= 2 ? 'pr-14' : gearSpace === 1 ? 'pr-8' : 'pr-2'} py-1.5 rounded-md text-sm text-left transition ${isViewActive(v) ? activeRow : hoverRow}`}
         style={{ paddingLeft: 8 + depth * 16 }}
       >
@@ -1456,6 +1460,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             count={folderNoteCount(f.id)}
             depth={depth}
             gearSpace={Number(sideGear) + Number(kids.length > 0)}
+            onAgain={kids.length > 0 ? () => setOpenFolderId(cur => (cur === f.id ? null : f.id)) : undefined}
           />
           {/* 歯車は、ふだんは一覧の見出しに出す。一覧をたたんでいるあいだだけ、選んでいるフォルダの右はしに出す */}
           {sideGear && <span className="hidden md:contents">{folderGear(f, depth, `absolute ${kids.length > 0 ? 'right-7' : 'right-1'} top-1/2 -translate-y-1/2 w-6 h-6`)}</span>}
@@ -1495,6 +1500,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           count={sharedFolderNoteCount(f.id)}
           depth={depth}
           gearSpace={Number(!!f.isCommon && isAdminMe && listFolded && isViewActive({ kind: 'folder', folderId: f.id })) + Number(kids.length > 0)}
+          onAgain={kids.length > 0 ? () => setOpenFolderId(cur => (cur === f.id ? null : f.id)) : undefined}
         />
         {/* 共有フォルダは、管理者なら設定できる(歯車は、ふだんは一覧の見出しに出す。一覧をたたんでいるあいだだけ、ここに出す) */}
         {!!f.isCommon && isAdminMe && listFolded && isViewActive({ kind: 'folder', folderId: f.id }) && (
