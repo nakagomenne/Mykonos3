@@ -23,6 +23,15 @@ import { NoteIcon, VisibilityIcon } from './NoteIcons';
 import ConfirmationModal from './ConfirmationModal';
 import { XMarkIcon, PlusIcon, TrashIcon, ChevronLeftIcon, MagnifyingGlassIcon } from './icons';
 
+/** 共有されたノートに付く印の種類: まだ開いていない / 開いたあとに編集された / まだ見ていないコメントがある / 「あとで読む」を付けた */
+type ShareKind = 'new' | 'edited' | 'comment' | 'later';
+const SHARE_KIND_STYLE: Record<ShareKind, { label: string; cls: string; what: string }> = {
+  new:     { label: 'NEW',  cls: 'bg-[#0193be] text-white',  what: 'まだ開いていないノート' },
+  edited:  { label: '更新', cls: 'bg-emerald-600 text-white', what: '前に開いたあとで、内容が編集されたノート' },
+  comment: { label: '💬',   cls: 'bg-sky-500 text-white',     what: 'まだ見ていないコメントがあるノート' },
+  later:   { label: 'あとで読む', cls: 'bg-amber-500 text-white', what: '「あとで読む」を付けたノート' },
+};
+
 type View =
   | { kind: 'recent' }
   | { kind: 'pinned' }
@@ -807,6 +816,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   // 絞り込み(作った人)と並び順
   const [ownerFilter, setOwnerFilter] = useState('');
+  /** 「共有されたノート」を、印の種類で絞る(NEW / 更新 / コメント / あとで読む)。空は絞らない */
+  const [kindFilter, setKindFilter] = useState<ShareKind | ''>('');
   const [sortKey, setSortKey] = useState<SortKey>(loadSortKey);
   const inCommonViewRef = useRef(false);
   /** 共有フォルダを見ているときの並び順(最初は、全員共通の「並べた順」。切り替えても、自分の画面だけで、覚えない) */
@@ -903,9 +914,25 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (ib !== undefined) return -1;
     return b.updatedAt.localeCompare(a.updatedAt);
   };
+  /** ノートに、その種類の印が付いているか */
+  const hasShareKind = (n: Note, k: ShareKind): boolean =>
+    k === 'new' ? api.newShareIds.has(n.id)
+      : k === 'edited' ? api.editedShareIds.has(n.id)
+      : k === 'comment' ? n.owner !== me.name && (api.commentInfo.unseen[n.id] ?? 0) > 0
+      : api.laterIds.has(n.id);
+  /** 「共有されたノート」の、印の種類ごとの件数 */
+  const shareKindCounts = useMemo(() => {
+    const c: Record<ShareKind, number> = { new: 0, edited: 0, comment: 0, later: 0 };
+    sharedNotes.forEach(n => (Object.keys(c) as ShareKind[]).forEach(k => { if (hasShareKind(n, k)) c[k] += 1; }));
+    return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedNotes, api.newShareIds, api.editedShareIds, api.laterIds, api.commentInfo, me.name]);
+  /** いま効いている、印の種類の絞り込み(「共有されたノート」を、検索せずに見ているときだけ) */
+  const activeKind: ShareKind | '' = view.kind === 'shared' && !search.trim() ? kindFilter : '';
   const visibleNotes = useMemo(() => {
     let list = baseNotes;
     if (activeOwner) list = list.filter(n => n.owner === activeOwner);
+    if (activeKind) list = list.filter(n => hasShareKind(n, activeKind));
     const byKey = (a: Note, b: Note) =>
       activeSort === 'manual' ? cmpNotesManual(a, b)
       : activeSort === 'title' ? (a.title || '').localeCompare(b.title || '', 'ja') || b.updatedAt.localeCompare(a.updatedAt)
@@ -919,7 +946,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (inCommonView && activeSort === 'manual') return [...list].sort(cmpNotesCommon);
     return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || byKey(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseNotes, activeOwner, activeSort, noteRank, isRecentView, isAnnounceView, inCommonView, commonNoteRank]);
+  }, [baseNotes, activeOwner, activeKind, api.newShareIds, api.editedShareIds, api.laterIds, api.commentInfo, activeSort, noteRank, isRecentView, isAnnounceView, inCommonView, commonNoteRank]);
 
   // ── 並び替えモード(ドラッグで好きな順に並べる)。ノートとフォルダで、別々に入り切りする ──
   /** ノートの並び替えモード(一覧の上の「並び替え」) */
@@ -1454,6 +1481,15 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setView(v);
     setSearch('');
     setStep('list');
+    setKindFilter('');
+  });
+  /** 左の欄の印(NEW・更新・コメント)を押したとき: 「共有されたノート」を開いて、その種類だけに絞る(もう一度押すと、絞り込みをやめる) */
+  const pickShareKind = (k: ShareKind) => guard(() => {
+    setListCollapsed(false);
+    setKindFilter(cur => (view.kind === 'shared' && cur === k ? '' : k));
+    setView({ kind: 'shared' });
+    setSearch('');
+    setStep('list');
   });
 
   // ── Ctrl+S(Mac は ⌘S)で保存 ──
@@ -1495,8 +1531,24 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     return () => window.removeEventListener('keydown', onKey);
   }, [newKeyActive]);
 
-  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; depth?: number; gearSpace?: number; onAgain?: () => void }> =
-    ({ v, icon, label, count, badge, newCount, depth = 0, gearSpace = 0, onAgain }) => (
+  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; kinds?: ShareKind[]; depth?: number; gearSpace?: number; onAgain?: () => void }> =
+    ({ v, icon, label, count, badge, newCount, kinds, depth = 0, gearSpace = 0, onAgain }) => {
+    // 印(NEW・更新・コメント): 件数のある種類だけ出す。2種類以上あるときは、名前が切れないように名前の下の段に並べる
+    const shown = (kinds ?? []).filter(k => shareKindCounts[k] > 0);
+    const chips = shown.map(k => (
+      <span
+        key={k}
+        role="button"
+        tabIndex={0}
+        data-share-kind={k}
+        aria-pressed={activeKind === k}
+        title={`${SHARE_KIND_STYLE[k].what}が${shareKindCounts[k]}件あります(押すと、その${shareKindCounts[k]}件だけを並べます)`}
+        onClick={e => { e.stopPropagation(); pickShareKind(k); }}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pickShareKind(k); } }}
+        className={`${SHARE_KIND_STYLE[k].cls} text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap ${activeKind === k ? 'ring-2 ring-offset-1 ring-[#0193be]' : ''}`}
+      >{SHARE_KIND_STYLE[k].label} {shareKindCounts[k]}</span>
+    ));
+    return (
       <button
         onClick={() => {
           // サブフォルダのあるフォルダ: 選んでいるフォルダをもう一度押すと、サブフォルダを開閉する(PC の横並びのとき)
@@ -1507,14 +1559,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         style={{ paddingLeft: 8 + depth * 16 }}
       >
         <span className="flex-shrink-0">{icon}</span>
-        <span className="truncate flex-1">{label}</span>
+        <span className="truncate flex-1">
+          {label}
+          {chips.length > 1 && <span data-share-kinds className="flex flex-wrap gap-1 mt-0.5 mb-0.5">{chips}</span>}
+        </span>
+        {chips.length === 1 && chips}
         {badge ? <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badge}</span> : null}
         {/* 自分あてに共有されて、まだ開いていないノートの件数 */}
-        {newCount ? <span data-new-share-count title={`まだ開いていない・ほかの人に編集された(または「あとで読む」を付けた)ノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">NEW {newCount}</span> : null}
+        {newCount ? <span data-new-share-count title={`ほかの人に編集されたノートが${newCount}件あります`} className="bg-emerald-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">更新 {newCount}</span> : null}
         {/* 0件は数字を出さない(数字が並びすぎて見づらくなるため) */}
         {count !== undefined && count > 0 && !badge ? <span className={`text-xs ${isViewActive(v) ? '' : muted}`}>{count}</span> : null}
       </button>
     );
+    };
 
   /** サブフォルダのあるフォルダの右はしに出す▼。押すと、フォルダを選ばずにサブフォルダだけ開閉できる */
   const subArrow = (f: NoteFolder, active: boolean): React.ReactNode => {
@@ -2854,7 +2911,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 )}
               </div>
               <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
-              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" newCount={sharedNotes.filter(n => api.newShareIds.has(n.id) || api.editedShareIds.has(n.id) || api.laterIds.has(n.id)).length} />
+              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" kinds={['new', 'edited', 'comment']} />
               {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
 
               {/* 共有フォルダ: 全員が同じフォルダを見て、知識をためていく場所。フォルダを作るのは管理者(フォルダが1つも無いあいだは、管理者にだけ見出しを出す) */}
@@ -3141,11 +3198,32 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     </div>
                   </div>
                 )}
+                {/* 共有されたノート: 印の種類(NEW・更新・コメント・あとで読む)で絞る。件数のある種類だけ出す */}
+                {view.kind === 'shared' && !search.trim() && (activeKind || (Object.keys(shareKindCounts) as ShareKind[]).some(k => shareKindCounts[k] > 0)) && (
+                  <div data-kind-bar className={`px-2 py-1.5 border-b ${border} flex flex-wrap items-center gap-1`}>
+                    <button
+                      data-kind-all
+                      aria-pressed={!activeKind}
+                      onClick={() => setKindFilter('')}
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${!activeKind ? 'border-[#0193be] bg-[#0193be] text-white' : `${border} ${hoverRow}`}`}
+                    >すべて</button>
+                    {(Object.keys(shareKindCounts) as ShareKind[]).filter(k => shareKindCounts[k] > 0 || activeKind === k).map(k => (
+                      <button
+                        key={k}
+                        data-kind-filter={k}
+                        aria-pressed={activeKind === k}
+                        title={`${SHARE_KIND_STYLE[k].what}だけを並べます`}
+                        onClick={() => setKindFilter(cur => (cur === k ? '' : k))}
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${activeKind === k ? `border-transparent ${SHARE_KIND_STYLE[k].cls}` : `${border} ${hoverRow}`}`}
+                      >{SHARE_KIND_STYLE[k].label} {shareKindCounts[k]}</button>
+                    ))}
+                  </div>
+                )}
                 {loading && notes.length === 0 ? (
                   <div className={`p-4 text-sm ${muted}`}>読み込み中…</div>
                 ) : visibleNotes.length === 0 ? (
                   draft ? null : <div className={`p-4 text-sm ${muted}`}>
-                    {activeOwner ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? (annQuery.trim() || annOwner ? '一致するアナウンスがありません。' : annTab === 'unread' ? 'まだ確認していないアナウンスはありません。' : annTab === 'done' ? '確認済みのアナウンスはありません。' : '自分が出したアナウンスはありません。') : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
+                    {activeOwner || activeKind ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? (annQuery.trim() || annOwner ? '一致するアナウンスがありません。' : annTab === 'unread' ? 'まだ確認していないアナウンスはありません。' : annTab === 'done' ? '確認済みのアナウンスはありません。' : '自分が出したアナウンスはありません。') : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
                   </div>
                 ) : !isAnnounceView ? visibleNotes.map(n => renderNoteRow(n)) : (() => {
                   // 出した日でまとめる: 今日 / 今週 / 今月 / それ以前
