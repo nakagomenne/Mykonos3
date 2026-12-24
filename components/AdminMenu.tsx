@@ -10,6 +10,7 @@ import ConfirmationModal from './ConfirmationModal';
 import { ADMIN_USER_NAME, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD } from '../constants';
 import { processProfileImage } from '../utils/imageUtils';
 import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision, DailyTargets, TARGET_KEYS, TargetKey, DAILY_TARGET_MAX } from '../services/commitService';
+import { fetchBoardOrder, boardNameKey } from '../services/boardService';
 
 interface Alert {
   type: 'schedule' | 'overdue';
@@ -519,11 +520,21 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
     const commitOf = (name: string) => dailyCommits.find(c => c.userName === name && c.date === commitDate);
     /** 今日は非稼働か(全体タスクの「本日非稼働」と同じ決め方：今日が非稼働日、または稼働ステータスが「非稼働」) */
     const isOffToday = (u: User) => (u.nonWorkingDays || []).includes(commitDate) || u.availabilityStatus === '非稼働';
-    // 稼働のメンバーを上、非稼働のメンバーを下に並べる(それぞれの中は元の並びのまま)
+    // 並びは、実績ボードの列と同じ(今月の主商材の件数が多い順)。「当日コミット」を開くたびに、ボードの数字から読み直す
+    const [boardOrder, setBoardOrder] = useState<string[] | null>(null);
+    useEffect(() => {
+      if (!isOpen || activeTab !== 'commits') return;
+      let alive = true;
+      fetchBoardOrder().then(o => { if (alive) setBoardOrder(o); }).catch(() => { /* 読めない時は、前の並びのまま */ });
+      return () => { alive = false; };
+    }, [isOpen, activeTab]);
+    const boardRank = (name: string) => { const i = boardOrder ? boardOrder.indexOf(boardNameKey(name)) : -1; return i < 0 ? Number.MAX_SAFE_INTEGER : i; };
+    // ボードの順が読めるまで・読めない時は、稼働のメンバーを上、非稼働のメンバーを下に並べる(それぞれの中は元の並びのまま)。
+    // ボードに名前が無いメンバーは、後ろに回す
     const commitUsers = users
       .filter(u => u.takesCommit && !u.isBot)
-      .map((u, i) => ({ u, i, off: isOffToday(u) }))
-      .sort((a, b) => Number(a.off) - Number(b.off) || a.i - b.i)
+      .map((u, i) => ({ u, i, off: isOffToday(u), rank: boardRank(u.name) }))
+      .sort((a, b) => boardOrder ? (a.rank - b.rank || a.i - b.i) : (Number(a.off) - Number(b.off) || a.i - b.i))
       .map(x => x.u);
     const commitWorkingCount = commitUsers.filter(u => !isOffToday(u)).length;
     /** そのメンバーの、選んである数(選びかけ → 保存済みの順)。dirty は、保存できる変更があるか */
