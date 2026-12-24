@@ -1072,8 +1072,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     if (req.kind !== 'edit' && !isCommonFolderId(req.folderId)) throw new Error('入れる先の共有フォルダが見つかりません(削除されたかもしれません)。却下して、申請し直してもらってください');
     const decided = await svc.decideCommonRequest(req.id, { status: 'approved', reviewer: v.name, modified, title, body });
     if (!decided) { await loadCommonRequests(); throw new Error('この申請は、ほかの管理者がすでに対応しました'); }
+    let saved: Note;
     try {
-      let saved: Note;
       if (req.kind === 'new') {
         saved = await svc.createNote({ owner: req.requester, title, body, folderId: req.folderId, ...svc.COMMON_NOTE_SHARE });
       } else {
@@ -1091,6 +1091,8 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
       throw e;
     }
     await loadCommonRequests();
+    // 反映してできた(直した)ノート。呼び出した側で「アナウンスしますか?」を聞くのに使う
+    return saved;
   }, [loadCommonRequests]);
 
   /** 申請を却下する(管理者)。理由は、申請した人に見える */

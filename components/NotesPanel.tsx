@@ -488,6 +488,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [deleteNoteTarget, setDeleteNoteTarget] = useState<Note | null>(null);
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<NoteFolder | null>(null);
   const [announceTarget, setAnnounceTarget] = useState<Note | null>(null);
+  /** 共有フォルダの中身を変えた直後に「この変更をアナウンスしますか?」と聞くノート(管理者だけ)。what: 何をしたあとか */
+  const [commonAnnounceAsk, setCommonAnnounceAsk] = useState<{ noteId: string; what: 'new' | 'edit' | 'approve' } | null>(null);
   /** 「アナウンスしますか?」で選ぶオプション(開くたびに、そのノートの今の設定から始める) */
   const [announceOpts, setAnnounceOpts] = useState<{ important: boolean; due: string; expires: string }>({ important: false, due: '', expires: '' });
   useEffect(() => {
@@ -1203,6 +1205,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     endEdit();
     setSelectedId(note.id);
     setStep('note');
+    // 共有フォルダに作った: アナウンスを選んでいなければ、出すかどうかを聞く(管理者)
+    if (inCommon && isAdminMe && !draft.announce) setCommonAnnounceAsk({ noteId: note.id, what: 'new' });
     if (announceFailed) throw new Error('ノートは保存しましたが、アナウンスに失敗しました。ノートを開いて、もう一度アナウンスしてください');
   });
 
@@ -1474,6 +1478,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     }
     if (tags.join('\n') !== n.tags.join('\n')) patch.tags = tags;
     if (Object.keys(patch).length > 0) await api.saveNote(n.id, patch);
+    // 共有フォルダのノートの内容を直した(または共有フォルダへ入れた): アナウンスするかを聞く(管理者)
+    if (isAdminMe && !!dr.folderId && commonIds.has(dr.folderId) && (patch.title !== undefined || patch.body !== undefined || patch.folderId !== undefined)) {
+      setCommonAnnounceAsk({ noteId: n.id, what: 'edit' });
+    }
     if (!recovered) clearBackup();
     endEdit();
     setSettingsOpen(false);
@@ -3393,7 +3401,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           folders={folders}
           notes={notes}
           isDarkMode={d}
-          onApprove={api.approveCommonRequest}
+          onApprove={async (req, edited) => {
+            const saved = await api.approveCommonRequest(req, edited);
+            // 反映で共有フォルダの中身が変わった: アナウンスするかを聞く
+            if (saved) setCommonAnnounceAsk({ noteId: saved.id, what: 'approve' });
+          }}
           onReject={api.rejectCommonRequest}
           onWithdraw={r => api.withdrawCommonRequest(r.id)}
           onFinish={r => api.finishCommonRequest(r.id)}
@@ -3538,6 +3550,35 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         })()}
       </ConfirmationModal>
 
+      {commonAnnounceAsk && (() => {
+        const target = notes.find(x => x.id === commonAnnounceAsk.noteId);
+        if (!target) return null;
+        const done = commonAnnounceAsk.what === 'new' ? '共有フォルダにノートを作りました。' : commonAnnounceAsk.what === 'approve' ? '申請を、共有フォルダに反映しました。' : '共有フォルダのノートを保存しました。';
+        return createPortal(
+          <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-[95]" onClick={e => e.stopPropagation()}>
+            <div data-common-announce-ask role="dialog" aria-modal="true" className={`${d ? 'bg-[#1a2234] text-slate-200' : 'bg-white text-slate-700'} rounded-xl shadow-2xl w-full max-w-md p-5 space-y-3`}>
+              <h3 className="text-base font-bold flex items-center gap-1.5"><NoteIcon name="megaphone" /> この変更をアナウンスしますか?</h3>
+              <p className="text-sm">{done}</p>
+              <p className="text-sm font-semibold truncate">「{target.title || '(無題)'}」</p>
+              <p className={`text-xs leading-relaxed ${muted}`}>アナウンスすると、全員に通知が届き、「確認しました」の状況を見られます。誤字の直しなど、知らせるほどでない変更は「しない」でかまいません。</p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  data-common-announce-yes
+                  onClick={() => { setCommonAnnounceAsk(null); setRequestsOpen(false); setAnnounceTarget(target); }}
+                  className="px-4 py-2 rounded-md text-sm font-bold text-white bg-[#0193be] hover:bg-[#017a9c]"
+                >アナウンスする</button>
+                <button
+                  data-common-announce-no
+                  autoFocus
+                  onClick={() => setCommonAnnounceAsk(null)}
+                  className={`px-4 py-2 rounded-md text-sm border ${border} ${hoverRow}`}
+                >しない</button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
       <ConfirmationModal
         isOpen={!!announceTarget}
         onClose={() => setAnnounceTarget(null)}
