@@ -47,6 +47,8 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
   const [editingState, setEditingState] = useState<EditingState | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmationModalOpen, setConfirmationModalOpen] = useState(false);
+  /** 見込留守の案件の日時を一覧で変えたときに「見込に戻しますか?」と聞いている間、保存しようとしている中身 */
+  const [rankBackPending, setRankBackPending] = useState<Partial<Omit<CallRequest, 'id'>> | null>(null);
   const liRef = useRef<HTMLLIElement>(null);
   const [isRankDropdownOpen, setIsRankDropdownOpen] = useState(false);
   const rankButtonRef = useRef<HTMLButtonElement>(null);
@@ -452,8 +454,26 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
               ...(call.prechecker ? { prechecker: '' } : {}),
           };
       }
+      // 見込留守の案件の日時を変えたときは、見込に戻すかを先に聞く
+      if (
+          editingState?.field === 'dateTime' &&
+          absenteeToMikomRanks[call.rank] &&
+          updatedData.rank === undefined &&
+          updatedData.dateTime !== undefined && updatedData.dateTime !== call.dateTime
+      ) {
+          setRankBackPending(updatedData);
+          return;
+      }
       // 保存に進んだら閉じる。確認で「戻って直す」を選んだときは、書きかけのまま開いておく
       onUpdateCall(call.id, updatedData, { onApplied: () => setEditingState(null) });
+  };
+  /** 「見込に戻しますか?」の答えを受けて保存する(back: 見込に戻して、留守回数も 0 にする) */
+  const resolveRankBack = (back: boolean) => {
+      const p = rankBackPending;
+      setRankBackPending(null);
+      if (!p) return;
+      const data = back && absenteeToMikomRanks[call.rank] ? { ...p, rank: absenteeToMikomRanks[call.rank], absenceCount: 0 } : p;
+      onUpdateCall(call.id, data, { onApplied: () => setEditingState(null) });
   };
 
   const handleClosePopup = () => {
@@ -1144,6 +1164,21 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
           「{permissionAlert}」のチェックは、{isElecTheme ? '電気契確' : '回線前確'}の権限を持っているメンバーだけが操作できます。
         </p>
       </AlertModal>
+
+      <ConfirmationModal
+        isOpen={!!rankBackPending}
+        onClose={() => setRankBackPending(null)}
+        onConfirm={() => resolveRankBack(false)}
+        title="ランクを見込に戻しますか?"
+        confirmLabel="そのまま保存"
+        confirmClassName="bg-slate-200 text-slate-700 hover:bg-slate-300"
+        cancelLabel="キャンセル"
+        extraLabel={`${absenteeToMikomRanks[call.rank] ?? '見込'}に戻す`}
+        onExtra={() => resolveRankBack(true)}
+      >
+        <p data-rank-back-dialog>この案件のランクは「{call.rank}」です。</p>
+        <p className="mt-2">「{absenteeToMikomRanks[call.rank] ?? '見込'}に戻す」を選ぶと、ランクが「{absenteeToMikomRanks[call.rank] ?? '見込'}」に変わり、留守回数も 0 に戻ります。</p>
+      </ConfirmationModal>
 
       <ConfirmationModal
         isOpen={!!precheckerConflictCall}
