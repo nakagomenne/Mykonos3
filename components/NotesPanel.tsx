@@ -1283,6 +1283,24 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     return () => window.removeEventListener('keydown', onKey);
   }, [saveKeyActive]);
 
+  // ── Alt+N で新規ノート ──(Ctrl+N はブラウザが使うキーで、ページからは変えられない)
+  // 書いている最中・編集中・ダイアログを開いている間は、何もしない(書きかけを消さないため)
+  const newKeyRef = useRef<() => void>(() => {});
+  newKeyRef.current = () => { handleNewNote(); };
+  const newKeyActive = !draft && !isEditing && !minimized && !busy && !unavailable && !helpOpen
+    && !folderDlg && !overwriteConfirm && !pendingAction && !deleteNoteTarget && !deleteFolderTarget && !bulkDeleteOpen && !announceTarget;
+  useEffect(() => {
+    if (!newKeyActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyN') {
+        e.preventDefault();
+        newKeyRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [newKeyActive]);
+
   const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; depth?: number; gearSpace?: number }> =
     ({ v, icon, label, count, badge, newCount, depth = 0, gearSpace = 0 }) => (
       <button
@@ -2493,6 +2511,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <button
               onClick={handleNewNote}
               disabled={busy || unavailable}
+              data-new-note
+              title="新規ノート(Alt+N)"
               className="inline-flex items-center gap-1 bg-white text-[#01607a] font-bold text-sm px-3 py-1.5 rounded-md hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
             ><PlusIcon className="w-4 h-4" /><span className="hidden sm:inline">新規ノート</span><span className="sm:hidden">新規</span></button>
             <button onClick={() => setHelpOpen(true)} className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/70 text-sm font-bold hover:bg-white/20" title="ノートの使い方" aria-label="ノートの使い方">?</button>
