@@ -1,6 +1,6 @@
 // ============================================================
 // 共有されたフォルダを、フォルダ欄のどこに表示するかを選ぶ画面
-//   - フォルダごとに「表示しない / みんなのノート / 自分のノート」から選ぶ
+//   - フォルダごとに「表示しない / チームノート / マイノート」から選ぶ
 //   - 選んだ時点で、すぐ保存する(「保存」ボタンは無い)
 //   - 選んだ内容は、選んだ本人のフォルダ欄にだけ効く
 // ============================================================
@@ -31,8 +31,8 @@ interface Props {
 
 const CHOICES: { value: SharedFolderPlace | null; label: string; title: string }[] = [
   { value: null, label: '表示しない', title: 'フォルダ欄に出しません' },
-  { value: 'shared', label: 'みんなのノート', title: '「みんなのノート」の「共有されたノート」の下に並べます' },
-  { value: 'mine', label: '自分のノート', title: '「自分のノート」の、自分のフォルダの並びの下に並べます' },
+  { value: 'shared', label: 'チームノート', title: '「チームノート」の「共有されたノート」の下に並べます' },
+  { value: 'mine', label: 'マイノート', title: '「マイノート」の、自分のフォルダの並びの下に並べます' },
 ];
 
 const NoteSharedFolderPicker: React.FC<Props> = ({ entries, shown, isDarkMode = false, onChange, onClose }) => {
@@ -66,7 +66,7 @@ const NoteSharedFolderPicker: React.FC<Props> = ({ entries, shown, isDarkMode = 
           <button
             type="button"
             data-shared-folder-all
-            title={allShown ? 'すべてのフォルダを、表示しないにします' : 'まだ表示していないフォルダを、みんなのノートに並べます'}
+            title={allShown ? 'すべてのフォルダを、表示しないにします' : 'まだ表示していないフォルダを、チームノートに並べます'}
             onClick={() => entries.forEach(e => {
               if (allShown) onChange(e.folder.id, null);
               else if (!shown.has(e.folder.id)) onChange(e.folder.id, 'shared');

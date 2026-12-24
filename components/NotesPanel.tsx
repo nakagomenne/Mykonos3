@@ -1391,7 +1391,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     switch (view.kind) {
       case 'pinned': return <><NoteIcon name="star" /> ピン留め</>;
       case 'unsorted': return <><NoteIcon name="inbox" /> フォルダ未設定</>;
-      case 'mine': return <><NoteIcon name="file-text" /> 自分のノート(すべて)</>;
+      case 'mine': return <><NoteIcon name="file-text" /> マイノート(すべて)</>;
       case 'announce': return <><NoteIcon name="megaphone" /> アナウンス</>;
       case 'shared': return <><NoteIcon name="globe" /> 共有されたノート</>;
       case 'folder': return <><NoteIcon name="folder" /> {currentFolder?.name ?? 'フォルダ'}</>;
@@ -2550,7 +2550,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
              <div className="flex flex-col flex-1 min-h-0 w-full md:w-56 lg:w-60 overflow-y-auto p-2 gap-0.5">
               {/* マイノート: すべて・ピン留め・フォルダ未設定と、自分のフォルダ */}
               <div data-side-section="mine" className={`pl-2 pb-0.5 text-[11px] font-bold tracking-wide ${muted} flex items-center gap-0.5`}>
-                <span className="flex-1">自分のノート</span>
+                <span className="flex-1">マイノート</span>
                 <button
                   data-reorder-toggle-side
                   onClick={toggleFolderReorder}
@@ -2585,10 +2585,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               {/* 自分のフォルダと、マイノートに置くと選んだ共有フォルダ(見るだけ)。並び替えモードで、まとめて好きな順にできる */}
               {mineTopFolders.map(f => (f.owner === me.name ? renderFolder(f, 0) : renderSharedFolder(f, 0)))}
 
-              {/* みんなのノート: アナウンス・共有されたノートと、その下に共有フォルダ(みんなで使うフォルダ)。
+              {/* チームノート: アナウンス・共有されたノートと、その下に共有フォルダ(みんなで使うフォルダ)。
                   歯車は、共有されているフォルダがあるときだけ出す(数が増えすぎないよう、表示するものを自分で選ぶ) */}
               <div data-side-section="shared" className={`mx-1 mt-2 pl-1 pt-2 pb-0.5 border-t ${border} text-[11px] font-bold tracking-wide ${muted} flex items-center min-h-[2.25rem]`}>
-                <span className="flex-1">みんなのノート</span>
+                <span className="flex-1">チームノート</span>
                 {sharedTopFolders.length > 0 && shownSharedFolders.length + mineSharedFolders.length > 0 && (
                   <button
                     data-shared-folder-pick
