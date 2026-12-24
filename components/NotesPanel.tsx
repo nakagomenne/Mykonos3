@@ -195,6 +195,11 @@ const FoldArrow: React.FC<{ dir: 'left' | 'right'; className?: string }> = ({ di
   </span>
 );
 
+/** ボタンの中に小さく出す、キーボードの操作(「Ctrl+S」など)。キーボードのある PC の幅のときだけ出す */
+const KeyHint: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <kbd data-key-hint aria-hidden="true" className="hidden md:inline-block ml-1.5 px-1 rounded border border-current text-[10px] leading-4 font-sans font-normal align-middle opacity-70 whitespace-nowrap">{children}</kbd>
+);
+
 /** 目次の1行(本文の「大見出し」「小見出し」) */
 interface OutlineItem { index: number; level: 2 | 3; text: string }
 
@@ -1297,7 +1302,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     return () => window.removeEventListener('keydown', onKey);
   }, [saveKeyActive]);
 
-  // ── Alt+N で新規ノート ──(Ctrl+N はブラウザが使うキーで、ページからは変えられない)
+  // ── Ctrl+M で新規ノート ──(Ctrl+N はブラウザが使うキーで、ページからは変えられない)
   // 書いている最中・編集中・ダイアログを開いている間は、何もしない(書きかけを消さないため)
   const newKeyRef = useRef<() => void>(() => {});
   newKeyRef.current = () => { handleNewNote(); };
@@ -1306,7 +1311,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   useEffect(() => {
     if (!newKeyActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyN') {
+      if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && e.code === 'KeyM') {
         e.preventDefault();
         newKeyRef.current();
       }
@@ -1642,7 +1647,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             onClick={handleSaveDraft}
             disabled={busy}
             className="text-sm px-5 py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50"
-          >{busy ? '保存中…' : '保存'}</button>
+           title="保存(Ctrl+S)">{busy ? '保存中…' : <>保存<KeyHint>Ctrl+S</KeyHint></>}</button>
         </div>
 
         <div className="p-4 space-y-3">
@@ -1811,7 +1816,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               onClick={handleSaveDraft}
               disabled={busy}
               className="text-sm px-6 py-2 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50"
-            >{busy ? '保存中…' : '保存'}</button>
+             title="保存(Ctrl+S)">{busy ? '保存中…' : <>保存<KeyHint>Ctrl+S</KeyHint></>}</button>
           </div>
         </div>
       </div>
@@ -1940,7 +1945,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 onClick={() => handleSaveEdit()}
                 disabled={busy}
                 className="text-sm px-5 py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] disabled:opacity-50 whitespace-nowrap"
-              >{busy ? '保存中…' : '保存'}</button>
+               title="保存(Ctrl+S)">{busy ? '保存中…' : <>保存<KeyHint>Ctrl+S</KeyHint></>}</button>
             </>
           ) : (
             <>
@@ -2526,9 +2531,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               onClick={handleNewNote}
               disabled={busy || unavailable}
               data-new-note
-              title="新規ノート(Alt+N)"
+              title="新規ノート(Ctrl+M)"
               className="inline-flex items-center gap-1 bg-white text-[#01607a] font-bold text-sm px-3 py-1.5 rounded-md hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
-            ><PlusIcon className="w-4 h-4" /><span className="hidden sm:inline">新規ノート</span><span className="sm:hidden">新規</span></button>
+            ><PlusIcon className="w-4 h-4" /><span className="hidden sm:inline">新規ノート</span><span className="sm:hidden">新規</span><KeyHint>Ctrl+M</KeyHint></button>
             <button onClick={() => setHelpOpen(true)} className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/70 text-sm font-bold hover:bg-white/20" title="ノートの使い方" aria-label="ノートの使い方">?</button>
             {onMinimize && (
               <button data-notes-minimize onClick={onMinimize} className="p-1 hover:bg-white/20 rounded" aria-label="小さくする" title="小さくする(ノートの画面をたたんで、小さな窓にします。押すと元のまま戻ります)">
