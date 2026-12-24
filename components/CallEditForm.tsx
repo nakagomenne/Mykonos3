@@ -20,6 +20,8 @@ interface CallEditFormProps {
   currentUserName?: string;
   currentUserIsElecChecker?: boolean;
   currentUserHasLineProduct?: boolean;
+  /** 見込留守のまま保存するときの「見込に戻しますか?」を聞かない(自分の案件一覧で開いているとき) */
+  skipRankBackAsk?: boolean;
   isDarkMode?: boolean;
 }
 
@@ -51,7 +53,7 @@ const roundTo15 = (t: string): string => {
 
 const isSpecialTime = (t: string) => !/^\d{2}:\d{2}$/.test(t);
 
-const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall, onCancel, members, users = [], isPrecheckTheme = false, isElecTheme = false, currentUserName, currentUserIsElecChecker = false, currentUserHasLineProduct = false, isDarkMode = false }) => {
+const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall, onCancel, members, users = [], isPrecheckTheme = false, isElecTheme = false, skipRankBackAsk = false, currentUserName, currentUserIsElecChecker = false, currentUserHasLineProduct = false, isDarkMode = false }) => {
   const [customerId, setCustomerId] = useState(call.customerId);
   const [assignee, setAssignee] = useState(call.assignee);
   const [requester, setRequester] = useState(call.requester);
@@ -410,8 +412,8 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
       ...(isJiraTrackingTransition && call.prechecker ? { prechecker: '' } : {}),
     };
     // 見込留守のランクのまま保存しようとしているときは、見込に戻すかを先に聞く
-    // (自分でランクを変えたときは、聞かない)
-    if (rank === call.rank && ABSENTEE_TO_MIKOMI_RANK[rank]) {
+    // (自分でランクを変えたときと、自分の案件一覧で開いているときは、聞かない)
+    if (!skipRankBackAsk && rank === call.rank && ABSENTEE_TO_MIKOMI_RANK[rank]) {
       setRankBackPending(payload);
       return;
     }

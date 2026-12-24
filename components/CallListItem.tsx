@@ -361,6 +361,8 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
 
   const isCompleted = call.status === '完了';
   const isAllMembersView = !selectedMember || selectedMember === '全体';
+  /** 自分の案件一覧で見ているか(ここでは「見込に戻しますか?」を聞かない) */
+  const isOwnList = !!currentUser?.name && selectedMember === currentUser.name;
   
   const absenteeRanks: Rank[] = ['見込C留守', '見込B留守', '見込A留守', '見込S留守'];
   const mikomRanks: Record<string, Rank> = {
@@ -454,8 +456,9 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
               ...(call.prechecker ? { prechecker: '' } : {}),
           };
       }
-      // 見込留守の案件の日時を変えたときは、見込に戻すかを先に聞く
+      // 見込留守の案件の日時を変えたときは、見込に戻すかを先に聞く(自分の案件一覧では聞かない)
       if (
+          !isOwnList &&
           editingState?.field === 'dateTime' &&
           absenteeToMikomRanks[call.rank] &&
           updatedData.rank === undefined &&
@@ -1079,6 +1082,7 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
                       currentUserName={currentUser.name}
                       currentUserIsElecChecker={!!currentUser.isElecChecker}
                       currentUserHasLineProduct={!!(currentUser.availableProducts ?? []).includes('回線')}
+                      skipRankBackAsk={isOwnList}
                       isDarkMode={isDarkMode}
                   />
               </div>
