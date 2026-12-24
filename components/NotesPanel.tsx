@@ -943,6 +943,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   }, [sharedNotes, api.newShareIds, api.editedShareIds, api.commentInfo, me.name]);
   /** いま効いている、印の種類の絞り込み(「共有されたノート」を、検索せずに見ているときだけ) */
   const activeKind: ShareKind | '' = view.kind === 'shared' && !search.trim() ? kindFilter : '';
+  /**
+   * 自分にとって、ピン留めしているノートか。
+   * 自分のノートは作った本人のピン留め、ほかの人のノートは自分で付けたピン留め(前の「あとで読む」)。
+   * 作った人のピン留めは、ほかの人の画面には効かせない(星も出さず、上にも並べない)
+   */
+  const pinnedForMe = (n: Note): boolean => (n.owner === me.name ? !!n.pinned : api.laterIds.has(n.id));
   const visibleNotes = useMemo(() => {
     let list = baseNotes;
     if (activeOwner) list = list.filter(n => n.owner === activeOwner);
@@ -958,7 +964,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (isAnnounceView) return [...list].sort((a, b) => (b.announcedAt ?? b.updatedAt).localeCompare(a.announcedAt ?? a.updatedAt));
     // 共有フォルダの「並べた順」は、全員共通(ピン留めは人ごとなので、ここでは上に出さない)
     if (inCommonView && activeSort === 'manual') return [...list].sort(cmpNotesCommon);
-    return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || byKey(a, b));
+    return [...list].sort((a, b) => Number(pinnedForMe(b)) - Number(pinnedForMe(a)) || byKey(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseNotes, activeOwner, activeKind, api.newShareIds, api.editedShareIds, api.laterIds, api.commentInfo, activeSort, noteRank, isRecentView, isAnnounceView, inCommonView, commonNoteRank]);
 
@@ -1758,7 +1764,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       <div
         data-reorder-note={n.id}
         className={`relative ${dragCls('notes', n.id)}`}
-        {...dragProps(inCommonView ? 'notes:common' : `notes:${n.pinned ? 'pinned' : 'normal'}`, n.id, moveNote)}
+        {...dragProps(inCommonView ? 'notes:common' : `notes:${pinnedForMe(n) ? 'pinned' : 'normal'}`, n.id, moveNote)}
       >
       {dropLine(n.id)}
       <button
@@ -1788,7 +1794,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   : picked.has(n.id) ? 'border-[#0193be] bg-[#0193be] text-white' : (d ? 'border-slate-400 bg-transparent' : 'border-slate-400 bg-white')}`}
             >{mine && picked.has(n.id) ? '✓' : ''}</span>
           )}
-          {n.pinned && <span className="text-amber-500 text-xs">★</span>}
+          {pinnedForMe(n) && <span data-pin-mark {...(n.owner !== me.name ? { 'data-check-later-mark': '' } : {})} className="text-amber-500 text-xs" title={n.owner === me.name ? 'ピン留めしているノートです' : 'ピン留めしているノートです(ノートを開いて、★をもう一度押すと外せます)'}>★</span>}
           <span className={`truncate flex-1 text-sm font-semibold ${n.title ? '' : muted}`}>{n.title || '(無題)'}</span>
           {(api.commentInfo.unseen[n.id] ?? 0) > 0 && (
             <span data-comment-dot className="self-center flex-shrink-0 w-2 h-2 rounded-full bg-[#0193be]" title={`まだ見ていないコメントが${api.commentInfo.unseen[n.id]}件あります`} aria-label="まだ見ていないコメントがあります" />
@@ -1799,9 +1805,6 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               <span data-edit-request-count className="bg-violet-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title={`共同編集の申請が${k}件入っています(ノートを開くと承認できます)`}>申請 {k}</span>
             );
           })()}
-          {api.laterIds.has(n.id) && (
-            <span data-check-later-mark className="text-amber-500 text-xs" title="ピン留めしているノートです(ノートを開いて、★をもう一度押すと外せます)">★</span>
-          )}
           {api.newShareIds.has(n.id) && (
             <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
           )}
