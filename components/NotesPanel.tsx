@@ -159,13 +159,13 @@ const weekEndJst = (): string => {
   t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7));
   return t.toISOString().slice(0, 10);
 };
-/** 「いつまでの連絡か」の短い言い方(今日まで / 12/26まで) */
-const expiryLabel = (expiresOn: string): string => (expiresOn === todayJst() ? '今日まで' : `${formatAnnounceDue(expiresOn)}まで`);
+/** 自動で削除する日の短い言い方(今日で削除 / 12/26で削除) */
+const expiryLabel = (expiresOn: string): string => (expiresOn === todayJst() ? '今日で削除' : `${formatAnnounceDue(expiresOn)}で削除`);
 
 const AnnounceOptionFields: React.FC<{
   important: boolean; due: string; dark: boolean;
   onChange: (next: { important: boolean; due: string }) => void;
-  /** 「いつまでの連絡か」(YYYY-MM-DD。決めないときは空)。onExpires を渡したときだけ、選ぶ欄を出す */
+  /** 自動で削除する日(YYYY-MM-DD。しないときは空)。onExpires を渡したときだけ、選ぶ欄を出す */
   expires?: string;
   onExpires?: (next: string) => void;
 }> = ({ important, due, dark, onChange, expires = '', onExpires }) => {
@@ -188,11 +188,11 @@ const AnnounceOptionFields: React.FC<{
       {onExpires && (
         <div data-announce-expiry className="space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-bold mr-1">いつまでの連絡?</span>
-            <button type="button" data-expiry-none onClick={() => { setPickOpen(false); onExpires(''); }} className={chip(!expires && !pickOpen)}>決めない</button>
-            <button type="button" data-expiry-today onClick={() => { setPickOpen(false); onExpires(today); }} className={chip(!pickOpen && expires === today)}>今日だけ</button>
+            <span className="text-sm font-bold mr-1"><NoteIcon name="clock" /> 自動削除</span>
+            <button type="button" data-expiry-none onClick={() => { setPickOpen(false); onExpires(''); }} className={chip(!expires && !pickOpen)}>しない</button>
+            <button type="button" data-expiry-today onClick={() => { setPickOpen(false); onExpires(today); }} className={chip(!pickOpen && expires === today)}>今日が終わったら</button>
             {weekEnd !== today && (
-              <button type="button" data-expiry-week onClick={() => { setPickOpen(false); onExpires(weekEnd); }} className={chip(!pickOpen && expires === weekEnd)}>今週まで</button>
+              <button type="button" data-expiry-week onClick={() => { setPickOpen(false); onExpires(weekEnd); }} className={chip(!pickOpen && expires === weekEnd)}>今週が終わったら</button>
             )}
             <button type="button" data-expiry-pick onClick={() => setPickOpen(true)} className={chip(pickOpen || custom)}>日付を選ぶ</button>
             {(pickOpen || custom) && (
@@ -209,7 +209,7 @@ const AnnounceOptionFields: React.FC<{
           <div data-expiry-note className={`text-xs ${expires ? 'text-rose-500 font-semibold' : sub}`}>
             {expires
               ? `${formatAnnounceDue(expires)} が終わると(次の日になると)、このノートは自動で削除されます。削除されたノートは元に戻せません`
-              : '一時的な連絡は、いつまでかを選ぶと、その日を過ぎたあとに自動で削除されます'}
+              : '「今日は◯時まで」のような一時的な連絡は、選んだ日が終わると自動で削除できます'}
           </div>
         </div>
       )}
@@ -1312,9 +1312,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const handleAnnounce = () => announceTarget && run(async () => {
     const expires = announceOpts.expires || '';
     const expiryOn = canExpire(announceTarget);
-    if (expiryOn && expires && expires < todayJst()) throw new Error('「いつまでの連絡か」は、今日以降の日付を選んでください');
+    if (expiryOn && expires && expires < todayJst()) throw new Error('自動で削除する日は、今日以降の日付を選んでください');
     await api.announce(announceTarget.id, { important: announceOpts.important, due: announceOpts.due || null });
-    // 「いつまでの連絡か」を変えたときだけ、自動で削除する日を保存する
+    // 自動で削除する日を変えたときだけ、保存する
     if (expiryOn && expires !== (announceTarget.expiresOn ?? '')) await api.saveNote(announceTarget.id, { expiresOn: expires || null });
     setAnnounceTarget(null);
   });
