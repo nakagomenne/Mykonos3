@@ -816,14 +816,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   // 絞り込み(作った人)と並び順
   const [ownerFilter, setOwnerFilter] = useState('');
-  /** ノートの上のバーの幅の段階。0: 広い(ボタンに文字も出す) / 1: せまい(あとで読む・フォルダ・履歴はアイコンだけ) / 2: とてもせまい(編集もアイコンだけ) */
-  const [barLevel, setBarLevel] = useState<0 | 1 | 2>(0);
+  /** ノートの上のバーの幅(px。10px きざみ)。この幅とタイトルの長さから、どのボタンに文字まで出すかを決める */
+  const [barW, setBarW] = useState(1200);
   const barObserver = useRef<ResizeObserver | null>(null);
   const barRef = useCallback((el: HTMLDivElement | null) => {
     barObserver.current?.disconnect();
     barObserver.current = null;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = (w: number) => setBarLevel(w < 400 ? 2 : w < 760 ? 1 : 0);
+    const measure = (w: number) => setBarW(Math.round(w / 10) * 10);
     measure(el.getBoundingClientRect().width);
     const ro = new ResizeObserver(es => { const w = es[0]?.contentRect.width; if (w) measure(w + 24); });
     ro.observe(el);
@@ -2109,6 +2109,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const folderName = n.folderId ? folders.find(f => f.id === n.folderId)?.name : undefined;
     const e = isEditing && editDraft && editDraft.id === n.id ? editDraft : null;
     const shown = e ?? n;   // 編集中は下書き、それ以外は保存済みの内容
+    // ── 上のバー: 幅に入るぶんだけ、ボタンに文字を出す(入らないボタンはアイコンだけ)。先に出すのは 編集 → あとで読む → 履歴 → フォルダ の順 ──
+    const barHasLater = !isOwner && n.visibility !== 'private' && api.laterAvailable;
+    const barHasFolder = !isOwner && api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId));
+    // タイトルに取っておく幅(全角は約18px、半角は約10px と見積もる)
+    const barTitleNeed = Math.min(300, Math.max(110, [...(shown.title || '')].reduce((w, ch) => w + (ch.charCodeAt(0) > 0xff ? 18 : 10), 0) + 28));
+    const barIcons = [isOwner ? 28 : 0, canEdit ? 34 : 0, barHasLater ? 36 : 0, barHasFolder ? 36 : 0, 36, 40].filter(Boolean);
+    let barFree = barW - 24 - barTitleNeed - barIcons.reduce((a, b) => a + b, 0) - barIcons.length * 8;
+    const barTake = (need: number, has = true) => { if (!has || barFree < need) return false; barFree -= need; return true; };
+    const barEditText = barTake(46, canEdit);
+    const barLaterText = barTake(api.laterIds.has(n.id) ? 112 : 68, barHasLater);
+    const barHistoryText = barTake(38);
+    const barFolderText = barTake(160, barHasFolder);
+    const barTight = !barHistoryText;
     const readNames = new Set(reads.filter(r => r.noteId === n.id).map(r => r.userName));
     const readCount = recipients.filter(name => readNames.has(name)).length;
     const chip = 'inline-flex items-center gap-1 text-xs rounded-full px-2.5 py-1 border transition whitespace-nowrap';
@@ -2164,9 +2177,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         {/* 上のバー: タイトルと主な操作。スクロールするのはこの下だけなので、常に見える */}
         <div
           ref={barRef}
-          data-note-bar={barLevel}
+          data-note-bar={barTight ? 'tight' : 'wide'}
           style={{ height: 54 }}
-          className={`relative z-20 shrink-0 px-3 flex items-center ${barLevel ? 'gap-1.5' : 'gap-2'} border-b ${
+          className={`relative z-20 shrink-0 px-3 flex items-center ${barTight ? 'gap-1.5' : 'gap-2'} border-b ${
             isEditing ? (d ? 'bg-[#16283a] border-sky-700' : 'bg-sky-50 border-sky-300') : `${d ? 'bg-[#1a2234]' : 'bg-white'} ${border}`
           }`}
         >
@@ -2176,7 +2189,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             onChange={ev => patchEdit({ title: ev.target.value })}
             placeholder={isEditing ? 'タイトル' : '(無題)'}
             title={isEditing ? undefined : shown.title}
-            className={`flex-1 min-w-0 ${barLevel ? 'text-base' : 'text-lg'} font-bold px-2 py-1 rounded-md border focus:outline-none ${
+            className={`flex-1 min-w-0 ${barTight ? 'text-base' : 'text-lg'} font-bold px-2 py-1 rounded-md border focus:outline-none ${
               isEditing
                 ? `${d ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-300'} focus:border-[#0193be]`
                 : 'bg-transparent border-transparent cursor-default truncate'
@@ -2213,8 +2226,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   data-note-edit
                   aria-label="編集"
                   title="このノートを編集します"
-                  className={`text-sm ${barLevel === 2 ? 'px-2.5' : barLevel === 1 ? 'px-3' : 'px-4'} py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] inline-flex items-center gap-1 whitespace-nowrap shrink-0`}
-                ><NoteIcon name="pencil" />{barLevel < 2 && ' 編集'}</button>
+                  className={`text-sm ${!barEditText ? 'px-2.5' : barTight ? 'px-3' : 'px-4'} py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] inline-flex items-center gap-1 whitespace-nowrap shrink-0`}
+                ><NoteIcon name="pencil" />{barEditText && ' 編集'}</button>
               )}
               {!isOwner && n.visibility !== 'private' && api.laterAvailable && (
                 <button
@@ -2226,11 +2239,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     ? '「あとで読む」を付けています。押すと解除します(読み終わったら押してください)'
                     : 'あとで読み直したいノートに付けます。解除するまで、まだ開いていないノートと同じように印と件数が出ます'}
                   aria-label={api.laterIds.has(n.id) ? 'あとで読む(解除)' : 'あとで読む'}
-                  className={`text-sm ${barLevel ? 'px-2.5' : 'px-3'} py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50 ${
+                  className={`text-sm ${barLaterText ? 'px-3' : 'px-2.5'} py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50 ${
                     api.laterIds.has(n.id)
                       ? (d ? 'border-amber-500/70 bg-amber-500/20 text-amber-200 font-bold' : 'border-amber-400 bg-amber-50 text-amber-700 font-bold')
                       : `${border} ${hoverRow}`}`}
-                ><NoteIcon name="bookmark" />{barLevel === 0 && <span> {api.laterIds.has(n.id) ? 'あとで読む(解除)' : 'あとで読む'}</span>}</button>
+                ><NoteIcon name="bookmark" />{barLaterText && <span data-later-text> {api.laterIds.has(n.id) ? 'あとで読む(解除)' : 'あとで読む'}</span>}</button>
               )}
               {!isOwner && api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
                 <button
@@ -2239,14 +2252,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   title="このノートを、自分のフォルダに入れます(自分にだけそう見えます。作った人の置き場所や内容は変わりません)"
                   aria-expanded={folderOpen}
                   aria-label="自分のフォルダに入れる"
-                  className={`text-sm ${barLevel ? 'px-2.5' : 'px-3'} py-1.5 rounded-md font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${barLevel ? 'shrink-0' : 'min-w-0'} ${
+                  className={`text-sm ${barFolderText ? 'px-3' : 'px-2.5'} py-1.5 rounded-md font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${barFolderText ? 'min-w-0' : 'shrink-0'} ${
                     folderOf(n)
                       ? `border ${d ? 'border-[#4cc4ea] text-[#4cc4ea] bg-[#0193be]/15' : 'border-[#0193be] text-[#0193be] bg-[#0193be]/10'}`
                       : 'border border-transparent text-white bg-[#0193be] hover:bg-[#017a9c]'}`}
                 >
                   <NoteIcon name="folder" />
-                  {barLevel === 0 && <span className="truncate max-w-[11rem]">{(folderOf(n) && folders.find(x => x.id === folderOf(n))?.name) || '自分のフォルダに入れる'}</span>}
-                  {barLevel === 0 && <AccordionArrow open={folderOpen} size={9} />}
+                  {barFolderText && <span className="truncate max-w-[11rem]">{(folderOf(n) && folders.find(x => x.id === folderOf(n))?.name) || '自分のフォルダに入れる'}</span>}
+                  {barFolderText && <AccordionArrow open={folderOpen} size={9} />}
                 </button>
               )}
               <button
@@ -2254,8 +2267,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 onClick={() => { setMenuOpen(false); setHistoryOpen(true); }}
                 aria-label="履歴"
                 title={canEdit ? 'これまでに保存した内容を見て、前の版に戻せます' : 'これまでに保存された内容(いつ・だれが・どこを変えたか)を見られます'}
-                className={`text-sm ${barLevel ? 'px-2.5' : 'px-3'} py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${border} ${hoverRow}`}
-              ><NoteIcon name="clock" />{barLevel === 0 && <span> 履歴</span>}</button>
+                className={`text-sm ${barHistoryText ? 'px-3' : 'px-2.5'} py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${border} ${hoverRow}`}
+              ><NoteIcon name="clock" />{barHistoryText && <span> 履歴</span>}</button>
               <div className="relative shrink-0">
                 <button
                   data-note-more
@@ -2954,14 +2967,17 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   )}
                   {/* 共有フォルダへの申請: 管理者には確認待ちの件数、ほかの人には自分の申請と結果 */}
                   {api.commonRequestsAvailable && (isAdminMe || api.myCommonRequests.length > 0) && (
+                    <div data-common-requests-sep className={`mx-2 mt-2 mb-1.5 border-t border-dashed ${border}`} />
+                  )}
+                  {api.commonRequestsAvailable && (isAdminMe || api.myCommonRequests.length > 0) && (
                     <button
                       data-common-requests-open
                       onClick={() => setRequestsOpen(true)}
                       title={isAdminMe ? '共有フォルダへの申請を確認します(反映・修正・却下)' : '共有フォルダに出した申請と、その結果を見ます'}
-                      className={`mx-1 flex items-center gap-1.5 px-2 py-1.5 rounded-md text-sm ${hoverRow}`}
+                      className={`mx-2 flex items-center justify-center gap-1.5 px-2 py-1 rounded-full border text-xs font-bold transition ${d ? 'border-[#4cc4ea]/60 text-[#4cc4ea] hover:bg-[#0193be]/20' : 'border-[#0193be]/50 text-[#0193be] hover:bg-[#0193be]/10'}`}
                     >
                       <NoteIcon name="inbox" />
-                      <span className="flex-1 text-left">{isAdminMe ? '申請の確認' : '自分の申請'}</span>
+                      <span>{isAdminMe ? '申請の確認' : '自分の申請'}</span>
                       {api.commonRequestBadge > 0 && (
                         <span data-common-requests-badge className="min-w-[1.25rem] h-5 px-1 rounded-full bg-red-500 text-white text-[11px] font-bold inline-flex items-center justify-center">{api.commonRequestBadge}</span>
                       )}
