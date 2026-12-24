@@ -152,11 +152,32 @@ const fmtDateTime = (iso: string) => {
 };
 
 /** アナウンスのオプション(重要 / 確認の期限)を選ぶ欄。新規ノートと「アナウンスしますか?」の両方で使う */
+/** 今週の終わり(日曜)の日付(YYYY-MM-DD)。日本時間の今日から数える */
+const weekEndJst = (): string => {
+  const [y, m, dd] = todayJst().split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, dd));
+  t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7));
+  return t.toISOString().slice(0, 10);
+};
+/** 「いつまでの連絡か」の短い言い方(今日まで / 12/26まで) */
+const expiryLabel = (expiresOn: string): string => (expiresOn === todayJst() ? '今日まで' : `${formatAnnounceDue(expiresOn)}まで`);
+
 const AnnounceOptionFields: React.FC<{
   important: boolean; due: string; dark: boolean;
   onChange: (next: { important: boolean; due: string }) => void;
-}> = ({ important, due, dark, onChange }) => {
+  /** 「いつまでの連絡か」(YYYY-MM-DD。決めないときは空)。onExpires を渡したときだけ、選ぶ欄を出す */
+  expires?: string;
+  onExpires?: (next: string) => void;
+}> = ({ important, due, dark, onChange, expires = '', onExpires }) => {
   const sub = dark ? 'text-slate-400' : 'text-slate-500';
+  const today = todayJst();
+  const weekEnd = weekEndJst();
+  /** 日付を自分で選ぶ欄を開いているか(「今日だけ」「今週まで」に当たらない日付が入っているときも開く) */
+  const [pickOpen, setPickOpen] = useState(false);
+  const custom = !!expires && expires !== today && expires !== weekEnd;
+  const chip = (on: boolean) => `px-2.5 py-1 rounded-md border text-xs font-semibold ${on
+    ? 'border-rose-400 bg-rose-500 text-white'
+    : dark ? 'border-slate-600 hover:bg-slate-700/60' : 'border-slate-300 hover:bg-slate-100'}`;
   return (
     <div className={`rounded-lg border px-3 py-2 space-y-2 ${dark ? 'border-slate-600' : 'border-slate-200'}`}>
       <label className="flex flex-wrap items-center gap-x-2 gap-y-1 cursor-pointer">
@@ -164,6 +185,34 @@ const AnnounceOptionFields: React.FC<{
         <span className="text-sm font-bold text-red-500">重要</span>
         <span className={`text-xs ${sub}`}>まだ確認していない人には、Mykonos を開いたときに画面の中央に表示します</span>
       </label>
+      {onExpires && (
+        <div data-announce-expiry className="space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm font-bold mr-1">いつまでの連絡?</span>
+            <button type="button" data-expiry-none onClick={() => { setPickOpen(false); onExpires(''); }} className={chip(!expires && !pickOpen)}>決めない</button>
+            <button type="button" data-expiry-today onClick={() => { setPickOpen(false); onExpires(today); }} className={chip(!pickOpen && expires === today)}>今日だけ</button>
+            {weekEnd !== today && (
+              <button type="button" data-expiry-week onClick={() => { setPickOpen(false); onExpires(weekEnd); }} className={chip(!pickOpen && expires === weekEnd)}>今週まで</button>
+            )}
+            <button type="button" data-expiry-pick onClick={() => setPickOpen(true)} className={chip(pickOpen || custom)}>日付を選ぶ</button>
+            {(pickOpen || custom) && (
+              <input
+                type="date"
+                data-expiry-date
+                value={expires}
+                min={today}
+                onChange={e => onExpires(e.target.value)}
+                className={`rounded-md border px-2 py-1 text-xs ${dark ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-300'}`}
+              />
+            )}
+          </div>
+          <div data-expiry-note className={`text-xs ${expires ? 'text-rose-500 font-semibold' : sub}`}>
+            {expires
+              ? `${formatAnnounceDue(expires)} が終わると(次の日になると)、このノートは自動で削除されます。削除されたノートは元に戻せません`
+              : '一時的な連絡は、いつまでかを選ぶと、その日を過ぎたあとに自動で削除されます'}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -430,10 +479,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [deleteFolderTarget, setDeleteFolderTarget] = useState<NoteFolder | null>(null);
   const [announceTarget, setAnnounceTarget] = useState<Note | null>(null);
   /** 「アナウンスしますか?」で選ぶオプション(開くたびに、そのノートの今の設定から始める) */
-  const [announceOpts, setAnnounceOpts] = useState<{ important: boolean; due: string }>({ important: false, due: '' });
+  const [announceOpts, setAnnounceOpts] = useState<{ important: boolean; due: string; expires: string }>({ important: false, due: '', expires: '' });
   useEffect(() => {
-    if (announceTarget) setAnnounceOpts({ important: announceTarget.announceImportant, due: announceTarget.announceDue ?? '' });
+    if (announceTarget) setAnnounceOpts({ important: announceTarget.announceImportant, due: announceTarget.announceDue ?? '', expires: announceTarget.expiresOn ?? '' });
   }, [announceTarget]);
+  /** 一覧の絞り込み: アナウンスの3つの並び(未確認 / 確認済み / 自分が出した)と、その中の検索・出した人 */
+  const [annTab, setAnnTab] = useState<'unread' | 'done' | 'mine'>('unread');
+  const [annQuery, setAnnQuery] = useState('');
+  const [annOwner, setAnnOwner] = useState('');
   const [templates, setTemplates] = useState<NoteTemplate[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const [tagInput, setTagInput] = useState('');
@@ -661,6 +714,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     [sharedFolders, folderRank, commonFolderRank, commonOrderOn]);
   /** 共有フォルダ(サブフォルダを含む)の ID */
   const commonIds = useMemo(() => new Set(folders.filter(f => !!f.isCommon).map(f => f.id)), [folders]);
+  /** 自動で削除する日を選べるノートか(共有フォルダのノートは、知識として残す物なので選べない) */
+  const canExpire = (n: { folderId?: string | null }) => api.expiryAvailable && !(n.folderId && commonIds.has(n.folderId));
   /** 共有フォルダを直接は変えられず、申請になる人か(申請の仕組みが使えて、管理者でない) */
   const mustRequest = api.commonRequestsAvailable && !isAdminMe;
   /** 共有フォルダ(サブフォルダを含む)に入っていて、自分が見られるノートの数 */
@@ -710,10 +765,26 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setShowMineInShared(on);
     try { localStorage.setItem(SHOW_MINE_STORAGE_KEY, on ? '1' : '0'); } catch { /* 覚えられなくても切り替えはできる */ }
   };
-  /** 「アナウンス」に並べるノート(自分が非表示にしたものは除く) */
-  const announceNotes = useMemo(
-    () => notes.filter(n => n.isAnnouncement && !myHiddenIds.has(n.id) && (showMineInShared || n.owner !== me.name)),
-    [notes, myHiddenIds, showMineInShared, me.name]);
+  /** アナウンスを3つに分ける: 未確認(受け取って、まだ確認していない) / 確認済み / 自分が出した */
+  const annLists = useMemo(() => {
+    const all = notes.filter(n => n.isAnnouncement);
+    const done = (n: Note) => myReadIds.has(n.id) || myHiddenIds.has(n.id);
+    return {
+      unread: all.filter(n => n.owner !== me.name && !done(n)),
+      done: all.filter(n => n.owner !== me.name && done(n)),
+      mine: all.filter(n => n.owner === me.name),
+    };
+  }, [notes, myReadIds, myHiddenIds, me.name]);
+  /** 「アナウンス」に並べるノート(選んでいる並びを、検索と「出した人」で絞る) */
+  const announceNotes = useMemo(() => {
+    const words = annQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return annLists[annTab].filter(n => {
+      if (annOwner && n.owner !== annOwner) return false;
+      if (words.length === 0) return true;
+      const hay = `${n.title}\n${n.owner}\n${htmlToPlainText(n.body)}`.toLowerCase();
+      return words.every(w => hay.includes(w));
+    });
+  }, [annLists, annTab, annQuery, annOwner]);
   /** 「共有されたノート」に並べるノート(チェックを入れると、自分が共有しているノートも出す) */
   const sharedNotes = useMemo(
     () => (showMineInShared ? notes.filter(n => n.owner !== me.name || n.visibility !== 'private') : otherNotes),
@@ -759,6 +830,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   /** 「最近開いたノート」の一覧を見ているか(検索中は、検索結果なので違う) */
   const isRecentView = view.kind === 'recent' && !search.trim();
+  /** アナウンスの一覧を見ているか(出した日の新しい順に、日付でまとめて並べる) */
+  const isAnnounceView = view.kind === 'announce' && !search.trim();
   /** 絞り込み前の一覧(見ている場所 + 検索語) */
   const baseNotes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -840,11 +913,13 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       : b.updatedAt.localeCompare(a.updatedAt);
     // 「最近開いたノート」は、いつも開いた順(ピン留めや並び順の設定は使わない)
     if (isRecentView) return list;
+    // アナウンスは、いつも出した日の新しい順(日付でまとめて見せるので、ピン留めや並び順の設定は使わない)
+    if (isAnnounceView) return [...list].sort((a, b) => (b.announcedAt ?? b.updatedAt).localeCompare(a.announcedAt ?? a.updatedAt));
     // 共有フォルダの「並べた順」は、全員共通(ピン留めは人ごとなので、ここでは上に出さない)
     if (inCommonView && activeSort === 'manual') return [...list].sort(cmpNotesCommon);
     return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || byKey(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseNotes, activeOwner, activeSort, noteRank, isRecentView, inCommonView, commonNoteRank]);
+  }, [baseNotes, activeOwner, activeSort, noteRank, isRecentView, isAnnounceView, inCommonView, commonNoteRank]);
 
   // ── 並び替えモード(ドラッグで好きな順に並べる)。ノートとフォルダで、別々に入り切りする ──
   /** ノートの並び替えモード(一覧の上の「並び替え」) */
@@ -930,19 +1005,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     saveOrderSafe('folders', mergeOrder(all, moved));
   };
 
-  // 自分が非表示にしたアナウンス(「アナウンス」一覧の最下部に別枠で出す)
-  const hiddenAnnouncements = useMemo(
-    () => notes.filter(n => n.isAnnouncement && myHiddenIds.has(n.id))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    [notes, myHiddenIds]);
-
-  // 「非表示のアナウンス」バーの開閉(初期は閉じる。開いている非表示アナウンスを選んでいる間は自動で開く)
-  const [hiddenOpen, setHiddenOpen] = useState(false);
-
-  // 非表示のアナウンスを開いたとき(通知からの遷移など)は、バーも一緒に開いて選択中のノートが見えるようにする
+  // アナウンスを開いたとき(通知からの遷移など)は、そのノートが入っている並び(未確認 / 確認済み / 自分が出した)に合わせる。
+  // 「確認しました」を押した直後は動かさない(開いたまま読み続けられるように、開いたときだけ合わせる)
   useEffect(() => {
-    if (selectedId && hiddenAnnouncements.some(n => n.id === selectedId)) setHiddenOpen(true);
-  }, [selectedId, hiddenAnnouncements]);
+    if (!selectedId || view.kind !== 'announce') return;
+    const tab = (['unread', 'done', 'mine'] as const).find(t => annLists[t].some(n => n.id === selectedId));
+    if (tab) { setAnnTab(tab); setAnnQuery(''); setAnnOwner(''); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, view.kind]);
 
   const selected = notes.find(n => n.id === selectedId) ?? null;
   // 共有されたノートを開いたら「開いた」と記録する(「NEW」「更新」の印が消える)
@@ -1071,7 +1141,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       sharedWith: inCommon ? COMMON_NOTE_SHARE.sharedWith : draft.sharedWith,
       tags,
       pinned: draft.pinned,
-      expiresOn: draft.expiresOn || null,
+      expiresOn: canExpire(draft) ? (draft.expiresOn || null) : null,
       allowEdit: inCommon ? true : !!draft.allowEdit && draft.visibility !== 'private',
     });
     let announceFailed = false;
@@ -1240,7 +1310,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   });
 
   const handleAnnounce = () => announceTarget && run(async () => {
+    const expires = announceOpts.expires || '';
+    const expiryOn = canExpire(announceTarget);
+    if (expiryOn && expires && expires < todayJst()) throw new Error('「いつまでの連絡か」は、今日以降の日付を選んでください');
     await api.announce(announceTarget.id, { important: announceOpts.important, due: announceOpts.due || null });
+    // 「いつまでの連絡か」を変えたときだけ、自動で削除する日を保存する
+    if (expiryOn && expires !== (announceTarget.expiresOn ?? '')) await api.saveNote(announceTarget.id, { expiresOn: expires || null });
     setAnnounceTarget(null);
   });
 
@@ -1660,12 +1735,15 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {api.editedShareIds.has(n.id) && (
             <span data-edited-share className="bg-emerald-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title={`前に開いたあとで、${n.contentUpdatedBy || n.owner}さんが内容を編集しました(ノートを開くと、この印は消えます)`}>更新</span>
           )}
-          {n.expiresOn && (
+          {n.expiresOn && n.isAnnouncement && (
+            <span data-expiry-chip className="self-center flex-shrink-0 text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap border border-rose-400 text-rose-500" title={`${formatAnnounceDue(n.expiresOn)} を過ぎると、自動で削除されます`}>{expiryLabel(n.expiresOn)}</span>
+          )}
+          {n.expiresOn && !n.isAnnouncement && (
             <span data-expiry-mark className="self-center flex-shrink-0 text-xs text-rose-500" title={`${formatAnnounceDue(n.expiresOn)} を過ぎると、自動で削除されます`} aria-label="自動で削除される日が決まっています"><NoteIcon name="clock" /></span>
           )}
           {unread && <AnnounceBadges note={n} />}
           {unread && <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">未確認</span>}
-          <span className={`text-[11px] whitespace-nowrap ${muted}`}>{fmtDate(n.updatedAt)}</span>
+          <span className={`text-[11px] whitespace-nowrap ${muted}`}>{fmtDate(isAnnounceView && n.announcedAt ? n.announcedAt : n.updatedAt)}</span>
         </div>
         {/* 2行目: 本文の出だし(中くらいの濃さ) */}
         <div className={`text-xs mt-0.5 truncate ${d ? 'text-slate-300' : 'text-slate-600'}`}>{preview || '(本文なし)'}</div>
@@ -1870,6 +1948,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   due={dr.announceDue ?? ''}
                   dark={d}
                   onChange={next => patch({ announceImportant: next.important, announceDue: next.due })}
+                  expires={dr.expiresOn ?? ''}
+                  onExpires={canExpire(dr) ? (next => patch({ expiresOn: next })) : undefined}
                 />
               )}
               </>
@@ -2131,22 +2211,13 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                             className={item}
                           ><NoteIcon name="copy" />{canEdit ? '自分用にコピー' : '自分用にコピーして編集'}</button>
                         )}
-                        {!isOwner && n.isAnnouncement && iRead && !iHidden && (
+                        {isOwner && !n.expiresOn && canExpire(n) && (
                           <button
-                            data-announce-hide
-                            onClick={() => { setMenuOpen(false); handleConfirmAnnounce(n); }}
-                            disabled={busy}
+                            data-note-expiry-open
+                            onClick={() => { setMenuOpen(false); setSettingsOpen(false); setFolderOpen(false); setMoreOpen(false); setExpiryOpen(true); }}
+                            title="決めた日を過ぎたら、このノートを自動で削除するように設定します"
                             className={item}
-                          ><NoteIcon name="megaphone" />アナウンスの一覧から外す</button>
-                        )}
-                        {!isOwner && n.isAnnouncement && iHidden && (
-                          <button
-                            data-announce-unhide
-                            onClick={() => { setMenuOpen(false); void run(() => api.unhideAnnouncement(n.id)); }}
-                            disabled={busy}
-                            title="確認済みのまま、アナウンスの一覧にもう一度並べます"
-                            className={item}
-                          ><NoteIcon name="megaphone" />アナウンスの一覧に戻す</button>
+                          ><NoteIcon name="clock" />自動削除を設定</button>
                         )}
                         {isOwner && (
                           <button
@@ -2175,7 +2246,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           <div data-announce-band className={`px-4 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 border-b ${border} ${iRead ? (d ? 'bg-emerald-900/30' : 'bg-emerald-50') : (d ? 'bg-amber-900/30' : 'bg-amber-50')}`}>
             <span className="text-sm flex-1 min-w-[200px]">
               {iRead
-                ? <><NoteIcon name="check-circle" /> {iHidden ? '確認済みです(アナウンスの一覧からは外しました)。もう一度見たいときは下の「あとで読む」、保管したいときは上のフォルダの欄から' : 'このお知らせを確認済みです'}</>
+                ? <><NoteIcon name="check-circle" /> 確認済みです。左の「アナウンス」の「確認済み」から、いつでも見返せます</>
                 : <><NoteIcon name="megaphone" /> <span className="inline-flex items-center gap-1 align-middle mr-1"><AnnounceBadges note={n} /></span>{n.owner} さんからのアナウンスです。{n.announceDue ? `${formatAnnounceDue(n.announceDue)} までに、` : ''}内容を読んだら「確認しました」を押してください。</>}
             </span>
             {!iRead && (
@@ -2464,7 +2535,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   </span>
                 )}
                 {n.isAnnouncement && iRead && (
-                  <span data-announce-done className={`inline-flex items-center gap-1 font-semibold ${d ? 'text-emerald-300' : 'text-emerald-600'}`} title={iHidden ? '確認済みです(アナウンスの一覧からは外してあります。右上の「⋯」から戻せます)' : '確認済みです'}>
+                  <span data-announce-done className={`inline-flex items-center gap-1 font-semibold ${d ? 'text-emerald-300' : 'text-emerald-600'}`} title="確認済みです(「アナウンス」の「確認済み」に並びます)">
                     <NoteIcon name="check-circle" /> 確認済み
                   </span>
                 )}
@@ -2892,7 +2963,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     )}
                   </button>
                 )}
-                {(view.kind === 'announce' || view.kind === 'shared') && !search.trim() && (
+                {view.kind === 'shared' && !search.trim() && (
                   <label
                     className={`inline-flex items-center gap-1 text-xs whitespace-nowrap cursor-pointer ${muted}`}
                     title="チェックを入れると、自分が作ったノートもこの一覧に出します"
@@ -2923,7 +2994,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 ><NoteIcon name="check-square" /></button>
                 <button
                   data-reorder-toggle
-                  style={isRecentView || (inCommonView && !isAdminMe) ? { display: 'none' } : undefined}
+                  style={isRecentView || isAnnounceView || (inCommonView && !isAdminMe) ? { display: 'none' } : undefined}
                   onClick={() => { if (!reorderMode && selectMode) { setSelectMode(false); setPicked(new Set()); } toggleReorder(); }}
                   aria-pressed={reorderMode}
                   title={reorderMode ? 'ノートの並び替えを終わります' : inCommonView ? '並び替え(共有フォルダのノートを、ドラッグして並べ替えます。全員の画面の並びが変わります)' : '並び替え(ノートを、ドラッグして好きな順に並べ替えます。自分の画面だけの並びです)'}
@@ -2933,7 +3004,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 ><NoteIcon name="reorder" /></button>
                 <span
                   data-sort-button
-                  style={isRecentView ? { display: 'none' } : undefined}
+                  style={isRecentView || isAnnounceView ? { display: 'none' } : undefined}
                   title={inCommonView ? `並び順: ${activeSort === 'manual' ? '全員共通の並び' : SORT_LABELS[activeSort]}(切り替えても、自分の画面だけです)` : `並び順: ${SORT_LABELS[sortKey]}(ピン留めしたノートは常に上に出ます)`}
                   className={`relative inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${border} ${muted} ${hoverRow} focus-within:ring-2 focus-within:ring-[#0193be]`}
                 >
@@ -3031,31 +3102,76 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                     <div className={`text-xs mt-0.5 ${muted}`}>新規ノート — 「保存」を押すと作成されます</div>
                   </button>
                 )}
+                {/* アナウンス: 未確認 / 確認済み / 自分が出した を切り替えて、その中を検索・出した人で絞る */}
+                {isAnnounceView && (
+                  <div data-ann-bar className={`px-2 py-2 border-b ${border} space-y-1.5`}>
+                    <div className="flex gap-1">
+                      {([['unread', '未確認'], ['done', '確認済み'], ['mine', '自分が出した']] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          data-ann-tab={key}
+                          aria-pressed={annTab === key}
+                          onClick={() => { setAnnTab(key); setAnnOwner(''); }}
+                          className={`flex-1 px-1.5 py-1 rounded-md text-xs font-bold whitespace-nowrap border ${annTab === key
+                            ? 'border-[#0193be] bg-[#0193be] text-white'
+                            : `${border} ${hoverRow}`}`}
+                        >{label}<span className="ml-1 font-normal opacity-80">{annLists[key].length}</span></button>
+                      ))}
+                    </div>
+                    <div className="flex gap-1">
+                      <input
+                        data-ann-search
+                        value={annQuery}
+                        onChange={e => setAnnQuery(e.target.value)}
+                        placeholder="アナウンスの中を検索"
+                        className={`flex-1 min-w-0 rounded-md border px-2 py-1 text-xs outline-none focus:border-[#0193be] ${d ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-300'}`}
+                      />
+                      {annTab !== 'mine' && (
+                        <select
+                          data-ann-owner
+                          value={annOwner}
+                          onChange={e => setAnnOwner(e.target.value)}
+                          title="出した人で絞り込みます"
+                          className={`max-w-[7.5rem] rounded-md border px-1 py-1 text-xs ${d ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-300'}`}
+                        >
+                          <option value="">出した人: 全員</option>
+                          {Array.from(new Set(annLists[annTab].map(n => n.owner))).sort((a, b) => a.localeCompare(b, 'ja')).map(name => <option key={name} value={name}>{name}</option>)}
+                        </select>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {loading && notes.length === 0 ? (
                   <div className={`p-4 text-sm ${muted}`}>読み込み中…</div>
                 ) : visibleNotes.length === 0 ? (
                   draft ? null : <div className={`p-4 text-sm ${muted}`}>
-                    {activeOwner ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? 'アナウンスされているノートはありません。' : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
+                    {activeOwner ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? (annQuery.trim() || annOwner ? '一致するアナウンスがありません。' : annTab === 'unread' ? 'まだ確認していないアナウンスはありません。' : annTab === 'done' ? '確認済みのアナウンスはありません。' : '自分が出したアナウンスはありません。') : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
                   </div>
-                ) : visibleNotes.map(n => renderNoteRow(n))}
-                {/* 「アナウンス」を開いているときだけ、一覧の一番下に非表示にしたアナウンスを出す */}
-                {view.kind === 'announce' && !search.trim() && hiddenAnnouncements.length > 0 && (
-                  <>
-                    <button
-                      onClick={() => setHiddenOpen(o => !o)}
-                      aria-expanded={hiddenOpen}
-                      className={`w-full flex items-center gap-1.5 px-3 py-2 text-xs font-bold tracking-wide border-b ${border} ${surface2} ${muted} ${hoverRow}`}
-                    >
-                      <NoteIcon name="chevron-right" className={`transition-transform duration-200 ${hiddenOpen ? 'rotate-90' : ''}`} />
-                      <span className="flex-1 text-left">非表示のアナウンス（{hiddenAnnouncements.length}件）</span>
-                    </button>
-                    <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${hiddenOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-                      <div className="overflow-hidden min-h-0" {...(hiddenOpen ? {} : { inert: true } as object)}>
-                        {hiddenAnnouncements.map(n => renderNoteRow(n))}
-                      </div>
-                    </div>
-                  </>
-                )}
+                ) : !isAnnounceView ? visibleNotes.map(n => renderNoteRow(n)) : (() => {
+                  // 出した日でまとめる: 今日 / 今週 / 今月 / それ以前
+                  const today = todayJst();
+                  const [ty, tm, td] = today.split('-').map(Number);
+                  const mon = new Date(Date.UTC(ty, tm - 1, td));
+                  mon.setUTCDate(mon.getUTCDate() - ((mon.getUTCDay() + 6) % 7));
+                  const weekStart = mon.toISOString().slice(0, 10);
+                  const monthStart = `${today.slice(0, 8)}01`;
+                  const groupOf = (n: Note) => {
+                    const day = new Date(new Date(n.announcedAt ?? n.updatedAt).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+                    return day >= today ? '今日' : day >= weekStart ? '今週' : day >= monthStart ? '今月' : 'それ以前';
+                  };
+                  let last = '';
+                  return visibleNotes.map(n => {
+                    const g = groupOf(n);
+                    const head = g !== last;
+                    last = g;
+                    return (
+                      <React.Fragment key={n.id}>
+                        {head && <div data-ann-group={g} className={`px-3 py-1 text-[11px] font-bold tracking-wide border-b ${border} ${surface2} ${muted}`}>{g}</div>}
+                        {renderNoteRow(n)}
+                      </React.Fragment>
+                    );
+                  });
+                })()}
               </div>
              </div>
             </section>
@@ -3314,7 +3430,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             <p className="mt-2 text-sm">対象の方にはプッシュ通知(通知を許可している場合)とヘッダーのバッジでお知らせし、「確認しました」の状況を確認できます。</p>
             {announceTarget.isAnnouncement && <p className="mt-2 text-sm text-amber-600">再アナウンスすると、これまでの確認状況はリセットされます。</p>}
             <div className="mt-3">
-              <AnnounceOptionFields important={announceOpts.important} due={announceOpts.due} dark={false} onChange={setAnnounceOpts} />
+              <AnnounceOptionFields
+                important={announceOpts.important} due={announceOpts.due} dark={false}
+                onChange={next => setAnnounceOpts(cur => ({ ...cur, ...next }))}
+                expires={announceOpts.expires}
+                onExpires={canExpire(announceTarget) ? (next => setAnnounceOpts(cur => ({ ...cur, expires: next }))) : undefined}
+              />
             </div>
           </>
         )}
