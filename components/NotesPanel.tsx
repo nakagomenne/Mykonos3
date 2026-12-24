@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import NotesMiniChip from './NotesMiniChip';
 import { Note, NoteFolder, NoteTemplate, NoteVisibility, User } from '../types';
@@ -816,6 +816,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   // 絞り込み(作った人)と並び順
   const [ownerFilter, setOwnerFilter] = useState('');
+  /** ノートの上のバーの幅の段階。0: 広い(ボタンに文字も出す) / 1: せまい(あとで読む・フォルダ・履歴はアイコンだけ) / 2: とてもせまい(編集もアイコンだけ) */
+  const [barLevel, setBarLevel] = useState<0 | 1 | 2>(0);
+  const barObserver = useRef<ResizeObserver | null>(null);
+  const barRef = useCallback((el: HTMLDivElement | null) => {
+    barObserver.current?.disconnect();
+    barObserver.current = null;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = (w: number) => setBarLevel(w < 400 ? 2 : w < 760 ? 1 : 0);
+    measure(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver(es => { const w = es[0]?.contentRect.width; if (w) measure(w + 24); });
+    ro.observe(el);
+    barObserver.current = ro;
+  }, []);
   /** 「共有されたノート」を、印の種類で絞る(NEW / 更新 / コメント / あとで読む)。空は絞らない */
   const [kindFilter, setKindFilter] = useState<ShareKind | ''>('');
   const [sortKey, setSortKey] = useState<SortKey>(loadSortKey);
@@ -2150,8 +2163,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
        <div className={`flex flex-col min-h-0 overflow-hidden rounded-xl border shadow-sm ${d ? 'border-slate-600 bg-[#1a2234]' : 'border-slate-300 bg-white'}`}>
         {/* 上のバー: タイトルと主な操作。スクロールするのはこの下だけなので、常に見える */}
         <div
+          ref={barRef}
+          data-note-bar={barLevel}
           style={{ height: 54 }}
-          className={`relative z-20 shrink-0 px-3 flex items-center gap-2 border-b ${
+          className={`relative z-20 shrink-0 px-3 flex items-center ${barLevel ? 'gap-1.5' : 'gap-2'} border-b ${
             isEditing ? (d ? 'bg-[#16283a] border-sky-700' : 'bg-sky-50 border-sky-300') : `${d ? 'bg-[#1a2234]' : 'bg-white'} ${border}`
           }`}
         >
@@ -2161,7 +2176,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             onChange={ev => patchEdit({ title: ev.target.value })}
             placeholder={isEditing ? 'タイトル' : '(無題)'}
             title={isEditing ? undefined : shown.title}
-            className={`flex-1 min-w-0 text-lg font-bold px-2 py-1 rounded-md border focus:outline-none ${
+            className={`flex-1 min-w-0 ${barLevel ? 'text-base' : 'text-lg'} font-bold px-2 py-1 rounded-md border focus:outline-none ${
               isEditing
                 ? `${d ? 'bg-slate-800 border-slate-600' : 'bg-white border-slate-300'} focus:border-[#0193be]`
                 : 'bg-transparent border-transparent cursor-default truncate'
@@ -2195,8 +2210,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               {canEdit && (
                 <button
                   onClick={() => { setSettingsOpen(false); setMoreOpen(false); setFolderOpen(false); setExpiryOpen(false); setMenuOpen(false); beginEdit(n); }}
-                  className="text-sm px-4 py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] inline-flex items-center gap-1 whitespace-nowrap"
-                ><NoteIcon name="pencil" /> 編集</button>
+                  data-note-edit
+                  aria-label="編集"
+                  title="このノートを編集します"
+                  className={`text-sm ${barLevel === 2 ? 'px-2.5' : barLevel === 1 ? 'px-3' : 'px-4'} py-1.5 rounded-md font-bold text-white bg-[#0193be] hover:bg-[#017a9c] inline-flex items-center gap-1 whitespace-nowrap shrink-0`}
+                ><NoteIcon name="pencil" />{barLevel < 2 && ' 編集'}</button>
               )}
               {!isOwner && n.visibility !== 'private' && api.laterAvailable && (
                 <button
@@ -2207,11 +2225,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   title={api.laterIds.has(n.id)
                     ? '「あとで読む」を付けています。押すと解除します(読み終わったら押してください)'
                     : 'あとで読み直したいノートに付けます。解除するまで、まだ開いていないノートと同じように印と件数が出ます'}
-                  className={`text-sm px-3 py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50 ${
+                  aria-label={api.laterIds.has(n.id) ? 'あとで読む(解除)' : 'あとで読む'}
+                  className={`text-sm ${barLevel ? 'px-2.5' : 'px-3'} py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-50 ${
                     api.laterIds.has(n.id)
                       ? (d ? 'border-amber-500/70 bg-amber-500/20 text-amber-200 font-bold' : 'border-amber-400 bg-amber-50 text-amber-700 font-bold')
                       : `${border} ${hoverRow}`}`}
-                ><NoteIcon name="bookmark" /><span className="hidden sm:inline"> {api.laterIds.has(n.id) ? 'あとで読む(解除)' : 'あとで読む'}</span></button>
+                ><NoteIcon name="bookmark" />{barLevel === 0 && <span> {api.laterIds.has(n.id) ? 'あとで読む(解除)' : 'あとで読む'}</span>}</button>
               )}
               {!isOwner && api.placementsAvailable && flatFolders.length > 0 && !(n.folderId && myFolderIds.has(n.folderId)) && (
                 <button
@@ -2219,15 +2238,15 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   onClick={() => { setMoreOpen(false); setFolderOpen(o => !o); }}
                   title="このノートを、自分のフォルダに入れます(自分にだけそう見えます。作った人の置き場所や内容は変わりません)"
                   aria-expanded={folderOpen}
-                  className={`text-sm px-3 py-1.5 rounded-md font-semibold inline-flex items-center gap-1.5 whitespace-nowrap min-w-0 ${
+                  aria-label="自分のフォルダに入れる"
+                  className={`text-sm ${barLevel ? 'px-2.5' : 'px-3'} py-1.5 rounded-md font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${barLevel ? 'shrink-0' : 'min-w-0'} ${
                     folderOf(n)
                       ? `border ${d ? 'border-[#4cc4ea] text-[#4cc4ea] bg-[#0193be]/15' : 'border-[#0193be] text-[#0193be] bg-[#0193be]/10'}`
                       : 'border border-transparent text-white bg-[#0193be] hover:bg-[#017a9c]'}`}
                 >
                   <NoteIcon name="folder" />
-                  <span className="hidden sm:inline truncate max-w-[11rem]">{(folderOf(n) && folders.find(x => x.id === folderOf(n))?.name) || '自分のフォルダに入れる'}</span>
-                  <span className="sm:hidden">フォルダ</span>
-                  <AccordionArrow open={folderOpen} size={9} />
+                  {barLevel === 0 && <span className="truncate max-w-[11rem]">{(folderOf(n) && folders.find(x => x.id === folderOf(n))?.name) || '自分のフォルダに入れる'}</span>}
+                  {barLevel === 0 && <AccordionArrow open={folderOpen} size={9} />}
                 </button>
               )}
               <button
@@ -2235,9 +2254,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 onClick={() => { setMenuOpen(false); setHistoryOpen(true); }}
                 aria-label="履歴"
                 title={canEdit ? 'これまでに保存した内容を見て、前の版に戻せます' : 'これまでに保存された内容(いつ・だれが・どこを変えたか)を見られます'}
-                className={`text-sm px-3 py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap ${border} ${hoverRow}`}
-              ><NoteIcon name="clock" /><span className="hidden sm:inline"> 履歴</span></button>
-              <div className="relative">
+                className={`text-sm ${barLevel ? 'px-2.5' : 'px-3'} py-1.5 rounded-md border inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${border} ${hoverRow}`}
+              ><NoteIcon name="clock" />{barLevel === 0 && <span> 履歴</span>}</button>
+              <div className="relative shrink-0">
                 <button
                   data-note-more
                   onClick={() => setMenuOpen(o => !o)}
