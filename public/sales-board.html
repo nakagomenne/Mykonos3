@@ -513,6 +513,10 @@ html:not(.live) .col:has(.nm + .st.ok) .pl.slot.down{color:#e60012}
 /* 上方修正したコミットの数字と、通常モードの「上方達成」の印 */
 .col .cnt .r.up i{color:#9a86ea;background:var(--rb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .col .offtag .dtag.up{background:var(--rb);text-shadow:0 0 2px rgba(0,0,0,.4)}
+/* 商材ごとの当日目標も、上方修正・下方修正で数字の色を変える（個人の当日コミットと同じ色。上方＝虹色、下方＝真っ赤） */
+.td .big small .tg{font-style:normal}
+.td .big small .tg.up{font-weight:700;color:#9a86ea;background:var(--rb);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.td .big small .tg.down{font-weight:700;color:#e60012}
 /* お知らせ（本日達成など）の見出しの札：1枚ずつ虹色 */
 .rb .fc.lb:nth-child(7n+1){--c:#f58aa5}.rb .fc.lb:nth-child(7n+2){--c:#f3a96a}.rb .fc.lb:nth-child(7n+3){--c:#d8b84a}.rb .fc.lb:nth-child(7n+4){--c:#5fc592}
 .rb .fc.lb:nth-child(7n+5){--c:#5aaee8}.rb .fc.lb:nth-child(7n+6){--c:#9a86ea}.rb .fc.lb:nth-child(7n){--c:#e27cc4}
@@ -850,7 +854,7 @@ html:not(.shot) .col{min-height:11em}</style>
     var deals = d.todayDeals || {};
     $('today-totals').innerHTML = d.totals.map(function(t){
       return '<div class="td" style="--c:' + COLORS[t.key] + '" role="button" tabindex="0"><span class="k">' + esc(t.key) + '</span><span class="lvlab"><u class="d">本日</u><u class="m">今月</u></span>' +
-        '<span class="big">' + fmt(t.today) + '<small> / ' + (nneTarget(t.key) != null ? fmtT(nneTarget(t.key)) : '–') + '</small></span>' +
+        '<span class="big">' + fmt(t.today) + '<small> / ' + (nneTarget(t.key) != null ? '<i class="tg' + (nneTargetRev(t.key) ? ' ' + nneTargetRev(t.key) : '') + '">' + fmtT(nneTarget(t.key)) + '</i>' : '–') + '</small></span>' +
         '<span class="big mbig">' + fmt(t.actual) + '<small> / ' + fmt(t.target) + '</small></span>' +
         '<span class="l2"><span class="mo">今月 ' + fmt(t.actual) + ' / ' + fmt(t.target) + '</span>' +
         (t.key === '回線' && d.sb ? '<span class="sb"><small>SB進捗</small>' + fmt(d.sb.actual) + ' / ' + fmt(d.sb.target) + '</span>' : '') + '</span></div>';
@@ -1355,6 +1359,9 @@ html:not(.shot) .col{min-height:11em}</style>
      main / sub ＝今のコミット、firstMain / firstSub ＝その日に最初に入れたコミット（上方・下方の判定に使う） */
   /* 商材ごとの当日目標（管理者が Mykonos の管理者メニューで、その日の分を入れる）。{ 回線: 20, 水: null, … }。無い商材は「–」 */
   var nneTargets = null;
+  /* その日に最初に入れた当日目標。今の目標の方が多ければ上方修正（up）、少なければ下方修正（down）。個人の当日コミットと同じ色にする */
+  var nneTargetFirsts = null;
+  function nneTargetRev(k){ var c = nneTarget(k), f = nneTargetFirsts ? nneTargetFirsts[k] : null; return c == null || f == null || isNaN(Number(f)) ? '' : c > Number(f) ? 'up' : c < Number(f) ? 'down' : ''; }
   function nneTarget(k){ var v = nneTargets ? nneTargets[k] : null; return v == null || v === '' || isNaN(Number(v)) ? null : Number(v); }
   function fmtT(v){ return Math.round(v) === v ? fmt(v) : fmt1(v); }
   function nneTargetsOf(o){ var r = {}; if (o && typeof o === 'object') ['回線', '水', '電気', 'ガス'].forEach(function(k){ var v = o[k]; if (v != null && v !== '' && !isNaN(Number(v))) r[k] = Number(v); }); return r; }
@@ -1381,7 +1388,7 @@ html:not(.shot) .col{min-height:11em}</style>
       nneDay = {};
       (nneAuto.commits || []).forEach(function(c){ if (c && c.name) nneDay[nneKey(c.name)] = { main: num(c.main), sub: num(c.sub), firstMain: num(c.firstMain), firstSub: num(c.firstSub) }; });
       if (Array.isArray(nneAuto.off)) { window.nneOff = {}; nneAuto.off.forEach(function(o){ if (o && o.name) window.nneOff[nneKey(o.name)] = !!o.off; }); }
-      nneTargets = nneTargetsOf(nneAuto.targets);
+      nneTargets = nneTargetsOf(nneAuto.targets); nneTargetFirsts = nneTargetsOf(nneAuto.targetFirsts);
     })();
     // 画像にする直前に呼ぶ：「画像で保存」と同じ見た目（通常モード・全メンバーの列）にする
     window.NNE_SHOT = function(){
@@ -1400,9 +1407,9 @@ html:not(.shot) .col{min-height:11em}</style>
       // 今日の稼働・非稼働（Mykonos の各メンバーの非稼働日の予定）。届いたら、名前が合うメンバーはこれで決める
       var offMap = null;
       if (Array.isArray(x.off)) { offMap = {}; x.off.forEach(function(o){ if (o && o.name) offMap[nneKey(o.name)] = !!o.off; }); }
-      var tg = nneTargetsOf(x.targets);
-      if (JSON.stringify(map) === JSON.stringify(nneDay) && JSON.stringify(offMap) === JSON.stringify(window.nneOff || null) && JSON.stringify(tg) === JSON.stringify(nneTargets || {})) return;
-      nneDay = map; window.nneOff = offMap; nneTargets = tg;
+      var tg = nneTargetsOf(x.targets), tf = nneTargetsOf(x.targetFirsts);
+      if (JSON.stringify(map) === JSON.stringify(nneDay) && JSON.stringify(offMap) === JSON.stringify(window.nneOff || null) && JSON.stringify(tg) === JSON.stringify(nneTargets || {}) && JSON.stringify(tf) === JSON.stringify(nneTargetFirsts || {})) return;
+      nneDay = map; window.nneOff = offMap; nneTargets = tg; nneTargetFirsts = tf;
       if (!lvLast) return;                 // 数字がまだ出ていない時は、出る時に入る
       if (first) lvDayOk = null;           // 初めて届いた時は、すでに達成している人の「本日達成」を鳴らさない
       renderBoard(lvLast);
