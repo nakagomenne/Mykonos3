@@ -1829,8 +1829,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {unread && <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">未確認</span>}
           <span className={`text-[11px] whitespace-nowrap ${muted}`}>{fmtDate(isAnnounceView && n.announcedAt ? n.announcedAt : n.updatedAt)}</span>
         </div>
-        {/* 2行目: 本文の出だし(中くらいの濃さ) */}
-        <div className={`text-xs mt-0.5 truncate ${d ? 'text-slate-300' : 'text-slate-600'}`}>{preview || '(本文なし)'}</div>
+        {/* 2行目: 本文の出だし(中くらいの濃さ)。フォルダの中を見ているときは出さない(題だけで探せるように、行を詰める)。検索中は出す */}
+        {!(view.kind === 'folder' && !search.trim()) && (
+          <div data-note-preview className={`text-xs mt-0.5 truncate ${d ? 'text-slate-300' : 'text-slate-600'}`}>{preview || '(本文なし)'}</div>
+        )}
         {/* 3行目: 補足(薄く)。アイコンだけでなく、ことばも添える */}
         <div className={`text-[11px] mt-1 flex items-center gap-2.5 whitespace-nowrap overflow-hidden ${muted}`}>
           {n.isAnnouncement && !unread && <span><NoteIcon name="megaphone" /> {announceText}</span>}
