@@ -764,6 +764,25 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     try { await svc.markNoteShareSeen(noteId, name, iso); } catch { /* 記録できなくても、表示は続ける */ }
   }, []);
 
+  /**
+   * ノートを「開いた」と記録する(自分のノートも、人のノートも)。「最近開いたノート」の並びに使う。
+   * 記録先は「NEW」「更新」の印と同じ(note_share_seen の「最後に開いた日時」)。開いた日時が新しくなるだけなので、印の動きは変わらない。
+   * 人ごとにデータベースへ覚えるので、席(端末)を移っても同じ並びになる
+   */
+  const markOpened = useCallback(async (noteId: string) => {
+    const name = viewerRef.current?.name;
+    if (!name || !shareSeenAvailableRef.current) return;
+    let at = Date.now();
+    const edited = Date.parse(notesRef.current.find(n => n.id === noteId)?.contentUpdatedAt ?? '');
+    if (Number.isFinite(edited)) at = Math.max(at, edited);
+    // 開き直すたびに書き込まないように、1分以内の記録があれば何もしない
+    const prev = Date.parse(shareSeenAtRef.current[noteId] ?? '');
+    if (Number.isFinite(prev) && at - prev < 60_000) return;
+    const iso = new Date(at).toISOString();
+    setShareSeenAt(p => ({ ...p, [noteId]: iso }));
+    try { await svc.markNoteShareSeen(noteId, name, iso); } catch { /* 記録できなくても、表示は続ける */ }
+  }, []);
+
   // ── 「あとで読む」(共有されたノートに自分で付ける印。解除するまで、まだ開いていないノートと同じ扱い) ──
   const [laterIdsRaw, setLaterIdsRaw] = useState<Set<string>>(new Set());
   /** 「あとで読む」を覚えるテーブルがあるか(SQL 未実行なら false。このときはボタンを出さない) */
@@ -941,7 +960,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
     editRequestsAvailable, pendingEditRequests, myEditRequestIds, requestEdit, dropEditRequest, setEditor,
     notes, folders, reads, loading, unavailable, error, saveState,
     myReadIds, myHiddenIds, unreadAnnouncements, readsLoaded,
-    newShares, newShareIds, editedShares, editedShareIds, newShareBadgeCount, markShareSeen,
+    newShares, newShareIds, editedShares, editedShareIds, newShareBadgeCount, markShareSeen, markOpened, openedAt: shareSeenAt, openedAvailable: shareSeenAvailable && shareSeenLoaded,
     laterIds, laterAvailable, setLater,
     reload: load, flushAll, clearError: () => setError(null),
     editNote, saveNote, addNote, removeNote, copyToMine, announce, unannounce, remindUnread, markRead, hideAnnouncement, unhideAnnouncement,

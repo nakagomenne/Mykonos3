@@ -23,12 +23,16 @@ import ConfirmationModal from './ConfirmationModal';
 import { XMarkIcon, PlusIcon, TrashIcon, ChevronLeftIcon, MagnifyingGlassIcon } from './icons';
 
 type View =
+  | { kind: 'recent' }
   | { kind: 'pinned' }
   | { kind: 'unsorted' }
   | { kind: 'mine' }
   | { kind: 'announce' }
   | { kind: 'shared' }
   | { kind: 'folder'; folderId: string };
+
+/** 「最近開いたノート」に並べる数 */
+const RECENT_MAX = 10;
 
 type MobileStep = 'folders' | 'list' | 'note';
 
@@ -706,6 +710,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewId]);
 
+  /** 「最近開いたノート」の一覧を見ているか(検索中は、検索結果なので違う) */
+  const isRecentView = view.kind === 'recent' && !search.trim();
   /** 絞り込み前の一覧(見ている場所 + 検索語) */
   const baseNotes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -714,6 +720,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       base = notes;
     } else {
       switch (view.kind) {
+        // 最近開いたノート: 自分のノートも人のノートも、開いた順に10件(並べ替えは visibleNotes で)
+        case 'recent': base = notes.filter(n => !!api.openedAt[n.id]).sort((a, b) => (api.openedAt[b.id] ?? '').localeCompare(api.openedAt[a.id] ?? '')).slice(0, RECENT_MAX); break;
         case 'pinned': base = myNotes.filter(n => n.pinned); break;
         case 'unsorted': base = myNotes.filter(isUnsorted); break;
         case 'mine': base = myNotes; break;
@@ -741,7 +749,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     }
     return base;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, myNotes, otherNotes, announceNotes, sharedNotes, myFolders, sharedFolders, folderIdSet, view, search, myHiddenIds, api.placements]);
+  }, [notes, myNotes, otherNotes, announceNotes, sharedNotes, myFolders, sharedFolders, folderIdSet, view, search, myHiddenIds, api.placements, api.openedAt]);
 
   // 絞り込みの選択肢(今の一覧に出てくる人だけ。件数つき)
   // タグは画面から外した(データは notes.tags に残してある。入力・表示・絞り込み・検索には使わない)
@@ -770,9 +778,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       : sortKey === 'title' ? (a.title || '').localeCompare(b.title || '', 'ja') || b.updatedAt.localeCompare(a.updatedAt)
       : sortKey === 'created' ? b.createdAt.localeCompare(a.createdAt)
       : b.updatedAt.localeCompare(a.updatedAt);
+    // 「最近開いたノート」は、いつも開いた順(ピン留めや並び順の設定は使わない)
+    if (isRecentView) return list;
     return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || byKey(a, b));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseNotes, activeOwner, sortKey, noteRank]);
+  }, [baseNotes, activeOwner, sortKey, noteRank, isRecentView]);
 
   // ── 並び替えモード(ドラッグで好きな順に並べる)。ノートとフォルダで、別々に入り切りする ──
   /** ノートの並び替えモード(一覧の上の「並び替え」) */
@@ -865,6 +875,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // 小さくたたんでいる間は、見ていないので記録しない(元に戻したときに記録する)
     if (selectedId && selectedIsNewShare && !minimized) void api.markShareSeen(selectedId);
   }, [selectedId, selectedIsNewShare, api.markShareSeen, minimized]);
+  // どのノートも、開いたら「最後に開いた日時」を記録する(「最近開いたノート」の並びに使う)
+  const selectedExists = !!selected;
+  useEffect(() => {
+    if (selectedId && selectedExists && !minimized) void api.markOpened(selectedId);
+  }, [selectedId, selectedExists, api.markOpened, minimized]);
   const isOwner = !!selected && selected.owner === me.name;
   /** 本文を編集できるか(オーナー、または共同編集がオンのノート) */
   const canEdit = !!selected && (isOwner || selected.allowEdit || selected.editors.includes(me.name));
@@ -917,7 +932,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setSettingsOpen(false);
     setDraftExtraOpen(false);
     setTagInput('');
-    if (view.kind === 'shared' || view.kind === 'announce') setView({ kind: 'mine' });
+    if (view.kind === 'shared' || view.kind === 'announce' || view.kind === 'recent') setView({ kind: 'mine' });
     setSelectedId(null);
     endEdit();
     foldPanes();
@@ -1049,7 +1064,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       // 新規ノートの書きかけ。編集していた元のノートが見つからないときも、新規ノートとして戻す
       setSelectedId(null);
       endEdit();
-      if (view.kind === 'shared' || view.kind === 'announce') setView({ kind: 'mine' });
+      if (view.kind === 'shared' || view.kind === 'announce' || view.kind === 'recent') setView({ kind: 'mine' });
       setDraft({
         title: b.draft.title,
         body: b.draft.body,
@@ -1247,6 +1262,27 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setStep('list');
   });
 
+  // ── Ctrl+S(Mac は ⌘S)で保存 ──
+  // 新規ノートを書いているとき・編集しているときだけ効く(それ以外では、ブラウザのふつうの動きのまま)
+  const saveKeyRef = useRef<() => void>(() => {});
+  saveKeyRef.current = () => {
+    if (busy) return;
+    if (draft) void handleSaveDraft();
+    else if (isEditing) void handleSaveEdit();
+  };
+  const saveKeyActive = (!!draft || isEditing) && !minimized;
+  useEffect(() => {
+    if (!saveKeyActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveKeyRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [saveKeyActive]);
+
   const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; newCount?: number; depth?: number; gearSpace?: number }> =
     ({ v, icon, label, count, badge, newCount, depth = 0, gearSpace = 0 }) => (
       <button
@@ -1389,6 +1425,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const viewTitle = (() => {
     if (search.trim()) return `検索結果「${search.trim()}」`;
     switch (view.kind) {
+      case 'recent': return <><NoteIcon name="clock" /> 最近開いたノート</>;
       case 'pinned': return <><NoteIcon name="star" /> ピン留め</>;
       case 'unsorted': return <><NoteIcon name="inbox" /> フォルダ未設定</>;
       case 'mine': return <><NoteIcon name="file-text" /> マイノート(すべて)</>;
@@ -2579,6 +2616,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   フォルダをドラッグして並べ替えられます。あなたの画面だけの並びです。
                 </div>
               </NoteAccordion>
+              {api.openedAvailable && <SideItem v={{ kind: 'recent' }} icon={<NoteIcon name="clock" />} label="最近開いたノート" />}
               <SideItem v={{ kind: 'mine' }} icon={<NoteIcon name="file-text" />} label="すべて" count={myNotes.length} newCount={myNotes.filter(n => api.editedShareIds.has(n.id)).length} />
               <SideItem v={{ kind: 'pinned' }} icon={<NoteIcon name="star" />} label="ピン留め" count={myNotes.filter(n => n.pinned).length} />
               <SideItem v={{ kind: 'unsorted' }} icon={<NoteIcon name="inbox" />} label="フォルダ未設定" count={myNotes.filter(isUnsorted).length} />
@@ -2725,6 +2763,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 ><NoteIcon name="check-square" /></button>
                 <button
                   data-reorder-toggle
+                  style={isRecentView ? { display: 'none' } : undefined}
                   onClick={() => { if (!reorderMode && selectMode) { setSelectMode(false); setPicked(new Set()); } toggleReorder(); }}
                   aria-pressed={reorderMode}
                   title={reorderMode ? 'ノートの並び替えを終わります' : '並び替え(ノートを、ドラッグして好きな順に並べ替えます。自分の画面だけの並びです)'}
@@ -2734,6 +2773,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 ><NoteIcon name="reorder" /></button>
                 <span
                   data-sort-button
+                  style={isRecentView ? { display: 'none' } : undefined}
                   title={`並び順: ${SORT_LABELS[sortKey]}(ピン留めしたノートは常に上に出ます)`}
                   className={`relative inline-flex items-center justify-center w-7 h-7 rounded-md border text-[15px] transition flex-shrink-0 ${border} ${muted} ${hoverRow} focus-within:ring-2 focus-within:ring-[#0193be]`}
                 >
@@ -2835,7 +2875,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <div className={`p-4 text-sm ${muted}`}>読み込み中…</div>
                 ) : visibleNotes.length === 0 ? (
                   draft ? null : <div className={`p-4 text-sm ${muted}`}>
-                    {activeOwner ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? 'アナウンスされているノートはありません。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
+                    {activeOwner ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'announce' ? 'アナウンスされているノートはありません。' : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
                   </div>
                 ) : visibleNotes.map(n => renderNoteRow(n))}
                 {/* 「アナウンス」を開いているときだけ、一覧の一番下に非表示にしたアナウンスを出す */}
