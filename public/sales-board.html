@@ -655,8 +655,9 @@ html.live #lv-band.unused{display:block;grid-column:1/-1;margin:0 0 .8em;overflo
 #lv-demo{position:fixed;left:.8em;bottom:.8em;z-index:30;display:flex;flex-wrap:wrap;gap:.4em;align-items:center;background:var(--card);
   border:1px dashed var(--brand);border-radius:.5em;padding:.5em .7em;box-shadow:0 6px 20px rgba(15,23,42,.18);font-size:.85em}
 #lv-demo b{color:var(--sub);margin-right:.3em}
-/* 今日をふり返る（早送りの再生）。LIVE の時だけ、右下にボタンを出す。再生中は下の中央に時計を出す */
-#lv-rp{position:fixed;right:.8em;bottom:.8em;z-index:31;font:inherit;font-weight:700;font-size:.8em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.35em 1em;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,.14)}
+/* 今日をふり返る（早送りの再生）。LIVE の時だけ、左上の日付のすぐ下にボタンを出す（LIVE の印・日付と同じ幅）。再生中は下の中央に時計を出す */
+#lv-rp{align-self:stretch;font:inherit;font-weight:700;font-size:.6em;line-height:1.5;letter-spacing:.06em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.05em .8em;cursor:pointer;white-space:nowrap}
+#lv-rp[hidden]{display:none}
 #lv-rp:hover{background:var(--brand);color:var(--card)}
 html:not(.live) #lv-rp,html.shot #lv-rp,html.shot #lv-rpc,html.lv-rping #lv-rp{display:none!important}
 #lv-rpc{position:fixed;left:50%;bottom:1em;transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:.9em;background:rgba(15,23,42,.9);color:#fff;border-radius:999px;padding:.45em .6em .45em 1.2em;box-shadow:0 8px 26px rgba(15,23,42,.35);font-weight:700}
@@ -706,7 +707,7 @@ html:not(.shot) .col{min-height:11em}</style>
 <body>
 <header>
     <h1 id="lv-nne">NNE<small>営業実績</small></h1>
-    <div class="lv-when"><span class="lv-mode" id="live" role="button" tabindex="0" aria-pressed="false" title="今のモード。押すと、LIVE と通常を切り替えます"><i></i><b class="on">LIVE</b><b class="off">通常</b></span><div class="meta" id="meta">読み込み中…</div></div>
+    <div class="lv-when"><span class="lv-mode" id="live" role="button" tabindex="0" aria-pressed="false" title="今のモード。押すと、LIVE と通常を切り替えます"><i></i><b class="on">LIVE</b><b class="off">通常</b></span><div class="meta" id="meta">読み込み中…</div><button type="button" id="lv-rp" hidden title="今日の出来事を、朝から早送りで見ます。達成や首位交代の時は、時計が止まって演出が流れます">▶ ふり返る</button></div>
     <div id="lv-flap" aria-live="polite"></div>
     <button type="button" class="shot-btn" id="shot" title="本日の画面の全体を1枚の画像にします（チャットワークへの共有用）">画像で保存</button>
     <button type="button" class="shot-btn" id="gyoren" title="本日の画面の画像を、チャットワークの業連のチャットへ送ります（パスワードが要ります）">業連</button>
@@ -717,7 +718,6 @@ html:not(.shot) .col{min-height:11em}</style>
     </div>
 </header>
 <div id="lv-toasts" aria-live="polite"></div>
-<button type="button" id="lv-rp" hidden title="今日の出来事を、朝から早送りで見ます。達成や首位交代の時は、時計が止まって演出が流れます">▶ 今日をふり返る</button>
 <div id="lv-rpc" hidden><small>REPLAY</small><span id="lv-rpt">--:--</span><span id="lv-rpb"><i></i></span><button type="button" id="lv-rpx">やめる</button></div>
 <div id="lv-demo" hidden><b>動きを試す（数字は保存されません）</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">月間達成（40件〜）</button><button type="button" id="lv-d6">月間達成（〜39件）</button><button type="button" id="lv-d4">当日コミット達成</button><button type="button" id="lv-d5">当日上方達成</button></div>
 <div class="wrap">
