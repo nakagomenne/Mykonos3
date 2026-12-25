@@ -7,7 +7,7 @@ import { TrashIcon, ShieldCheckIcon, StarIcon, CameraIcon, UserIcon, CloudArrowU
 import WorkHoursModal from './WorkHoursModal';
 import BulkTaskModal from './BulkTaskModal';
 import ConfirmationModal from './ConfirmationModal';
-import { ADMIN_USER_NAME, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD } from '../constants';
+import { ADMIN_USER_NAME, DEFAULT_INITIAL_PASSWORD, NAKAGOMI_INITIAL_PASSWORD, LIST_TYPE_RETIRED_FROM } from '../constants';
 import { processProfileImage } from '../utils/imageUtils';
 import { COMMIT_MAIN_MAX, COMMIT_SUB_MAX, COMMIT_SQL_FILE, DailyCommit, commitRevision, DailyTargets, TARGET_KEYS, TargetKey, DAILY_TARGET_MAX } from '../services/commitService';
 import { fetchBoardOrder, boardNameKey } from '../services/boardService';
@@ -699,7 +699,8 @@ const AdminMenu: React.FC<AdminMenuProps> = ({
             '依頼者': c.requester,
             '担当者': c.assignee,
             '回線前確担当': c.prechecker ?? '',
-            'リスト種別': c.listType,
+            // リスト種別は画面から無くした。それより後に作った案件には、意味のない決まった値が入っているので、空で出す
+            'リスト種別': (c.createdAt ?? '') >= LIST_TYPE_RETIRED_FROM ? '' : c.listType,
             'ランク': c.rank,
             '架電日時': c.dateTime,
             'ステータス': c.status,

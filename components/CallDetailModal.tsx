@@ -182,8 +182,6 @@ const CallDetailModal: React.FC<CallDetailModalProps> = ({
             {showAbsenceCount && callToRender.absenceCount != null && (
                 <div><strong className={`${mainColorClassLight} block`}>留守回数:</strong> <span className={mainColorClass}>{callToRender.absenceCount}回</span></div>
             )}
-            {/* リスト種別 */}
-            <div><strong className={`${mainColorClassLight} block`}>リスト種別:</strong> <span className={mainColorClass}>{callToRender.listType}</span></div>
             {/* 申込番号(入っているときだけ) */}
             {(callToRender.applicationNumber ?? '').trim() !== '' && (
                 <div data-call-detail-app><strong className={`${mainColorClassLight} block`}>申込番号:</strong> <span className={mainColorClass}>{callToRender.applicationNumber}</span></div>

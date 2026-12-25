@@ -270,14 +270,6 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
     return options;
   }, [effectiveIsPrecheckForRank, isElecOrder, isElecTheme, isApReturn, rank, call.rank]);
 
-  // listType に対応する商材キーを返す
-  const requiredProduct = useMemo((): string | null => {
-    if (!listType) return null;
-    if (listType === '回線') return '回線';
-    if (['MF', 'OK', 'NG'].includes(listType)) return '水';
-    if (listType === '保険') return '保険';
-    return null;
-  }, [listType]);
 
   // AP戻し・回線受注チェック時は担当者選択肢を拡張（回線前確 or 元の依頼者が含まれるよう）
   // 通常時はリスト種別の商材でフィルタリング
@@ -305,20 +297,9 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
       const base = members.filter(name => name !== ELEC_ASSIGNEE_NAME);
       return [ELEC_ASSIGNEE_NAME, ...base];
     }
-    // 商材フィルタリング
-    if (requiredProduct && users.length > 0) {
-      return members.filter(name => {
-        const user = users.find(u => u.name === name);
-        if (!user) return false;
-        const products = user.availableProducts ?? [];
-        // 回線の場合は回線前確権限のあるメンバーも含める
-        if (requiredProduct === '回線' && user.isLinePrechecker) return true;
-        if (products.length === 0) return false;
-        return products.includes(requiredProduct);
-      });
-    }
+    // リスト種別を無くしたので、商材では絞り込まない(全員を選べる)
     return [...members];
-  }, [members, users, isApReturn, isLineOrder, isElecOrder, call.assignee, call.requester, requiredProduct]);
+  }, [members, isApReturn, isLineOrder, isElecOrder, call.assignee, call.requester]);
 
   // 非稼働日フィルター：選択中の予定日が非稼働日のメンバーは担当者候補から除外する。
   // ただし、現在選択中の担当者は選択肢から消えて値が不正にならないよう残す。
@@ -605,14 +586,6 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
             />
           </div>
           <div>
-            <label htmlFor={`edit-listType-${call.id}`} className={`block text-xs font-medium ${mainColorClassLight} mb-1`}>リスト種別</label>
-            <select id={`edit-listType-${call.id}`} value={listType} onChange={(e) => setListType(e.target.value as ListType | '')} required={!!call.listType} className={selectClass}>
-              {/* もともと空の案件は、空のことが分かるように「未設定」を出す(出さないと、空なのに先頭の「回線」が選ばれているように見える) */}
-              {!call.listType && <option value="">未設定</option>}
-              {LIST_TYPE_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-            </select>
-          </div>
-          <div>
             <label htmlFor={`edit-requester-${call.id}`} className={`block text-xs font-medium ${mainColorClassLight} mb-1`}>依頼者</label>
             <select id={`edit-requester-${call.id}`} value={requester} onChange={(e) => setRequester(e.target.value)} required className={selectClass}
               disabled={isApReturn || isLineOrder}
@@ -645,7 +618,7 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
         )}
 
         {/* 回線受注: 電気タブ・前確タブ以外、かつ回線商材を持つ、かつ回線リスト種別の場合に表示 */}
-        {!isPrecheckTheme && !isElecTheme && currentUserHasLineProduct && listType === '回線' && (
+        {!isPrecheckTheme && !isElecTheme && currentUserHasLineProduct && (
           <div className={`border rounded-lg px-3 py-2.5 ${specialCheckBg}`}>
             <label className={`flex items-center gap-2 cursor-pointer select-none`}>
               <input

@@ -212,7 +212,6 @@ const CallList: React.FC<CallListProps> = ({
             <div className="w-28 flex-shrink-0 text-center">顧客ID</div>
             {(isPrecheckTheme || isElecTheme) && <div className="w-28 flex-shrink-0 text-center">申込番号</div>}
             <div className="w-24 flex-shrink-0 whitespace-nowrap text-center">日時</div>
-            {!isPrecheckTheme && !isElecTheme && <div className="w-12 flex-shrink-0 text-center">種別</div>}
             <div className="w-24 flex-shrink-0 text-center">ランク</div>
             <div className="w-16 flex-shrink-0 text-center">留守</div>
             {/* データ行の★アイコン(flex justify-center)と中央揃えの実装方式を完全一致させる。

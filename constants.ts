@@ -1,6 +1,14 @@
 import { ListType, Rank, CallStatus, User, AvailabilityStatus } from './types';
 
 export const LIST_TYPE_OPTIONS: ListType[] = ['回線', 'MF', 'OK', 'NG', '保険'];
+/**
+ * リスト種別は、画面から無くした(入力もしない・表示もしない)。
+ * ただ、データの上では「空 = 一括の全体タスク」という目印に使っているので、ふつうの案件には、この決まった値を入れておく
+ * (重複チェックが、全体タスクだけを対象から外せるように)
+ */
+export const DEFAULT_LIST_TYPE: ListType = '回線';
+/** この日より後に作った案件のリスト種別は、上の決まった値で、意味を持たない(Excel出力では空にする) */
+export const LIST_TYPE_RETIRED_FROM = '2026-12-26';
 
 // 回線前確専用ランク（通常ランクの選択肢からは除外される）
 export const PRECHECK_ONLY_RANK_OPTIONS: Rank[] = ['SB光前確', 'SB光後確', 'SB光本確', 'AIR前確', 'AIR後確', 'AIR本確', '賃ね前確', 'IMP依頼', '決済待ち', 'ET待ち', 'CB対応', 'キャンセル依頼'];

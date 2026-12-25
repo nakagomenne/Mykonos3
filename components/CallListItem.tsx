@@ -750,13 +750,6 @@ const CallListItem: React.FC<CallListItemProps> = ({ call, onUpdateCall, onCreat
              </button>
           </div>
 
-          {!isPrecheckTheme && !isElecTheme && (
-            <div className={`w-12 flex-shrink-0 truncate max-sm:order-3 max-sm:w-auto max-sm:pl-1 ${isCompleted ? 'line-through' : 'text-current/80'}`}>
-              <button onClick={(e) => handleEditClick(e, 'listType')} disabled={isFieldDisabled} className={`${editableFieldClasses} text-center`} title="種別を編集">
-                {call.listType}
-              </button>
-            </div>
-          )}
 
           <div className="w-24 flex-shrink-0 max-sm:order-3">
             <button

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { CallRequest, ListType, Rank, User } from '../types';
-import { RANK_OPTIONS, TIME_SLOTS, AVAILABILITY_STATUS_STYLES, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, LIST_TYPE_OPTIONS, PRECHECK_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, NON_PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, ELEC_ASSIGNEE_NAME, LINE_HONKAKU_RANKS } from '../constants';
+import { RANK_OPTIONS, TIME_SLOTS, AVAILABILITY_STATUS_STYLES, ALL_TIME_OPTIONS, PRECHECK_ALL_TIME_OPTIONS, TODAY_ONLY_TIME_OPTIONS, LIST_TYPE_OPTIONS, DEFAULT_LIST_TYPE, PRECHECK_RANK_OPTIONS, PRECHECKER_ASSIGNEE_NAME, NON_PRECHECK_RANK_OPTIONS, ELEC_RANK_OPTIONS, ELEC_ASSIGNEE_NAME, LINE_HONKAKU_RANKS } from '../constants';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons';
 import AlertModal from './AlertModal';
 import ConfirmationModal from './ConfirmationModal';
@@ -86,7 +86,9 @@ const CallRequestForm: React.FC<CallRequestFormProps> = ({ onAddCall, defaultAss
   const [customerId, setCustomerId] = useState('');
   const [assignee, setAssignee] = useState(prefilledAssignee || defaultAssignee || '');
   const [requesterOverride, setRequesterOverride] = useState<string | null>(prefilledRequester || null);
-  const [listType, setListType] = useState<ListType | ''>(isPrecheckMode ? '回線' : '');
+  // リスト種別は画面から無くした。保存するときは、いつも決まった値を入れる(constants.ts の DEFAULT_LIST_TYPE を参照)
+  const listType: ListType = DEFAULT_LIST_TYPE;
+  const setListType = (_next: ListType | ''): void => { /* 何もしない */ };
   const [rank, setRank] = useState<Rank | ''>('');
   
   const [date, setDate] = useState('');
@@ -271,16 +273,8 @@ const CallRequestForm: React.FC<CallRequestFormProps> = ({ onAddCall, defaultAss
   };
 
   // 担当者が選択中のリスト種別の商材に対応しているか（対応可能商材フィルター対象フォームのみ判定）
-  const isAssigneeProductMismatch = useMemo(() => {
-    if (!enableProductFiltering || isPrecheckMode || !assignee || !listType) return false;
-    const selectedUser = users.find(user => user.name === assignee);
-    if (!selectedUser) return false;
-    const requiredProduct = requiredProductForListType(listType);
-    if (!requiredProduct) return false;
-    // 回線は回線前確権限でも可とする
-    if (requiredProduct === '回線' && selectedUser.isLinePrechecker) return false;
-    return !(selectedUser.availableProducts ?? []).includes(requiredProduct);
-  }, [assignee, listType, users, enableProductFiltering, isPrecheckMode]);
+  // リスト種別を無くしたので、案件がどの商材かは分からない。商材ちがいの警告は出さない
+  const isAssigneeProductMismatch = false;
 
   useEffect(() => {
     if (enableProductFiltering && assignee && !defaultAssignee) {
@@ -702,20 +696,6 @@ const CallRequestForm: React.FC<CallRequestFormProps> = ({ onAddCall, defaultAss
               mainColorClassLight={mainColorClassLight}
               isDarkMode={isDarkMode}
             />
-        </div>
-        <div>
-          <label htmlFor="listType" className={`block text-sm font-medium ${mainColorClassLight} mb-1`}>リスト種別 <span className="text-red-500">*</span></label>
-          <select 
-            id="listType" 
-            value={listType} 
-            onChange={(e) => setListType(e.target.value as ListType)} 
-            required 
-            disabled={isPrecheckMode}
-            className={`w-full px-3 py-2 border ${darkFieldBorder} rounded-md shadow-sm ${mainRingClass} ${mainBorderClass} transition ${darkFieldBg} ${mainColorClass} ${darkFieldDisabled}`}
-          >
-            <option value="" disabled>--</option>
-            {filteredListTypeOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-          </select>
         </div>
         <div className="md:col-span-2">
           {/* 絵文字ピッカー */}
