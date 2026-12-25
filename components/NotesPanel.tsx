@@ -61,6 +61,15 @@ const RECENT_MAX = 10;
 
 type MobileStep = 'folders' | 'list' | 'note';
 
+/** 左の欄の1行(「最近開いたノート」・フォルダなど)に渡す値 */
+type SideItemProps = { v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; badgeAmber?: number; newCount?: number; kinds?: ShareKind[]; depth?: number; gearSpace?: number; onAgain?: () => void };
+/**
+ * 左の欄の1行。中身の描き方(impl)は NotesPanel から受け取る。
+ * 部品そのものを画面の外に置いておくことで、描き直しのたびにボタンが作り直されるのを防ぐ
+ * (作り直されると、押している最中のクリックが消える・押したときの色の変化が途切れる)
+ */
+const SideItem: React.FC<SideItemProps & { impl: (p: SideItemProps) => React.ReactElement }> = ({ impl, ...p }) => impl(p);
+
 type FolderDlg =
   | { mode: 'create'; parent: NoteFolder | null; common?: boolean; forDraft?: boolean }
   | { mode: 'edit'; folder: NoteFolder };
@@ -1615,8 +1624,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     return () => window.removeEventListener('keydown', onKey);
   }, [newKeyActive]);
 
-  const SideItem: React.FC<{ v: View; icon: React.ReactNode; label: React.ReactNode; count?: number; badge?: number; badgeAmber?: number; newCount?: number; kinds?: ShareKind[]; depth?: number; gearSpace?: number; onAgain?: () => void }> =
-    ({ v, icon, label, count, badge, badgeAmber, newCount, kinds, depth = 0, gearSpace = 0, onAgain }) => {
+  // 中身は毎回作り直すが、部品そのもの(SideItem)は画面の外で1つだけ用意してある。
+  // ここで部品を作ると、画面が描き直されるたびに左の欄のボタンが全部作り直されて、
+  // 押している最中に描き直しが入ると、そのクリックが無かったことになる(連打すると効かないことがあった)
+  const sideItemImpl = 
+    ({ v, icon, label, count, badge, badgeAmber, newCount, kinds, depth = 0, gearSpace = 0, onAgain }: SideItemProps): React.ReactElement => {
     // 印(NEW・更新・コメント): 件数のある種類だけ出す。2種類以上あるときは、名前が切れないように名前の下の段に並べる
     const shown = (kinds ?? []).filter(k => shareKindCounts[k] > 0);
     const chips = shown.map(k => (
@@ -1724,7 +1736,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           {...dragProps(depth === 0 ? 'folders:mine-top' : `folders:child:${f.parentId}`, f.id, moveFolder(depth === 0 ? mineTopFolders : childrenOf(f.parentId ?? '')))}
         >
           {dropLine(f.id)}
-          <SideItem
+          <SideItem impl={sideItemImpl}
             v={{ kind: 'folder', folderId: f.id }}
             icon={<NoteIcon name="folder" />}
             label={<>{f.name}{false && <VisibilityIcon visibility={f.visibility} />}{api.contributorsAvailable && f.contributors.length > 0 && <span data-folder-contrib-mark title="共同フォルダ(ほかの人も、ノートを入れられます)"> <NoteIcon name="users" /></span>}</>}
@@ -1764,7 +1776,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           : dragProps(f.isCommon && commonOrderOn ? `folders:common-child:${f.parentId}` : `folders:child:${f.parentId}`, f.id, moveFolder(sharedChildrenOf(f.parentId ?? ''), !!f.isCommon)))}
       >
         {dropLine(f.id)}
-        <SideItem
+        <SideItem impl={sideItemImpl}
           v={{ kind: 'folder', folderId: f.id }}
           icon={<NoteIcon name={depth === 0 ? 'folder-open' : 'folder'} />}
           label={f.isCommon ? f.name : contribIds.has(f.id) ? <>{f.name} <span data-folder-contrib-mark><NoteIcon name="users" /></span></> : f.name}
@@ -3010,12 +3022,12 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   フォルダをドラッグして並べ替えられます。あなたの画面だけの並びです。{commonOrderOn && (isAdminMe ? '共有フォルダの並びだけは、全員の画面に反映されます。' : '共有フォルダの並びは全員共通で、管理者だけが変えられます。')}
                 </div>
               </NoteAccordion>
-              {api.openedAvailable && <SideItem v={{ kind: 'recent' }} icon={<NoteIcon name="clock" />} label="最近開いたノート" />}
-              <SideItem v={{ kind: 'pinned' }} icon={<NoteIcon name="star" />} label="ピン留め" count={myNotes.filter(n => n.pinned).length} />
+              {api.openedAvailable && <SideItem impl={sideItemImpl} v={{ kind: 'recent' }} icon={<NoteIcon name="clock" />} label="最近開いたノート" />}
+              <SideItem impl={sideItemImpl} v={{ kind: 'pinned' }} icon={<NoteIcon name="star" />} label="ピン留め" count={myNotes.filter(n => n.pinned).length} />
               {/* 振り分け待ち: 行き先の無いノート(フォルダにも入っておらず、共有もしていない)があるときだけ出す */}
               {(waitingNotes.length > 0 || view.kind === 'waiting') && (
                 <span data-waiting title="フォルダにも入っておらず、共有もしていないノートです。フォルダに入れると、ここから消えます(0件になると、この項目も消えます)">
-                  <SideItem v={{ kind: 'waiting' }} icon={<NoteIcon name="inbox" />} label="振り分け待ち" badgeAmber={waitingNotes.length} />
+                  <SideItem impl={sideItemImpl} v={{ kind: 'waiting' }} icon={<NoteIcon name="inbox" />} label="振り分け待ち" badgeAmber={waitingNotes.length} />
                 </span>
               )}
               {/* 自分のフォルダと、マイノートに置くと選んだ共有フォルダ(見るだけ)。並び替えモードで、まとめて好きな順にできる */}
@@ -3035,14 +3047,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   ><NoteIcon name="settings" className="text-base" /></button>
                 )}
               </div>
-              <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
-              <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" kinds={['new', 'edited', 'comment']} />
+              <SideItem impl={sideItemImpl} v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
+              <SideItem impl={sideItemImpl} v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" kinds={['new', 'edited', 'comment']} />
               <span data-my-shared title="自分のノートのうち、ほかの人に共有している物が並びます(共有フォルダの中のノートは、共有フォルダで見られます)">
-                <SideItem v={{ kind: 'myShared' }} icon={<NoteIcon name="users" />} label="自分が共有したノート" count={mySharedNotes.length} newCount={mySharedNotes.filter(n => api.editedShareIds.has(n.id)).length} />
+                <SideItem impl={sideItemImpl} v={{ kind: 'myShared' }} icon={<NoteIcon name="users" />} label="自分が共有したノート" count={mySharedNotes.length} newCount={mySharedNotes.filter(n => api.editedShareIds.has(n.id)).length} />
               </span>
               {api.laterAvailable && (
                 <span data-team-pinned title="ほかの人のノートのうち、自分でピン留めした物が並びます(あとで読みたいノートに。外すまで件数に数えられます)">
-                  <SideItem v={{ kind: 'teamPinned' }} icon={<NoteIcon name="star" />} label="ピン留め" badgeAmber={api.laterIds.size} />
+                  <SideItem impl={sideItemImpl} v={{ kind: 'teamPinned' }} icon={<NoteIcon name="star" />} label="ピン留め" badgeAmber={api.laterIds.size} />
                 </span>
               )}
               {shownSharedFolders.map(f => renderSharedFolder(f, 0))}
