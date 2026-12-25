@@ -602,14 +602,14 @@
   [data-logo-spin="a"] .note-fold-spin360 { animation: mikonote-fold-360-a var(--mk-fold-dur, 0.6s) var(--mk-fold-ease, ease-in-out) var(--mk-fold-spin, 2.69s); }
   [data-logo-spin="b"] .note-fold-spin360 { animation: mikonote-fold-360-b var(--mk-fold-dur, 0.6s) var(--mk-fold-ease, ease-in-out) var(--mk-fold-spin, 2.69s); }
   /* ロゴを押したときの、いつもの軽い動き(すぐ始まって、0.5秒ほどで終わる。続けて押しても待たされない):
-       ・▶ が、押した瞬間に勢いよく回って、少し行きすぎてから収まる(たたむ・開くで向きが変わるときは1回転半、変わらないときは1回転)
+       ・▶ が、フォルダ欄・一覧のたたむ/開くの三角(.note-fold-arrow)と同じ速さ・同じ角度(半回転)で、前の向きから今の向きへ回る
        ・文字は消えない。光が左から右へさっと走る。最後に小さな星がまたたく
      前の「文字が消えて、1文字ずつ戻る」動きは、たまに出る「いつもと違うアニメーション」の1つ(.mikonote-logo-run)として残してある */
   @keyframes mikonote-arrow-quick {
     from { transform: rotate(var(--mk-quick-from, -360deg)); }
     to   { transform: rotate(var(--mk-rot, 0deg)); }
   }
-  .mikonote-logo-quick .mikonote-arrow-icon { transition: none; animation: mikonote-arrow-quick var(--mk-quick-dur, 0.45s) cubic-bezier(0.2, 0.9, 0.25, 1.12); }
+  .mikonote-logo-quick .mikonote-arrow-icon { transition: none; animation: mikonote-arrow-quick var(--mk-quick-dur, 0.35s) ease-out 0.2s backwards; }
   @keyframes mikonote-char-quick {
     0%, 100% { text-shadow: 0 0 0 rgba(255,255,255,0); }
     40%      { text-shadow: 0 0 3px #ffffff, 0 0 8px rgba(255,255,255,0.9); }
@@ -619,8 +619,8 @@
     0%, 100% { filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
     45%      { filter: drop-shadow(0 0 3px #ffffff) drop-shadow(0 0 6px rgba(255,255,255,0.85)); }
   }
-  .mikonote-logo-quick .mikonote-arrow { animation: mikonote-arrow-quick-glow var(--mk-quick-dur, 0.45s) ease-out both; }
-  .mikonote-sparkle.mikonote-sparkle-quick { animation: mikonote-sparkle 0.36s ease-out 0.2s both; }
+  .mikonote-logo-quick .mikonote-arrow { animation: mikonote-arrow-quick-glow var(--mk-quick-dur, 0.35s) ease-out 0.2s both; }
+  .mikonote-sparkle.mikonote-sparkle-quick { animation: mikonote-sparkle 0.36s ease-out 0.3s both; }
   /* 「いつもと違うアニメーション」の最後: ロゴの ▶ が3回転(1080度)して、いまの向きに戻る */
   @keyframes mikonote-arrow-spin3 {
     from { transform: rotate(var(--mk-rot, 0deg)); }

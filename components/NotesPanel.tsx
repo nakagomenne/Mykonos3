@@ -416,8 +416,8 @@ function markLogoIntroPlayedToday(): void {
   try { window.localStorage.setItem(LOGO_INTRO_DATE_KEY, todayKey()); } catch { /* 覚えられなくても、動きは続ける */ }
 }
 
-/** ロゴを押したときの、いつもの軽い動きの長さ(秒)。▶ が回りきるまで */
-const LOGO_QUICK_SPIN = 0.45;
+/** ロゴを押したときの、いつもの軽い動きで ▶ が回る長さ(秒)。フォルダ欄・一覧のたたむ/開くの三角(.note-fold-arrow)と同じ */
+const LOGO_QUICK_SPIN = 0.35;
 /** いつもの軽い動きで、光がとなりの文字へ移るまでの間隔(秒) */
 const LOGO_QUICK_STEP = 0.025;
 
@@ -485,7 +485,7 @@ const MikonoteLogo: React.FC<{ turns?: number; playIntro?: boolean; onPlay?: (sp
       onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(); } }}
       className={`mikonote-logo font-bodoni font-bold text-xl sm:text-2xl md:text-3xl leading-none tracking-wide whitespace-nowrap ${rare ? '' : intro ? 'mikonote-logo-intro' : fresh ? '' : classic ? 'mikonote-logo-run' : 'mikonote-logo-quick'}`}
       data-logo-mode={rare ?? (fresh ? (intro ? 'intro' : 'still') : classic ? 'classic' : 'quick')}
-      style={{ ['--mk-sparkle' as any]: `${(LOGO_SPARKLE_AT - shift).toFixed(2)}s`, ['--mk-rot' as any]: `${turns * 180}deg`, ['--mk-quick-from' as any]: `${turns * 180 - (turns !== turnsAtPlay.current ? 540 : 360)}deg`, ['--mk-quick-dur' as any]: `${LOGO_QUICK_SPIN}s`, ...(rare ? { ['--mk-spin3' as any]: `${rareEndAt.toFixed(2)}s` } : {}) }}
+      style={{ ['--mk-sparkle' as any]: `${(LOGO_SPARKLE_AT - shift).toFixed(2)}s`, ['--mk-rot' as any]: `${turns * 180}deg`, ['--mk-quick-from' as any]: `${turns !== turnsAtPlay.current ? turnsAtPlay.current * 180 : turns * 180 - 180}deg`, ['--mk-quick-dur' as any]: `${LOGO_QUICK_SPIN}s`, ...(rare ? { ['--mk-spin3' as any]: `${rareEndAt.toFixed(2)}s` } : {}) }}
     >
       {MIKONOTE_LOGO.split('').map((ch, i) => (
         <span key={i} aria-hidden="true" data-logo-rare={rare ?? undefined} className={charClass('mikonote-char')} style={{ ['--mk-delay' as any]: `${(showStart + order[i] * LOGO_SHOW_STEP).toFixed(2)}s`, ['--mk-glint' as any]: `${(shineAt + i * LOGO_GLINT_STEP).toFixed(2)}s`, ['--mk-qd' as any]: `${(i * LOGO_QUICK_STEP).toFixed(3)}s`, ...(rare ? rareCharStyle(i, count) : {}) }}>{ch}</span>
@@ -2868,7 +2868,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               aria-label="戻る"
             ><ChevronLeftIcon className="w-5 h-5" /></button>
           )}
-          <MikonoteLogo turns={(foldersFolded ? 1 : 0) + (listFolded ? 1 : 0)} playIntro={playLogoIntro} onPlay={(spinAt, big, quick) => { stepFoldByLogo(); playLogoSpin(spinAt, big, quick); }} />
+          <MikonoteLogo turns={(foldersFolded ? 1 : 0) + (listFolded ? 1 : 0)} playIntro={playLogoIntro} onPlay={(spinAt, big, quick) => { stepFoldByLogo(); /* 軽い動きのときは、たたむ/開くの三角は自分の半回転だけ(追加の1回転はさせない) */ if (!quick) playLogoSpin(spinAt, big); }} />
           {/* 右寄せ: 検索・新規ノート・保存状態・ヘルプ・閉じる */}
           <div className="flex-1 min-w-0 flex items-center justify-end gap-2 md:gap-3">
             <div className="relative min-w-0 flex-1 sm:flex-none sm:w-[270px]">
