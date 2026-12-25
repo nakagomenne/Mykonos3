@@ -34,8 +34,10 @@ const SHARE_KIND_STYLE: Record<ShareKind, { label: string; cls: string; what: st
 type View =
   | { kind: 'recent' }
   | { kind: 'pinned' }
-  | { kind: 'unsorted' }
-  | { kind: 'mine' }
+  /** 振り分け待ち: 自分のノートのうち、フォルダにも入っておらず、共有もしていない物(あるときだけ出す) */
+  | { kind: 'waiting' }
+  /** チームノートの「自分が共有したノート」 */
+  | { kind: 'myShared' }
   | { kind: 'announce' }
   | { kind: 'shared' }
   /** チームノートの「ピン留め」: ほかの人のノートのうち、自分でピン留めした物(あとで読む物) */
@@ -48,7 +50,7 @@ const RECENT_MAX = 10;
 type MobileStep = 'folders' | 'list' | 'note';
 
 type FolderDlg =
-  | { mode: 'create'; parent: NoteFolder | null; common?: boolean }
+  | { mode: 'create'; parent: NoteFolder | null; common?: boolean; forDraft?: boolean }
   | { mode: 'edit'; folder: NoteFolder };
 
 /** 「新規ノート」で開く未保存の下書き(「保存」を押すまでDBには作られない) */
@@ -479,7 +481,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [view, setView] = useState<View>(() => {
     const target = initialNoteId ? notes.find(n => n.id === initialNoteId) : undefined;
     if (target && target.owner !== me.name) return { kind: 'shared' };
-    return unreadAnnouncements.length > 0 && !target ? { kind: 'announce' } : { kind: 'mine' };
+    if (target) {
+      if (target.folderId && folders.some(f => f.id === target.folderId)) return { kind: 'folder', folderId: target.folderId };
+      return target.visibility !== 'private' ? { kind: 'myShared' } : { kind: 'waiting' };
+    }
+    return unreadAnnouncements.length > 0 ? { kind: 'announce' } : (api.openedAvailable ? { kind: 'recent' } : { kind: 'pinned' });
   });
   const [selectedId, setSelectedId] = useState<string | null>(initialNoteId);
   const [step, setStep] = useState<MobileStep>(initialNoteId ? 'note' : 'list');
@@ -636,7 +642,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     foldPanes();
     setSelectedId(initialNoteId);
     setSearch('');
-    setView(t.owner === me.name ? { kind: 'mine' } : { kind: 'shared' });
+    setView(t.owner === me.name ? viewForOwn(t) : { kind: 'shared' });
     setStep('note');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialNoteId]);
@@ -762,9 +768,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (id && myFolderIds.has(id)) return id;
     return n.folderId && myFolderIds.has(n.folderId) ? n.folderId : null;
   };
-  /** 自分のノートが、どのフォルダにも入っていないか(入れていた共同フォルダが見えなくなったときも、入っていない扱い) */
+  /** 今見えているフォルダ(入れていた共同フォルダが見えなくなったノートは、どのフォルダにも入っていない扱い) */
   const folderIdSet = useMemo(() => new Set(folders.map(f => f.id)), [folders]);
-  const isUnsorted = (n: Note) => !n.folderId || !folderIdSet.has(n.folderId);
+  /** 振り分け待ち: フォルダにも入っておらず、共有もしていない、自分のノート */
+  const waitingNotes = useMemo(() => myNotes.filter(n => n.visibility === 'private' && (!n.folderId || !folderIdSet.has(n.folderId))), [myNotes, folderIdSet]);
+  /** 自分が共有したノート(共有フォルダの中の物は、共有フォルダで見られるので入れない) */
+  const mySharedNotes = useMemo(() => myNotes.filter(n => n.visibility !== 'private' && !(n.folderId && folders.some(f => f.id === n.folderId && f.isCommon))), [myNotes, folders]);
+  /** マイノートの入口(見ていた場所が無くなったときなどに戻る先) */
+  const homeView = (): View => (api.openedAvailable ? { kind: 'recent' } : { kind: 'pinned' });
+  /** 自分のノートが並んでいる場所(フォルダ → 自分が共有したノート → 振り分け待ち の順で探す) */
+  const viewForOwn = (n: { folderId: string | null; visibility: NoteVisibility }): View => (
+    n.folderId && folderIdSet.has(n.folderId) ? { kind: 'folder', folderId: n.folderId }
+      : n.visibility !== 'private' ? { kind: 'myShared' } : { kind: 'waiting' }
+  );
   const otherNotes = useMemo(() => notes.filter(n => n.owner !== me.name), [notes, me.name]);
   /**
    * 「シェアノート」(アナウンス・共有されたノート)に、自分が作ったノートも出すか。
@@ -870,8 +886,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         // 最近開いたノート: 自分のノートも人のノートも、開いた順に10件(並べ替えは visibleNotes で)
         case 'recent': base = notes.filter(n => !!api.openedAt[n.id]).sort((a, b) => (api.openedAt[b.id] ?? '').localeCompare(api.openedAt[a.id] ?? '')).slice(0, RECENT_MAX); break;
         case 'pinned': base = myNotes.filter(n => n.pinned); break;
-        case 'unsorted': base = myNotes.filter(isUnsorted); break;
-        case 'mine': base = myNotes; break;
+        case 'waiting': base = waitingNotes; break;
+        case 'myShared': base = mySharedNotes; break;
         case 'announce': base = announceNotes; break;
         case 'shared': base = sharedNotes; break;
         case 'teamPinned': base = notes.filter(n => api.laterIds.has(n.id)); break;
@@ -1099,9 +1115,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const hasOpenNote = !!selected || !!draft;
   useEffect(() => { if (!hasOpenNote) setFoldersCollapsed(false); }, [hasOpenNote]);
   const currentFolder = view.kind === 'folder' ? folders.find(f => f.id === view.folderId) ?? null : null;
-  // 見ていたフォルダが無くなった(削除された・共有が取り消された)ら、「すべて」に戻す
+  // 見ていたフォルダが無くなった(削除された・共有が取り消された)ら、マイノートの入口に戻す
   const viewFolderGone = view.kind === 'folder' && !loading && !currentFolder;
-  useEffect(() => { if (viewFolderGone) setView({ kind: 'mine' }); }, [viewFolderGone]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (viewFolderGone) setView(homeView()); }, [viewFolderGone]);
+  // 「振り分け待ち」が空になったら(全部振り分けた)、項目ごと消えるので、マイノートの入口に戻す
+  const waitingEmptied = view.kind === 'waiting' && !loading && waitingNotes.length === 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (waitingEmptied) setView(homeView()); }, [waitingEmptied]);
 
   // 選択中のノートが消えた(削除・非公開化など)ら選択解除
   useEffect(() => {
@@ -1130,7 +1151,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setSettingsOpen(false);
     setDraftExtraOpen(false);
     setTagInput('');
-    if (view.kind === 'shared' || view.kind === 'teamPinned' || view.kind === 'announce' || view.kind === 'recent') setView({ kind: 'mine' });
+    if (view.kind === 'shared' || view.kind === 'teamPinned' || view.kind === 'announce' || view.kind === 'myShared' || view.kind === 'waiting') setView(homeView());
     setSelectedId(null);
     endEdit();
     foldPanes();
@@ -1158,6 +1179,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     }
     if (draft.expiresOn && draft.expiresOn < todayJst()) {
       throw new Error('自動で削除する日は、今日以降の日付を選んでください');
+    }
+    // 行き先の無いノートは作らない: フォルダに入れるか、共有する(公開範囲を「非公開」以外にする)かのどちらかが要る
+    if (!draft.folderId && draft.visibility === 'private') {
+      throw new Error('入れるフォルダを選ぶか、公開範囲を「非公開」以外にしてから保存してください');
     }
     if (draft.announce) {
       if (draft.visibility === 'private') {
@@ -1203,6 +1228,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setTagInput('');
     setSearch('');
     endEdit();
+    // 作ったノートが並んでいる場所(入れたフォルダ・自分が共有したノート)を開く
+    setView(viewForOwn(note));
     setSelectedId(note.id);
     setStep('note');
     // 共有フォルダに作った: アナウンスを選んでいなければ、出すかどうかを聞く(管理者)
@@ -1268,7 +1295,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const target = b.kind === 'edit' ? notes.find(n => n.id === b.draft.id && (n.owner === me.name || n.allowEdit || n.editors.includes(me.name))) : undefined;
     if (b.kind === 'edit' && target) {
       setDraft(null);
-      setView({ kind: 'mine' });
+      setView(viewForOwn(target));
       setSelectedId(target.id);
       setEditingId(target.id);
       setEditDraft({ ...b.draft, folderId: folderOk(b.draft.folderId) });
@@ -1276,7 +1303,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       // 新規ノートの書きかけ。編集していた元のノートが見つからないときも、新規ノートとして戻す
       setSelectedId(null);
       endEdit();
-      if (view.kind === 'shared' || view.kind === 'teamPinned' || view.kind === 'announce' || view.kind === 'recent') setView({ kind: 'mine' });
+      if (view.kind === 'shared' || view.kind === 'teamPinned' || view.kind === 'announce' || view.kind === 'myShared' || view.kind === 'waiting') setView(homeView());
       setDraft({
         title: b.draft.title,
         body: b.draft.body,
@@ -1310,7 +1337,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const handleCopy = () => selected && run(async () => {
     const created = await api.copyToMine(selected);
     setSearch('');
-    setView({ kind: 'unsorted' });
+    setView(viewForOwn(created));
     setSelectedId(created.id);
     beginEdit(created);
     foldPanes();
@@ -1328,9 +1355,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // 編集中のノートも移したときは、書きかけの側のフォルダもそろえる(あとの「保存」で元に戻らないように)
     setEditDraft(cur => (cur && targets.some(n => n.id === cur.id) ? { ...cur, folderId } : cur));
     setPicked(new Set());
-    const name = folderId ? (folders.find(f => f.id === folderId)?.name ?? 'フォルダ') : 'フォルダなし';
     if (failed > 0) throw new Error(`${targets.length - failed}件を移動しました。${failed}件は移動できませんでした(もう一度お試しください)`);
-    setBulkMsg(`${list.length}件を「${name}」に移動しました`);
+    setBulkMsg(folderId ? `${list.length}件を「${folders.find(f => f.id === folderId)?.name ?? 'フォルダ'}」に移動しました` : `${list.length}件をフォルダから出しました`);
   });
 
   /** 選んだノートをまとめて削除する */
@@ -1357,7 +1383,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     const id = deleteFolderTarget.id;
     await api.removeFolder(id);
     setDeleteFolderTarget(null);
-    if (view.kind === 'folder' && (view.folderId === id || deleteFolderTarget.id === id)) setView({ kind: 'mine' });
+    if (view.kind === 'folder' && (view.folderId === id || deleteFolderTarget.id === id)) setView(homeView());
   });
 
   const handleAnnounce = () => announceTarget && run(async () => {
@@ -1731,8 +1757,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     switch (view.kind) {
       case 'recent': return <><NoteIcon name="clock" /> 最近開いたノート</>;
       case 'pinned': return <><NoteIcon name="star" /> ピン留め</>;
-      case 'unsorted': return <><NoteIcon name="inbox" /> フォルダ未設定</>;
-      case 'mine': return <><NoteIcon name="file-text" /> マイノート(すべて)</>;
+      case 'waiting': return <><NoteIcon name="inbox" /> 振り分け待ち</>;
+      case 'myShared': return <><NoteIcon name="users" /> 自分が共有したノート</>;
       case 'announce': return <><NoteIcon name="megaphone" /> アナウンス</>;
       case 'shared': return <><NoteIcon name="globe" /> 共有されたノート</>;
       case 'teamPinned': return <><NoteIcon name="star" /> ピン留め(チームノート)</>;
@@ -1950,10 +1976,16 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               <span className={`text-xs ${muted}`}>フォルダ</span>
               <select
                 value={dr.folderId ?? ''}
-                onChange={e => { const id = e.target.value || null; if (!askContribPut('draft', id, dr)) patch({ folderId: id }); }}
-                className={inputCls}
+                data-draft-folder
+                onChange={e => {
+                  // 「＋ 新しいフォルダを作る…」: 作ったフォルダが、そのまま選ばれる
+                  if (e.target.value === '__new__') { setFolderDlg({ mode: 'create', parent: null, forDraft: true }); return; }
+                  const id = e.target.value || null; if (!askContribPut('draft', id, dr)) patch({ folderId: id });
+                }}
+                className={`${inputCls} ${!dr.folderId && dr.visibility === 'private' ? '!border-amber-500' : ''}`}
               >
-                <option value="">未設定</option>
+                <option value="">{dr.visibility === 'private' ? '選んでください' : '入れない'}</option>
+                <option value="__new__">＋ 新しいフォルダを作る…</option>
                 {flatFolders.map(({ folder, depth }) => (
                   <option key={folder.id} value={folder.id}>{depth ? '　└ ' : ''}{folder.name}</option>
                 ))}
@@ -1986,6 +2018,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               <AccordionArrow open={extraOpen} />
             </button>
           </div>
+          {!dr.folderId && dr.visibility === 'private' && (
+            <div data-draft-place-hint className={`text-xs ${d ? 'text-amber-300' : 'text-amber-700'}`}>
+              保存するには、入れる<b>フォルダ</b>を選ぶか、<b>公開範囲</b>を「非公開」以外にします(どちらかで保存できます)。
+            </div>
+          )}
 
           <NoteAccordion open={settingsOpen} gap={12}>
             <div className={`rounded-lg border ${border} ${surface2} p-3 space-y-2`}>
@@ -2621,7 +2658,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   data-note-eject
                   disabled={busy}
                   onClick={() => { void run(() => api.ejectNote(n.id)); }}
-                  title="このノートを、フォルダから外します(ノートは消えません。作った人の「フォルダ未設定」に戻ります)"
+                  title="このノートを、フォルダから外します(ノートは消えません。共有しているノートは作った人の「自分が共有したノート」に、非公開のノートは「振り分け待ち」に入ります)"
                   className={`${vbtn} ${vbtnIdle} disabled:opacity-50`}
                 ><NoteIcon name="folder" /> フォルダから外す</button>
               )}
@@ -2903,7 +2940,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 foldersFolded ? 'md:w-0 md:invisible' : `md:w-56 lg:w-60 border-r ${border}`}`}
             >
              <div className="flex flex-col flex-1 min-h-0 w-full md:w-56 lg:w-60 overflow-y-auto p-2 gap-0.5">
-              {/* マイノート: すべて・ピン留め・フォルダ未設定と、自分のフォルダ */}
+              {/* マイノート: 最近開いたノート・ピン留め・(あるときだけ)振り分け待ちと、自分のフォルダ */}
               <div data-side-section="mine" className={`pl-2 pb-0.5 text-[11px] font-bold tracking-wide ${muted} flex items-center gap-0.5`}>
                 <span className="flex-1">マイノート</span>
                 <button
@@ -2935,9 +2972,13 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 </div>
               </NoteAccordion>
               {api.openedAvailable && <SideItem v={{ kind: 'recent' }} icon={<NoteIcon name="clock" />} label="最近開いたノート" />}
-              <SideItem v={{ kind: 'mine' }} icon={<NoteIcon name="file-text" />} label="すべて" count={myNotes.length} newCount={myNotes.filter(n => api.editedShareIds.has(n.id)).length} />
               <SideItem v={{ kind: 'pinned' }} icon={<NoteIcon name="star" />} label="ピン留め" count={myNotes.filter(n => n.pinned).length} />
-              <SideItem v={{ kind: 'unsorted' }} icon={<NoteIcon name="inbox" />} label="フォルダ未設定" count={myNotes.filter(isUnsorted).length} />
+              {/* 振り分け待ち: 行き先の無いノート(フォルダにも入っておらず、共有もしていない)があるときだけ出す */}
+              {(waitingNotes.length > 0 || view.kind === 'waiting') && (
+                <span data-waiting title="フォルダにも入っておらず、共有もしていないノートです。フォルダに入れると、ここから消えます(0件になると、この項目も消えます)">
+                  <SideItem v={{ kind: 'waiting' }} icon={<NoteIcon name="inbox" />} label="振り分け待ち" badgeAmber={waitingNotes.length} />
+                </span>
+              )}
               {/* 自分のフォルダと、マイノートに置くと選んだ共有フォルダ(見るだけ)。並び替えモードで、まとめて好きな順にできる */}
               {mineTopFolders.map(f => (f.owner === me.name ? renderFolder(f, 0) : renderSharedFolder(f, 0)))}
 
@@ -2957,6 +2998,9 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               </div>
               <SideItem v={{ kind: 'announce' }} icon={<NoteIcon name="megaphone" />} label="アナウンス" badge={unreadAnnouncements.length} count={announceNotes.length} />
               <SideItem v={{ kind: 'shared' }} icon={<NoteIcon name="globe" />} label="共有されたノート" kinds={['new', 'edited', 'comment']} />
+              <span data-my-shared title="自分のノートのうち、ほかの人に共有している物が並びます(共有フォルダの中のノートは、共有フォルダで見られます)">
+                <SideItem v={{ kind: 'myShared' }} icon={<NoteIcon name="users" />} label="自分が共有したノート" count={mySharedNotes.length} newCount={mySharedNotes.filter(n => api.editedShareIds.has(n.id)).length} />
+              </span>
               {api.laterAvailable && (
                 <span data-team-pinned title="ほかの人のノートのうち、自分でピン留めした物が並びます(あとで読みたいノートに。外すまで件数に数えられます)">
                   <SideItem v={{ kind: 'teamPinned' }} icon={<NoteIcon name="star" />} label="ピン留め" badgeAmber={api.laterIds.size} />
@@ -3159,7 +3203,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                         className={`${inputCls} !w-auto !py-1 !text-xs max-w-[11rem] disabled:opacity-40`}
                       >
                         <option value="">{picked.size}件をフォルダへ移動…</option>
-                        <option value="__none__">フォルダなし</option>
+                        <option value="__none__">フォルダから出す</option>
                         {flatFolders.map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{depth > 0 ? '　└ ' : ''}{folder.name}</option>)}
                       </select>
                       <button
@@ -3276,7 +3320,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                   <div className={`p-4 text-sm ${muted}`}>読み込み中…</div>
                 ) : visibleNotes.length === 0 ? (
                   draft ? null : <div className={`p-4 text-sm ${muted}`}>
-                    {activeOwner || activeKind ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'teamPinned' ? 'ピン留めしたノートはありません。ほかの人のノートを開いて、タイトルの右の ☆ を押すと、ここに並びます。' : view.kind === 'announce' ? (annQuery.trim() || annOwner ? '一致するアナウンスがありません。' : annTab === 'unread' ? 'まだ確認していないアナウンスはありません。' : annTab === 'done' ? '確認済みのアナウンスはありません。' : '自分が出したアナウンスはありません。') : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
+                    {activeOwner || activeKind ? '絞り込みに一致するノートがありません。' : search.trim() ? '一致するノートがありません。' : view.kind === 'teamPinned' ? 'ピン留めしたノートはありません。ほかの人のノートを開いて、タイトルの右の ☆ を押すと、ここに並びます。' : view.kind === 'announce' ? (annQuery.trim() || annOwner ? '一致するアナウンスがありません。' : annTab === 'unread' ? 'まだ確認していないアナウンスはありません。' : annTab === 'done' ? '確認済みのアナウンスはありません。' : '自分が出したアナウンスはありません。') : view.kind === 'recent' ? 'ノートを開くと、ここに開いた順で並びます。' : view.kind === 'myShared' ? '共有しているノートはありません。ノートの公開範囲を「全員」や「特定メンバー」にすると、ここに並びます。' : view.kind === 'waiting' ? '振り分け待ちのノートはありません。' : 'ノートがありません。「＋ 新規ノート」で作成できます。'}
                   </div>
                 ) : !isAnnounceView ? visibleNotes.map(n => renderNoteRow(n)) : (() => {
                   // 出した日でまとめる: 今日 / 今週 / 今月 / それ以前
@@ -3467,6 +3511,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               const f = folderDlg.common || folderDlg.parent?.isCommon
                 ? await api.addFolder({ name, parentId: folderDlg.parent?.id ?? null, isCommon: true })
                 : await api.addFolder({ name, parentId: folderDlg.parent?.id ?? null });
+              // 新規ノートの作成画面から作ったフォルダは、そのノートの行き先にする(画面は動かさない)
+              if (folderDlg.forDraft) { setDraft(cur => (cur ? { ...cur, folderId: f.id } : cur)); return; }
               setView({ kind: 'folder', folderId: f.id });
               setSearch('');
             } else {
