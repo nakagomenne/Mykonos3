@@ -1976,7 +1976,7 @@ html:not(.shot) .col{min-height:11em}</style>
     $('lv-rp').addEventListener('click', lvRpStart);
     $('lv-rpx').addEventListener('click', lvRpEnd);
     $('lv-rp1').addEventListener('click', lvRpDoneToday);
-    $('lv-rp1').hidden = !(DEMO_ON || /-git-/.test(location.hostname));
+    $('lv-rp1').hidden = !(DEMO_ON || /-git-|-projects\.vercel\.app$/.test(location.hostname));
     $('wb').addEventListener('click', lvHdHit);
     $('wb').addEventListener('keydown', lvHdHit);
     if (nneAuto) want = false;   // 自動の業連の画像は、いつも通常モード
