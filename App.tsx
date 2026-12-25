@@ -254,6 +254,8 @@ const App: React.FC = () => {
   const [isWorkHoursModalOpen, setIsWorkHoursModalOpen] = useState(false);
   const [scheduleViewingUser, setScheduleViewingUser] = useState<User | null>(null);
   const [isScheduleViewReadOnly, setIsScheduleViewReadOnly] = useState(false);
+  /** 編集で、担当者の非稼働日に案件を動かそうとしたときの確認 */
+  const [pendingNonWorkingUpdate, setPendingNonWorkingUpdate] = useState<{ id: string; data: Partial<Omit<CallRequest, 'id'>>; assignee: string; date: string; noTimeConfirmed?: boolean; onApplied?: () => void } | null>(null);
   const [pendingNonWorkingDayConfirmation, setPendingNonWorkingDayConfirmation] = useState<Omit<CallRequest, 'id' | 'status' | 'createdAt'> | null>(null);
   /**
    * 自分以外のメンバーの案件を「時設なし」「待機中」にしようとしたときの確認。
@@ -2142,13 +2144,33 @@ const App: React.FC = () => {
       const created = await handleAddCall(pending.data, { noTimeConfirmed: true });
       if (created) setFormResetCounter(c => c + 1);
     } else {
-      await handleUpdateCall(pending.id, pending.data, { noTimeConfirmed: true, onApplied: pending.onApplied });
+      // 非稼働日の確認は、この確認より先に済んでいる
+      await handleUpdateCall(pending.id, pending.data, { noTimeConfirmed: true, nonWorkingConfirmed: true, onApplied: pending.onApplied });
     }
   };
+  /** 編集の「非稼働日の確認」で OK を押したとき */
+  const handleConfirmNonWorkingUpdate = async () => {
+    const pending = pendingNonWorkingUpdate;
+    if (!pending) return;
+    setPendingNonWorkingUpdate(null);
+    await handleUpdateCall(pending.id, pending.data, { nonWorkingConfirmed: true, noTimeConfirmed: pending.noTimeConfirmed, onApplied: pending.onApplied });
+  };
 
-  const handleUpdateCall = async (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts: { noTimeConfirmed?: boolean; onApplied?: () => void } = {}) => {
+  const handleUpdateCall = async (id: string, updatedData: Partial<Omit<CallRequest, 'id'>>, opts: { noTimeConfirmed?: boolean; nonWorkingConfirmed?: boolean; onApplied?: () => void } = {}) => {
     const currentCall = calls.find(c => c.id === id);
     if (!currentCall) return;
+    // 担当者か日付を変えて、その担当者の非稼働日に入るときは、先に確かめる(止めはしない)
+    if (!opts.nonWorkingConfirmed) {
+      const nextAssignee = updatedData.assignee ?? currentCall.assignee;
+      const nextDate = String(updatedData.dateTime ?? currentCall.dateTime ?? '').split('T')[0];
+      const prevDate = String(currentCall.dateTime ?? '').split('T')[0];
+      const moved = nextAssignee !== currentCall.assignee || nextDate !== prevDate;
+      const assigneeUser = users.find(u => u.name === nextAssignee);
+      if (moved && nextDate && (assigneeUser?.nonWorkingDays || []).includes(nextDate)) {
+        setPendingNonWorkingUpdate({ id, data: updatedData, assignee: nextAssignee, date: nextDate, noTimeConfirmed: opts.noTimeConfirmed, onApplied: opts.onApplied });
+        return;
+      }
+    }
     // 自分以外のメンバーの案件を、新しく「時設なし」「待機中」にしようとしたら、先に確かめる。
     // もともとそうだった案件の、備考などの中身を編集しようとしたときも確かめる(already)
     // (完了にする・留守を数える・対応者やインポートのチェック・絵文字は「編集」ではないので、確かめない)
@@ -5838,6 +5860,24 @@ const App: React.FC = () => {
               を非稼働日として設定しています。
             </p>
             <p className="mt-2">このまま依頼を作成しますか？</p>
+          </div>
+        )}
+      </ConfirmationModal>
+
+      <ConfirmationModal
+        isOpen={!!pendingNonWorkingUpdate}
+        onClose={() => setPendingNonWorkingUpdate(null)}
+        onConfirm={handleConfirmNonWorkingUpdate}
+        title="非稼働日の確認"
+      >
+        {pendingNonWorkingUpdate && (
+          <div data-non-working-update>
+            <p>
+              <strong className="text-slate-800">{pendingNonWorkingUpdate.assignee}</strong>さんは、
+              <strong className="text-slate-800 mx-1">{pendingNonWorkingUpdate.date.replace(/-/g, '/')}</strong>
+              を非稼働日として設定しています。
+            </p>
+            <p className="mt-2">このまま変更しますか？</p>
           </div>
         )}
       </ConfirmationModal>

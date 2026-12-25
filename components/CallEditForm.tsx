@@ -322,14 +322,8 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
 
   // 非稼働日フィルター：選択中の予定日が非稼働日のメンバーは担当者候補から除外する。
   // ただし、現在選択中の担当者は選択肢から消えて値が不正にならないよう残す。
-  const assigneeOptions = useMemo(() => {
-    if (!date) return baseAssigneeOptions;
-    return baseAssigneeOptions.filter(name => {
-      if (name === assignee) return true;
-      const user = users.find(u => u.name === name);
-      return !(user?.nonWorkingDays || []).includes(date);
-    });
-  }, [baseAssigneeOptions, users, date, assignee]);
+  // その日が非稼働日のメンバーも選べる(保存するときに、確認のダイアログが出る)
+  const assigneeOptions = baseAssigneeOptions;
 
   // listType が変わったとき、現在の担当者がフィルタ後リストにいなければ先頭に切り替え
   // ただし担当者が回線前確の場合は自動切り替えしない（AP戻しチェック時のみ切り替わる）
@@ -460,9 +454,12 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
           const dayDateObj = new Date(dayDate); dayDateObj.setHours(0,0,0,0);
           const isTodayDate = dayDateObj.getTime() === localToday.getTime();
           const isPast = dayDateObj < localToday;
-          const isDisabled = isNonWorking || isPast;
+          // 非稼働日も選べる(色を薄くして知らせる。保存するときに、確認のダイアログが出る)
+          const isDisabled = isPast;
           let cls = isDarkMode ? 'text-slate-200 hover:bg-slate-700' : 'text-slate-700 hover:bg-sky-100';
-          if (isNonWorking || isPast) {
+          if (isNonWorking && !isPast && !isSelected) {
+            cls = isDarkMode ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-slate-200 text-slate-500 hover:bg-slate-300';
+          } else if (isPast) {
             cls = isDarkMode ? 'bg-slate-800 text-slate-600 cursor-not-allowed' : 'bg-slate-200 text-slate-400 cursor-not-allowed';
           } else if (isSelected) {
             cls = `${mainBgClass} text-white font-bold ${mainHoverBgClass}`;
@@ -476,7 +473,8 @@ const CallEditForm: React.FC<CallEditFormProps> = ({ call, onSave, onCreateCall,
                 onClick={() => { setDate(dateStr); setIsCalendarOpen(false); }}
                 className={`w-8 h-8 flex items-center justify-center rounded-full transition-colors duration-200 text-sm focus:outline-none focus:ring-2 focus:ring-offset-1 ${mainRingClass} ${cls}`}
                 disabled={isDisabled}
-                title={isNonWorking ? '非稼働日' : undefined}
+                data-non-working={isNonWorking && !isPast ? '' : undefined}
+                title={isNonWorking && !isPast ? '担当者の非稼働日です(選べます。保存するときに確認が出ます)' : undefined}
               >
                 {dayDate.getDate()}
               </button>

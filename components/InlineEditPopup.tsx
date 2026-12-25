@@ -279,11 +279,14 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
 
                 const isTodayDate = dayDateObj.getTime() === localToday.getTime();
                 const isPast = dayDateObj < localToday;
-                const isDisabled = isNonWorking || isPast;
+                // 非稼働日も選べる(色を薄くして知らせる。保存するときに、確認のダイアログが出る)
+                const isDisabled = isPast;
 
                 let daySpecificClasses = 'text-slate-700 hover:bg-sky-100';
 
-                if (isDisabled) {
+                if (isNonWorking && !isPast && !isSelected) {
+                    daySpecificClasses = 'bg-slate-200 text-slate-500 hover:bg-slate-300';
+                } else if (isDisabled) {
                     daySpecificClasses = 'bg-slate-200 text-slate-400 cursor-not-allowed';
                 } else if (isSelected) {
                     daySpecificClasses = `${mainBgClass} text-white font-bold ${mainHoverBgClass}`;
@@ -307,6 +310,8 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
                             }} 
                             className={buttonClasses}
                             disabled={isDisabled}
+                            data-non-working={isNonWorking && !isPast ? '' : undefined}
+                            title={isNonWorking && !isPast ? '担当者の非稼働日です(選べます。保存するときに確認が出ます)' : undefined}
                         >
                             {dayDate.getDate()}
                         </button>
@@ -424,13 +429,8 @@ const InlineEditPopup: React.FC<InlineEditPopupProps> = ({ field, call, onSave, 
                     <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} className={`w-full px-2 py-1.5 border border-slate-300 rounded-md shadow-sm ${mainRingClass} ${mainBorderClass} transition ${mainColorClass}`} autoFocus></textarea>
                 );
             case 'assignee':
-                // 予定日が非稼働日のメンバーは候補から除外（現在の担当者・選択中のメンバーは残す）
-                const workingMembers = members.filter(name => {
-                    if (name === call.assignee || name === member) return true;
-                    const user = users.find(u => u.name === name);
-                    return !(user?.nonWorkingDays || []).includes(date);
-                });
-                const assigneeOptions = getOptionsWithCurrent(workingMembers, call.assignee);
+                // 予定日が非稼働日のメンバーも選べる(保存するときに、確認のダイアログが出る)
+                const assigneeOptions = getOptionsWithCurrent(members, call.assignee);
                 return (
                      <select value={member} onChange={(e) => setMember(e.target.value)} className={`w-full px-2 py-1.5 border border-slate-300 rounded-md shadow-sm bg-white ${mainRingClass} ${mainBorderClass} transition ${mainColorClass}`}>
                         {assigneeOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
