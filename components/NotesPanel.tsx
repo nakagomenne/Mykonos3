@@ -31,6 +31,18 @@ const SHARE_KIND_STYLE: Record<ShareKind, { label: string; cls: string; what: st
   comment: { label: '💬',   cls: 'bg-sky-500 text-white',     what: 'まだ見ていないコメントがあるノート' },
 };
 
+/** フォルダの深さの上限: 一番上(0) → サブフォルダ(1) → その中のサブフォルダ(2) まで作れる */
+const MAX_FOLDER_DEPTH = 2;
+/** あるフォルダの下にある全部のフォルダ(サブフォルダの、そのまたサブフォルダも)の ID */
+const descendantFolderIds = (list: NoteFolder[], id: string): string[] => {
+  const out: string[] = [];
+  const walk = (pid: string) => list.forEach(f => { if (f.parentId === pid && !out.includes(f.id) && f.id !== id) { out.push(f.id); walk(f.id); } });
+  walk(id);
+  return out;
+};
+/** プルダウンに出すときの字下げ(深さ1: └ 、深さ2: 　└ ) */
+const folderIndent = (depth: number) => (depth > 0 ? `${'　'.repeat(depth)}└ ` : '');
+
 type View =
   | { kind: 'recent' }
   | { kind: 'pinned' }
@@ -568,7 +580,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   );
   /** 歯車のメニュー(サブフォルダ・設定・削除)を開いているフォルダ */
   const [folderMenuId, setFolderMenuId] = useState<string | null>(null);
-  /** サブフォルダを開いて見せている、一番上の階層のフォルダ(フォルダを選ぶと開く。▼でも開閉できる) */
+  /** サブフォルダを開いて見せているフォルダ(その上の階層も、たどって一緒に開く。フォルダを選ぶと開く。▼でも開閉できる) */
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   /** 「表示する共有フォルダを選ぶ」画面を開いているか */
   const [sharedPickerOpen, setSharedPickerOpen] = useState(false);
@@ -691,10 +703,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const childrenOf = (id: string) => myFolders.filter(f => f.parentId === id).sort(cmpFolders);
   const flatFolders = useMemo(() => {
     const out: { folder: NoteFolder; depth: number }[] = [];
-    topFolders.forEach(f => {
-      out.push({ folder: f, depth: 0 });
-      childrenOf(f.id).forEach(c => out.push({ folder: c, depth: 1 }));
-    });
+    const walk = (f: NoteFolder, depth: number) => { out.push({ folder: f, depth }); childrenOf(f.id).forEach(c => walk(c, depth + 1)); };
+    topFolders.forEach(f => walk(f, 0));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topFolders, myFolders, folderRank]);
@@ -711,10 +721,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // 共有フォルダは、だれでも入れられる。共同フォルダは、「入れられる人」に選ばれているときだけ
     const list = sharedFolders.filter(f => !!f.isCommon || (api.contributorsAvailable && canContribute(f, viewer))).sort(cmpFolders);
     const out: { folder: NoteFolder; depth: number }[] = [];
-    list.filter(f => !f.parentId || !list.some(p => p.id === f.parentId)).forEach(f => {
-      out.push({ folder: f, depth: 0 });
-      list.filter(c => c.parentId === f.id).forEach(c => out.push({ folder: c, depth: 1 }));
-    });
+    const walk = (f: NoteFolder, depth: number) => { out.push({ folder: f, depth }); list.filter(c => c.parentId === f.id).forEach(c => walk(c, depth + 1)); };
+    list.filter(f => !f.parentId || !list.some(p => p.id === f.parentId)).forEach(f => walk(f, 0));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedFolders, users, me, folderRank, commonFolderRank, commonOrderOn, api.contributorsAvailable]);
@@ -738,7 +746,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const mustRequest = api.commonRequestsAvailable && !isAdminMe;
   /** 共有フォルダ(サブフォルダを含む)に入っていて、自分が見られるノートの数 */
   const sharedFolderNoteCount = (folderId: string) => {
-    const ids = new Set([folderId, ...sharedChildrenOf(folderId).map(c => c.id)]);
+    const ids = new Set([folderId, ...descendantFolderIds(sharedFolders, folderId)]);
     return notes.filter(n => !!n.folderId && ids.has(n.folderId)).length;
   };
   /** 「シェアノート」に表示する、と自分で選んだ共有フォルダ */
@@ -819,7 +827,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     [notes, otherNotes, showMineInShared, me.name]);
 
   const folderNoteCount = (folderId: string) => {
-    const ids = new Set([folderId, ...childrenOf(folderId).map(c => c.id)]);
+    const ids = new Set([folderId, ...descendantFolderIds(myFolders, folderId)]);
     return notes.filter(n => { const f = folderOf(n); return !!f && ids.has(f); }).length;
   };
 
@@ -867,7 +875,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     if (view.kind !== 'folder') { setOpenFolderId(null); return; }
     const f = folders.find(x => x.id === view.folderId);
     if (!f) return;
-    setOpenFolderId(f.parentId && folders.some(x => x.id === f.parentId) ? f.parentId : f.id);
+    // サブフォルダを持つフォルダは、自分を開く(上の階層は、たどって一緒に開く)。持たないフォルダは、親を開いたままにする
+    setOpenFolderId(folders.some(x => x.parentId === f.id) || !(f.parentId && folders.some(x => x.id === f.parentId)) ? f.id : f.parentId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewId]);
 
@@ -894,11 +903,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         case 'folder': {
           if (sharedFolders.some(f => f.id === view.folderId)) {
             // ほかの人の共有フォルダ: 原本の置き場所で並べる(自分が見られるノートだけ)
-            const ids = new Set([view.folderId, ...sharedFolders.filter(f => f.parentId === view.folderId).map(f => f.id)]);
+            const ids = new Set([view.folderId, ...descendantFolderIds(sharedFolders, view.folderId)]);
             base = notes.filter(n => !!n.folderId && ids.has(n.folderId));
             break;
           }
-          const ids = new Set([view.folderId, ...myFolders.filter(f => f.parentId === view.folderId).map(f => f.id)]);
+          const ids = new Set([view.folderId, ...descendantFolderIds(myFolders, view.folderId)]);
           base = notes.filter(n => { const f = folderOf(n); return !!f && ids.has(f); });
           break;
         }
@@ -1629,8 +1638,14 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     };
 
   /** サブフォルダのあるフォルダの右はしに出す▼。押すと、フォルダを選ばずにサブフォルダだけ開閉できる */
+  /** そのフォルダのサブフォルダを開いて見せているか(自分か、自分の下のフォルダが開いている) */
+  const isFolderOpen = (f: NoteFolder) => !!openFolderId && (openFolderId === f.id || descendantFolderIds(folders, f.id).includes(openFolderId));
+  /** サブフォルダの開閉を切り替える(閉じるときは、1つ上の階層は開いたままにする) */
+  const toggleFolderOpen = (f: NoteFolder) => setOpenFolderId(isFolderOpen(f) ? (f.parentId && folders.some(x => x.id === f.parentId) ? f.parentId : null) : f.id);
+  /** フォルダの深さ(一番上が0) */
+  const folderDepth = (f: NoteFolder): number => { let dep = 0; let cur: NoteFolder | undefined = f; const seen = new Set<string>(); while (cur?.parentId && !seen.has(cur.id)) { seen.add(cur.id); const p: NoteFolder | undefined = folders.find(x => x.id === cur!.parentId); if (!p) break; dep += 1; cur = p; } return dep; };
   const subArrow = (f: NoteFolder, active: boolean): React.ReactNode => {
-    const open = openFolderId === f.id;
+    const open = isFolderOpen(f);
     return (
       <button
         type="button"
@@ -1638,7 +1653,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         aria-expanded={open}
         aria-label={open ? 'サブフォルダを閉じる' : 'サブフォルダを開く'}
         title={open ? 'サブフォルダを閉じます' : 'サブフォルダを開きます'}
-        onClick={() => setOpenFolderId(cur => (cur === f.id ? null : f.id))}
+        onClick={() => toggleFolderOpen(f)}
         className={`absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 inline-flex items-center justify-center rounded-md ${active ? '' : muted} ${d ? 'hover:bg-white/15' : 'hover:bg-black/10'}`}
       ><AccordionArrow open={open} size={11} /></button>
     );
@@ -1659,8 +1674,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setFolderMenuId(null)} />
                   <div data-folder-menu className={`absolute right-0 top-full mt-1 z-40 w-48 rounded-lg border shadow-xl py-1 text-sm ${d ? 'bg-[#1a2234] border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-700'}`}>
-                    {depth === 0 && (
-                      <button className={`w-full text-left px-3 py-2 flex items-center gap-2 ${hoverRow}`} onClick={() => { setFolderMenuId(null); setFolderDlg({ mode: 'create', parent: f }); }}>
+                    {depth < MAX_FOLDER_DEPTH && (
+                      <button data-folder-add-sub className={`w-full text-left px-3 py-2 flex items-center gap-2 ${hoverRow}`} onClick={() => { setFolderMenuId(null); setFolderDlg({ mode: 'create', parent: f }); }}>
                         <PlusIcon className="w-4 h-4" />サブフォルダを作る
                       </button>
                     )}
@@ -1678,7 +1693,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   const renderFolder = (f: NoteFolder, depth: number): React.ReactNode => {
     const active = isViewActive({ kind: 'folder', folderId: f.id });
-    const kids = depth === 0 ? childrenOf(f.id) : [];
+    const kids = childrenOf(f.id);
     const sideGear = active && listFolded;
     return (
       <React.Fragment key={f.id}>
@@ -1695,7 +1710,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             count={folderNoteCount(f.id)}
             depth={depth}
             gearSpace={Number(sideGear) + Number(kids.length > 0)}
-            onAgain={kids.length > 0 ? () => setOpenFolderId(cur => (cur === f.id ? null : f.id)) : undefined}
+            onAgain={kids.length > 0 ? () => toggleFolderOpen(f) : undefined}
           />
           {/* 歯車は、ふだんは一覧の見出しに出す。一覧をたたんでいるあいだだけ、選んでいるフォルダの右はしに出す */}
           {sideGear && <span className="hidden md:contents">{folderGear(f, depth, `absolute ${kids.length > 0 ? 'right-7' : 'right-1'} top-1/2 -translate-y-1/2 w-6 h-6`)}</span>}
@@ -1703,8 +1718,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         </div>
         {/* サブフォルダ: フォルダを選ぶと、アコーディオンで開く */}
         {kids.length > 0 && (
-          <NoteAccordion open={openFolderId === f.id}>
-            <div data-subfolders={f.id}>{kids.map(c => renderFolder(c, 1))}</div>
+          <NoteAccordion open={isFolderOpen(f)}>
+            <div data-subfolders={f.id}>{kids.map(c => renderFolder(c, depth + 1))}</div>
           </NoteAccordion>
         )}
       </React.Fragment>
@@ -1713,7 +1728,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
 
   /** 共有フォルダの1行(見るだけ。名前の変更や削除はできない) */
   const renderSharedFolder = (f: NoteFolder, depth: number): React.ReactNode => {
-    const kids = depth === 0 ? sharedChildrenOf(f.id) : [];
+    const kids = sharedChildrenOf(f.id);
     return (
     <React.Fragment key={f.id}>
       <div
@@ -1735,7 +1750,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           count={sharedFolderNoteCount(f.id)}
           depth={depth}
           gearSpace={Number(!!f.isCommon && isAdminMe && listFolded && isViewActive({ kind: 'folder', folderId: f.id })) + Number(kids.length > 0)}
-          onAgain={kids.length > 0 ? () => setOpenFolderId(cur => (cur === f.id ? null : f.id)) : undefined}
+          onAgain={kids.length > 0 ? () => toggleFolderOpen(f) : undefined}
         />
         {/* 共有フォルダは、管理者なら設定できる(歯車は、ふだんは一覧の見出しに出す。一覧をたたんでいるあいだだけ、ここに出す) */}
         {!!f.isCommon && isAdminMe && listFolded && isViewActive({ kind: 'folder', folderId: f.id }) && (
@@ -1744,8 +1759,8 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         {kids.length > 0 && subArrow(f, isViewActive({ kind: 'folder', folderId: f.id }))}
       </div>
       {kids.length > 0 && (
-        <NoteAccordion open={openFolderId === f.id}>
-          <div data-subfolders={f.id}>{kids.map(c => renderSharedFolder(c, 1))}</div>
+        <NoteAccordion open={isFolderOpen(f)}>
+          <div data-subfolders={f.id}>{kids.map(c => renderSharedFolder(c, depth + 1))}</div>
         </NoteAccordion>
       )}
     </React.Fragment>
@@ -1987,19 +2002,19 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 <option value="">{dr.visibility === 'private' ? '選んでください' : '入れない'}</option>
                 <option value="__new__">＋ 新しいフォルダを作る…</option>
                 {flatFolders.map(({ folder, depth }) => (
-                  <option key={folder.id} value={folder.id}>{depth ? '　└ ' : ''}{folder.name}</option>
+                  <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}</option>
                 ))}
                 {contribFlat.some(x => x.folder.isCommon) && (
                   <optgroup label="共有フォルダ(全員が見られます)">
                     {contribFlat.filter(x => x.folder.isCommon).map(({ folder, depth }) => (
-                      <option key={folder.id} value={folder.id}>{depth ? '　└ ' : ''}{folder.name}</option>
+                      <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}</option>
                     ))}
                   </optgroup>
                 )}
                 {contribFlat.some(x => !x.folder.isCommon) && (
                   <optgroup label="共同フォルダ">
                     {contribFlat.filter(x => !x.folder.isCommon).map(({ folder, depth }) => (
-                      <option key={folder.id} value={folder.id}>{depth ? '　└ ' : ''}{folder.name}({folder.owner} さん)</option>
+                      <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}({folder.owner} さん)</option>
                     ))}
                   </optgroup>
                 )}
@@ -3086,7 +3101,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                 <span className={`text-xs font-normal ${muted}`}>{visibleNotes.length}件</span>
                 {currentFolder && (currentFolder.isCommon ? isAdminMe : currentFolder.owner === me.name) && !search.trim() && (
                   <span data-list-folder-gear className={`font-normal ${listFolded ? 'md:hidden' : ''}`}>
-                    {folderGear(currentFolder, currentFolder.parentId && folders.some(x => x.id === currentFolder.parentId) ? 1 : 0, `flex-shrink-0 w-8 h-8 ${muted}`)}
+                    {folderGear(currentFolder, folderDepth(currentFolder), `flex-shrink-0 w-8 h-8 ${muted}`)}
                   </span>
                 )}
                 {(
@@ -3204,7 +3219,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
                       >
                         <option value="">{picked.size}件をフォルダへ移動…</option>
                         <option value="__none__">フォルダから出す</option>
-                        {flatFolders.map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{depth > 0 ? '　└ ' : ''}{folder.name}</option>)}
+                        {flatFolders.map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}</option>)}
                       </select>
                       <button
                         data-select-delete
@@ -3403,7 +3418,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
       {/* 表示する共有フォルダを選ぶ */}
       {sharedPickerOpen && (
         <NoteSharedFolderPicker
-          entries={sharedTopFolders.map(f => ({ folder: f, childNames: sharedChildrenOf(f.id).map(c => c.name), noteCount: sharedFolderNoteCount(f.id) }))}
+          entries={sharedTopFolders.map(f => ({ folder: f, childNames: descendantFolderIds(sharedFolders, f.id).map(id => sharedFolders.find(x => x.id === id)?.name ?? ''), noteCount: sharedFolderNoteCount(f.id) }))}
           shown={api.shownFolders}
           isDarkMode={d}
           onChange={(id, place) => { api.showSharedFolder(id, place).catch((e: any) => setLocalError(e?.message ?? '共有フォルダの表示設定を保存できませんでした')); }}
@@ -3497,11 +3512,11 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
           initialVisibility={folderDlg.mode === 'edit' ? folderDlg.folder.visibility : (folderDlg.parent?.visibility ?? 'private')}
           initialSharedWith={folderDlg.mode === 'edit' ? folderDlg.folder.sharedWith : (folderDlg.parent?.sharedWith ?? [])}
           appliesToContents={folderDlg.mode === 'edit'}
-          subfolderCount={folderDlg.mode === 'edit' ? myFolders.filter(c => c.parentId === folderDlg.folder.id).length : 0}
+          subfolderCount={folderDlg.mode === 'edit' ? descendantFolderIds(myFolders, folderDlg.folder.id).length : 0}
           common={folderDlg.mode === 'edit' ? !!folderDlg.folder.isCommon : !!(folderDlg.common || folderDlg.parent?.isCommon)}
           initialContributors={folderDlg.mode === 'edit' ? folderDlg.folder.contributors : (folderDlg.parent?.contributors ?? [])}
           noteCount={folderDlg.mode === 'edit' ? (() => {
-            const ids = new Set([folderDlg.folder.id, ...myFolders.filter(c => c.parentId === folderDlg.folder.id).map(c => c.id)]);
+            const ids = new Set([folderDlg.folder.id, ...descendantFolderIds(myFolders, folderDlg.folder.id)]);
             return myNotes.filter(n => !!n.folderId && ids.has(n.folderId)).length;
           })() : 0}
           onClose={() => setFolderDlg(null)}
@@ -3566,7 +3581,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         confirmLabel="削除する"
       >
         <p>フォルダ「{deleteFolderTarget?.name}」を削除します。</p>
-        <p className="mt-2 text-sm">中のノートは削除されず「未整理」に移動します。サブフォルダがある場合は、サブフォルダも削除されます。</p>
+        <p className="mt-2 text-sm">中のノートは削除されません。非公開のノートは「振り分け待ち」に、共有しているノートは「自分が共有したノート」に残ります。サブフォルダがある場合は、その中のサブフォルダもまとめて削除されます。</p>
       </ConfirmationModal>
 
       <ConfirmationModal

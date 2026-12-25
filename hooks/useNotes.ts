@@ -34,6 +34,14 @@ interface UseNotesOptions {
 
 const SAVE_DEBOUNCE_MS = 900;
 
+/** あるフォルダの下にある全部のフォルダ(サブフォルダの、そのまたサブフォルダも)の ID */
+const folderDescendants = (list: NoteFolder[], id: string): string[] => {
+  const out: string[] = [];
+  const walk = (pid: string) => list.forEach(f => { if (f.parentId === pid && f.id !== id && !out.includes(f.id)) { out.push(f.id); walk(f.id); } });
+  walk(id);
+  return out;
+};
+
 export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditRequest, onEdited }: UseNotesOptions) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [folders, setFolders] = useState<NoteFolder[]>([]);
@@ -417,7 +425,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   }, []);
 
   const setFolderVisibility = useCallback(async (id: string, visibility: NoteVisibility, sharedWith: string[]) => {
-    const childIds = folders.filter(f => f.parentId === id).map(f => f.id);
+    const childIds = folderDescendants(folders, id);
     await svc.updateFolderVisibility(id, childIds, visibility, sharedWith);
     await load();
   }, [folders, load]);
@@ -426,7 +434,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
   const setNotesVisibilityInFolder = useCallback(async (id: string, visibility: NoteVisibility, sharedWith: string[]) => {
     const v = viewerRef.current;
     if (!v) throw new Error('ログインしていません');
-    const childIds = folders.filter(f => f.parentId === id && f.owner === v.name).map(f => f.id);
+    const childIds = folderDescendants(folders.filter(f => f.owner === v.name), id);
     await svc.updateNotesVisibilityInFolders([id, ...childIds], v.name, visibility, sharedWith);
     await load();
   }, [folders, load]);
@@ -481,7 +489,7 @@ export function useNotes({ me, users, onAnnounce, onComment, onShared, onEditReq
 
   /** フォルダ(サブフォルダにも同じ設定)の「ノートを入れられる人」を変える */
   const setFolderContributors = useCallback(async (id: string, contributors: string[]) => {
-    const childIds = folders.filter(f => f.parentId === id).map(f => f.id);
+    const childIds = folderDescendants(folders, id);
     await svc.updateFolderContributors([id, ...childIds], contributors);
     await load();
   }, [folders, load]);
