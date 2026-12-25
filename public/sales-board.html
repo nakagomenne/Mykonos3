@@ -660,7 +660,7 @@ html.live #lv-band.unused{display:block;grid-column:1/-1;margin:0 0 .8em;overflo
 #lv-rp{align-self:stretch;font:inherit;font-weight:700;font-size:.6em;line-height:1.5;letter-spacing:.06em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.05em .8em;cursor:pointer;white-space:nowrap}
 #lv-rp[hidden]{display:none}
 /* 確認用のアドレス（preview）だけ：今日の月間達成の演出を、もう一度流すボタン */
-#lv-rp1{position:fixed;right:.8em;bottom:.8em;z-index:31;font:inherit;font-weight:700;font-size:.8em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.35em 1em;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,.14)}
+#lv-rp1{position:fixed;right:.8em;top:calc(var(--rp-top, 3.6em) + .4em);z-index:31;font:inherit;font-weight:700;font-size:.8em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.35em 1em;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,.14)}
 #lv-rp1[hidden],html:not(.live) #lv-rp1,html.shot #lv-rp1,html.lv-rping #lv-rp1{display:none!important}
 #lv-rp:hover{background:var(--brand);color:var(--card)}
 html:not(.live) #lv-rp,html.shot #lv-rp,html.shot #lv-rpc,html.lv-rping #lv-rp{display:none!important}
