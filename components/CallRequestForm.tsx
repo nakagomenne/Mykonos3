@@ -223,10 +223,7 @@ const CallRequestForm: React.FC<CallRequestFormProps> = ({ onAddCall, defaultAss
       return base;
     }
 
-    // 非稼働日フィルター：選択中の予定日が非稼働日のメンバーを除外
-    if (date) {
-      base = base.filter(user => !(user.nonWorkingDays || []).includes(date));
-    }
+    // その日が非稼働日のメンバーも、担当者に選べる(作成するときに、確認のダイアログが出る)
 
     // ソート：①受付可を上位 → ②受付可の中では直近予定日時付き案件が少ない順
     const now = new Date();
@@ -503,11 +500,14 @@ const CallRequestForm: React.FC<CallRequestFormProps> = ({ onAddCall, defaultAss
                 const isTodayDate = dayDateObj.getTime() === localToday.getTime();
 
                 const isPast = dayDateObj < localToday;
-                const isDisabled = isNonWorking || isPast;
+                // 非稼働日も選べる(色を薄くして知らせる。作成するときに、確認のダイアログが出る)
+                const isDisabled = isPast;
 
                 let daySpecificClasses = isDarkMode ? 'text-slate-200 hover:bg-slate-700' : 'text-slate-700 hover:bg-sky-100';
 
-                if (isDisabled) {
+                if (isNonWorking && !isPast && !isSelected) {
+                    daySpecificClasses = isDarkMode ? 'bg-slate-800 text-slate-400 hover:bg-slate-700' : 'bg-slate-200 text-slate-500 hover:bg-slate-300';
+                } else if (isDisabled) {
                     daySpecificClasses = isDarkMode ? 'bg-slate-800 text-slate-600 cursor-not-allowed' : 'bg-slate-200 text-slate-400 cursor-not-allowed';
                 } else if (isSelected) {
                     daySpecificClasses = `${mainBgClass} text-white font-bold ${mainHoverBgClass}`;
@@ -531,6 +531,8 @@ const CallRequestForm: React.FC<CallRequestFormProps> = ({ onAddCall, defaultAss
                             }} 
                             className={buttonClasses}
                             disabled={isDisabled}
+                            data-non-working={isNonWorking && !isPast ? '' : undefined}
+                            title={isNonWorking && !isPast ? '担当者の非稼働日です(選べます。作成するときに確認が出ます)' : undefined}
                         >
                             {dayDate.getDate()}
                         </button>

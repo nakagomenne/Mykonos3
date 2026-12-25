@@ -5834,7 +5834,7 @@ const App: React.FC = () => {
           <div>
             <p>
               <strong className="text-slate-800">{pendingNonWorkingDayConfirmation.assignee}</strong>さんは、依頼希望日である
-              <strong className="text-slate-800 mx-1">{new Date(pendingNonWorkingDayConfirmation.dateTime).toLocaleDateString('ja-JP')}</strong>
+              <strong className="text-slate-800 mx-1">{pendingNonWorkingDayConfirmation.dateTime.split('T')[0].replace(/-/g, '/')}</strong>
               を非稼働日として設定しています。
             </p>
             <p className="mt-2">このまま依頼を作成しますか？</p>
