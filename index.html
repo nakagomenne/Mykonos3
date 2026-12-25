@@ -599,8 +599,28 @@
   @keyframes mikonote-fold-360-a { from { transform: rotate(0deg); } to { transform: rotate(var(--mk-fold-deg, 360deg)); } }
   @keyframes mikonote-fold-360-b { from { transform: rotate(0deg); } to { transform: rotate(var(--mk-fold-deg, 360deg)); } }
   .note-fold-spin360 { display: inline-flex; }
-  [data-logo-spin="a"] .note-fold-spin360 { animation: mikonote-fold-360-a var(--mk-fold-dur, 0.6s) ease-in-out var(--mk-fold-spin, 2.69s); }
-  [data-logo-spin="b"] .note-fold-spin360 { animation: mikonote-fold-360-b var(--mk-fold-dur, 0.6s) ease-in-out var(--mk-fold-spin, 2.69s); }
+  [data-logo-spin="a"] .note-fold-spin360 { animation: mikonote-fold-360-a var(--mk-fold-dur, 0.6s) var(--mk-fold-ease, ease-in-out) var(--mk-fold-spin, 2.69s); }
+  [data-logo-spin="b"] .note-fold-spin360 { animation: mikonote-fold-360-b var(--mk-fold-dur, 0.6s) var(--mk-fold-ease, ease-in-out) var(--mk-fold-spin, 2.69s); }
+  /* ロゴを押したときの、いつもの軽い動き(すぐ始まって、0.5秒ほどで終わる。続けて押しても待たされない):
+       ・▶ が、押した瞬間に勢いよく回って、少し行きすぎてから収まる(たたむ・開くで向きが変わるときは1回転半、変わらないときは1回転)
+       ・文字は消えない。光が左から右へさっと走る。最後に小さな星がまたたく
+     前の「文字が消えて、1文字ずつ戻る」動きは、たまに出る「いつもと違うアニメーション」の1つ(.mikonote-logo-run)として残してある */
+  @keyframes mikonote-arrow-quick {
+    from { transform: rotate(var(--mk-quick-from, -360deg)); }
+    to   { transform: rotate(var(--mk-rot, 0deg)); }
+  }
+  .mikonote-logo-quick .mikonote-arrow-icon { transition: none; animation: mikonote-arrow-quick var(--mk-quick-dur, 0.45s) cubic-bezier(0.2, 0.9, 0.25, 1.12); }
+  @keyframes mikonote-char-quick {
+    0%, 100% { text-shadow: 0 0 0 rgba(255,255,255,0); }
+    40%      { text-shadow: 0 0 3px #ffffff, 0 0 8px rgba(255,255,255,0.9); }
+  }
+  .mikonote-logo-quick .mikonote-char { animation: mikonote-char-quick 0.28s ease-out var(--mk-qd, 0s) both; }
+  @keyframes mikonote-arrow-quick-glow {
+    0%, 100% { filter: drop-shadow(0 0 0 rgba(255,255,255,0)); }
+    45%      { filter: drop-shadow(0 0 3px #ffffff) drop-shadow(0 0 6px rgba(255,255,255,0.85)); }
+  }
+  .mikonote-logo-quick .mikonote-arrow { animation: mikonote-arrow-quick-glow var(--mk-quick-dur, 0.45s) ease-out both; }
+  .mikonote-sparkle.mikonote-sparkle-quick { animation: mikonote-sparkle 0.36s ease-out 0.2s both; }
   /* 「いつもと違うアニメーション」の最後: ロゴの ▶ が3回転(1080度)して、いまの向きに戻る */
   @keyframes mikonote-arrow-spin3 {
     from { transform: rotate(var(--mk-rot, 0deg)); }
@@ -623,6 +643,7 @@
     .mikonote-arrow-icon { transition: none; }
     .mikonote-arrow-icon.mikonote-arrow-opening { animation: none; }
     [data-logo-spin] .note-fold-spin360 { animation: none; }
+    .mikonote-logo-quick .mikonote-char, .mikonote-logo-quick .mikonote-arrow, .mikonote-logo-quick .mikonote-arrow-icon { animation: none; }
     .mikonote-arrow-icon.mikonote-arrow-spin3 { animation: none; }
   }
 
