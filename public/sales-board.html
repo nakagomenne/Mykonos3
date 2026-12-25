@@ -655,7 +655,8 @@ html.live #lv-band.unused{display:block;grid-column:1/-1;margin:0 0 .8em;overflo
 #lv-demo{position:fixed;left:.8em;bottom:.8em;z-index:30;display:flex;flex-wrap:wrap;gap:.4em;align-items:center;background:var(--card);
   border:1px dashed var(--brand);border-radius:.5em;padding:.5em .7em;box-shadow:0 6px 20px rgba(15,23,42,.18);font-size:.85em}
 #lv-demo b{color:var(--sub);margin-right:.3em}
-/* 今日をふり返る（早送りの再生）。LIVE の時だけ、左上の日付のすぐ下にボタンを出す（LIVE の印・日付と同じ幅）。再生中は下の中央に時計を出す */
+/* 今日をふり返る（早送りの再生）。LIVE の時だけ、左上の日付のすぐ下にボタンを出す（LIVE の印・日付と同じ幅）。再生中はヘッダーのすぐ下の中央に時計を出す
+   （Mykonos の中では、枠の高さがボード全体の高さになるので、下に置くと画面の外に出てしまう。だから上に置く） */
 #lv-rp{align-self:stretch;font:inherit;font-weight:700;font-size:.6em;line-height:1.5;letter-spacing:.06em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.05em .8em;cursor:pointer;white-space:nowrap}
 #lv-rp[hidden]{display:none}
 /* 確認用のアドレス（preview）だけ：今日の月間達成の演出を、もう一度流すボタン */
@@ -663,7 +664,7 @@ html.live #lv-band.unused{display:block;grid-column:1/-1;margin:0 0 .8em;overflo
 #lv-rp1[hidden],html:not(.live) #lv-rp1,html.shot #lv-rp1,html.lv-rping #lv-rp1{display:none!important}
 #lv-rp:hover{background:var(--brand);color:var(--card)}
 html:not(.live) #lv-rp,html.shot #lv-rp,html.shot #lv-rpc,html.lv-rping #lv-rp{display:none!important}
-#lv-rpc{position:fixed;left:50%;bottom:1em;transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:.9em;background:rgba(15,23,42,.9);color:#fff;border-radius:999px;padding:.45em .6em .45em 1.2em;box-shadow:0 8px 26px rgba(15,23,42,.35);font-weight:700}
+#lv-rpc{position:fixed;left:50%;top:calc(var(--rp-top, 3.6em) + .4em);transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:.9em;background:rgba(15,23,42,.9);color:#fff;border-radius:999px;padding:.45em .6em .45em 1.2em;box-shadow:0 8px 26px rgba(15,23,42,.35);font-weight:700}
 #lv-rpc[hidden]{display:none}
 #lv-rpc small{font-size:.62em;letter-spacing:.2em;color:#7fdcff}
 #lv-rpc small::before{content:"▶▶ "}
@@ -1238,7 +1239,8 @@ html:not(.shot) .col{min-height:11em}</style>
     var seed = 7, rnd = function(){ seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
     all.forEach(function(x){ var m = 540 + Math.floor(rnd() * 600); x.t = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); });
   }
-  function lvRpButton(d){ if (lvRp) return; lvRpFake(d); $('lv-rp').hidden = !lvRpEvents(d).length; }
+  function lvRpTop(){ var h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--rp-top', Math.round(h.getBoundingClientRect().bottom) + 'px'); }
+  function lvRpButton(d){ lvRpTop(); if (lvRp) return; lvRpFake(d); $('lv-rp').hidden = !lvRpEvents(d).length; }
   // 確認用：今日、主商材の月間コミットに届いた人だけを、届く直前の状態から再生する（時刻の記録が無くても見られる）
   function lvRpDoneToday(){
     if (lvRp || !live || !lvLast) return;
