@@ -20,17 +20,19 @@ export type RareLogoAnimation = typeof RARE_LOGO_ANIMATIONS[number];
 
 /** いつもと違うアニメーションが出る割合 */
 export const RARE_LOGO_CHANCE = 1 / 8;
+/** Mikonote のロゴで出る割合。ロゴを押す回数が多いので、Mykonos のロゴより低くしてある(20回に1回くらい) */
+export const NOTE_RARE_LOGO_CHANCE = 1 / 20;
 
 /**
  * 今回、いつもと違うアニメーションを出すか。出すなら、その種類を返す(出さないときは null)。
  * 動きを確かめるときは、ブラウザのコンソールで window.__logoRare = 'domino' などと入れると、必ずその種類が出る
  * ('none' を入れると、必ずいつものアニメーションになる)
  */
-export function pickRareLogoAnimation(): RareLogoAnimation | null {
+export function pickRareLogoAnimation(chance: number = RARE_LOGO_CHANCE): RareLogoAnimation | null {
   const forced = typeof window !== 'undefined' ? (window as any).__logoRare : undefined;
   if (forced === 'none') return null;
   if ((RARE_LOGO_ANIMATIONS as readonly string[]).includes(forced)) return forced as RareLogoAnimation;
-  if (Math.random() >= RARE_LOGO_CHANCE) return null;
+  if (Math.random() >= chance) return null;
   return RARE_LOGO_ANIMATIONS[Math.floor(Math.random() * RARE_LOGO_ANIMATIONS.length)];
 }
 

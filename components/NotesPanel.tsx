@@ -11,7 +11,7 @@ import NoteEditor, { htmlToPlainText } from './NoteEditor';
 import NoteVisibilityPicker from './NoteVisibilityPicker';
 import NoteFolderDialog from './NoteFolderDialog';
 import { NoteAccordion, AccordionArrow } from './NoteAccordion';
-import { pickRareLogoAnimation, rareCharClass, rareCharStyle, rareLogoDurationMs, RARE_LOGO_ANIMATIONS, type RareLogoAnimation } from './logoRare';
+import { pickRareLogoAnimation, rareCharClass, rareCharStyle, rareLogoDurationMs, RARE_LOGO_ANIMATIONS, NOTE_RARE_LOGO_CHANCE, type RareLogoAnimation } from './logoRare';
 import NoteSharedFolderPicker from './NoteSharedFolderPicker';
 import NoteReadStatus from './NoteReadStatus';
 import NoteComments from './NoteComments';
@@ -468,7 +468,7 @@ const MikonoteLogo: React.FC<{ turns?: number; playIntro?: boolean; onPlay?: (sp
     // このときは、文字の動きが終わったあとに、ロゴの ▶ と、フォルダ欄・一覧の三角が3回転(1080度)する
     // 「じっくり版」も、その1つ(ほかの種類と同じ割合で出る)。それ以外は、すぐ終わる軽い動き
     const forced = typeof window !== 'undefined' ? (window as any).__logoRare : undefined;
-    let picked = forced === 'classic' ? null : pickRareLogoAnimation();
+    let picked = forced === 'classic' ? null : pickRareLogoAnimation(NOTE_RARE_LOGO_CHANCE);
     let slow = forced === 'classic';
     if (picked && forced === undefined && Math.random() < 1 / (RARE_LOGO_ANIMATIONS.length + 1)) { picked = null; slow = true; }
     turnsAtPlay.current = turns;
