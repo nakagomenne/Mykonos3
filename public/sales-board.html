@@ -655,6 +655,22 @@ html.live #lv-band.unused{display:block;grid-column:1/-1;margin:0 0 .8em;overflo
 #lv-demo{position:fixed;left:.8em;bottom:.8em;z-index:30;display:flex;flex-wrap:wrap;gap:.4em;align-items:center;background:var(--card);
   border:1px dashed var(--brand);border-radius:.5em;padding:.5em .7em;box-shadow:0 6px 20px rgba(15,23,42,.18);font-size:.85em}
 #lv-demo b{color:var(--sub);margin-right:.3em}
+/* 今日をふり返る（早送りの再生）。LIVE の時だけ、右下にボタンを出す。再生中は下の中央に時計を出す */
+#lv-rp{position:fixed;right:.8em;bottom:.8em;z-index:31;font:inherit;font-weight:700;font-size:.8em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.35em 1em;cursor:pointer;box-shadow:0 4px 14px rgba(15,23,42,.14)}
+#lv-rp:hover{background:var(--brand);color:var(--card)}
+html:not(.live) #lv-rp,html.shot #lv-rp,html.shot #lv-rpc,html.lv-rping #lv-rp{display:none!important}
+#lv-rpc{position:fixed;left:50%;bottom:1em;transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:.9em;background:rgba(15,23,42,.9);color:#fff;border-radius:999px;padding:.45em .6em .45em 1.2em;box-shadow:0 8px 26px rgba(15,23,42,.35);font-weight:700}
+#lv-rpc[hidden]{display:none}
+#lv-rpc small{font-size:.62em;letter-spacing:.2em;color:#7fdcff}
+#lv-rpc small::before{content:"▶▶ "}
+#lv-rpc.stop small{color:#fbbf24}
+#lv-rpc.stop small::before{content:"❚❚ "}
+#lv-rpt{font-size:1.5em;font-variant-numeric:tabular-nums;letter-spacing:.04em;min-width:3.2em;text-align:center}
+#lv-rpc.stop #lv-rpt{color:#fbbf24}
+#lv-rpb{width:7em;height:.3em;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+#lv-rpb i{display:block;height:100%;width:0;background:#7fdcff;transition:width .3s linear}
+#lv-rpx{font:inherit;font-size:.72em;font-weight:700;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:999px;padding:.3em 1em;cursor:pointer}
+#lv-rpx:hover{background:#fff;color:#0f172a}
 #lv-demo button{font:inherit;font-weight:700;border:1px solid var(--brand);background:transparent;color:var(--brand);border-radius:.375em;padding:.3em .8em;cursor:pointer}
 #lv-demo button:hover{background:var(--brand);color:var(--card)}
 html.shot .lv-p,html.shot #lv-toasts,html.shot #lv-demo,html.shot .lv-arrow,html.shot .lv-lap,html.shot .lv-twinkle{display:none!important}
@@ -701,6 +717,8 @@ html:not(.shot) .col{min-height:11em}</style>
     </div>
 </header>
 <div id="lv-toasts" aria-live="polite"></div>
+<button type="button" id="lv-rp" hidden title="今日の出来事を、朝から早送りで見ます。達成や首位交代の時は、時計が止まって演出が流れます">▶ 今日をふり返る</button>
+<div id="lv-rpc" hidden><small>REPLAY</small><span id="lv-rpt">--:--</span><span id="lv-rpb"><i></i></span><button type="button" id="lv-rpx">やめる</button></div>
 <div id="lv-demo" hidden><b>動きを試す（数字は保存されません）</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">月間達成（40件〜）</button><button type="button" id="lv-d6">月間達成（〜39件）</button><button type="button" id="lv-d4">当日コミット達成</button><button type="button" id="lv-d5">当日上方達成</button></div>
 <div class="wrap">
   <div id="note" class="note" hidden></div>
@@ -941,6 +959,8 @@ html:not(.shot) .col{min-height:11em}</style>
   });
 
   function renderBoard(d){
+    // 「今日をふり返る」の再生中は、届いた本当の数字を取っておくだけにする（再生が終わったら、それを描く）
+    if (lvRp && !lvRp.own) { if (d && !d.error && d !== lvLast) lvRp.held = d; return; }
     if (d.error) { showNote('err', '実績を読み込めませんでした：' + d.error); $('meta').textContent = ''; return; }
     showNote('warn', d.warn);
     renderToday(d);
@@ -1115,7 +1135,7 @@ html:not(.shot) .col{min-height:11em}</style>
   // モードを覚えておく場所。Mykonos の中は別にする（前の版が、選んでいなくても「通常」と書き込んでいたので、それを引き継がないため）
   var LIVE_KEY = window.NNE_API ? 'nneLiveMk' : 'nneLive';
   function lvLoadSeen(){ try { return JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); } catch (e) { return null; } }
-  function lvSaveSeen(){ try { localStorage.setItem(SEEN_KEY, JSON.stringify(lvSeen)); } catch (e) {} }
+  function lvSaveSeen(){ if (lvRp) return; try { localStorage.setItem(SEEN_KEY, JSON.stringify(lvSeen)); } catch (e) {} }
   // 「2026年12月3日木曜日」→「2026/12/03 (THU)」。読めない形の時は元のまま
   function lvDateEn(t){
     var m = /([0-9]+)年([0-9]+)月([0-9]+)日 *[（(]?([日月火水木金土])/.exec(String(t)); if (!m) return t;
@@ -1138,6 +1158,7 @@ html:not(.shot) .col{min-height:11em}</style>
     lvCatchUp();
     lvDayPending.splice(0).forEach(function(x, i){ setTimeout(function(){ lvDayFx(x); }, 400 + i * 500); });   // 獲得の再生が無かった時（コミットの数だけ変わった時など）
     lvBand();
+    lvRpButton(d);
   }
   function lvCatchUp(){
     if (!live || !lvCur || document.hidden) return;
@@ -1151,6 +1172,7 @@ html:not(.shot) .col{min-height:11em}</style>
   function lvPlay(ev, oldOrder){
     var total = 0; ev.gains.forEach(function(g){ total += g.n; });
     if (!total && !ev.ups.length && !ev.done.length) return;
+    var rp = !!lvRp, dayN = lvDayPending.length;   // rp＝「今日をふり返る」の再生中（獲得は静かに光らせるだけにして、お知らせは特別な出来事だけにする）
     // 順番：(1) 列は前の並びの位置に置いたまま、獲得の演出を出す → (2) 演出が見えた後で、列を今の位置へすべらせる → (3) 順位アップ・達成の演出
     //（同時にやると、動いている途中の列を基準に粒が出て、関係ない所で光って見える）
     var cols = lvCols(), lefts = cols.map(function(c){ return c.getBoundingClientRect().left; }), movers = [];
@@ -1163,11 +1185,12 @@ html:not(.shot) .col{min-height:11em}</style>
       movers.push({ c: c, dx: dx });
     });
     // 獲得：少ない時は1件ずつ知らせる。多い時（まとめて再生する時）は札を次々に光らせて、お知らせは1つにまとめる
-    var many = ev.gains.length > 4, step = many ? Math.max(60, Math.min(160, 2600 / ev.gains.length)) : 350;
-    ev.gains.forEach(function(g, i){ setTimeout(function(){ lvGain(g, many, many && i >= 12); }, 150 + i * step); });
-    if (many) lvToast('<small>この間のOK</small>' + total + '件', '#0193be', true);
+    var many = ev.gains.length > 4, step = rp ? 90 : many ? Math.max(60, Math.min(160, 2600 / ev.gains.length)) : 350;
+    ev.gains.forEach(function(g, i){ setTimeout(function(){ lvGain(g, many || rp, many && i >= 12); }, (rp ? 30 : 150) + i * step); });
+    if (many && !rp) lvToast('<small>この間のOK</small>' + total + '件', '#0193be', true);
     var gainsEnd = ev.gains.length ? 150 + ev.gains.length * step : 0;
-    var slideAt = movers.length ? gainsEnd + (ev.gains.length ? 1500 : 0) : 0, SLIDE_MS = 800;
+    if (rp) gainsEnd = ev.gains.length ? 30 + ev.gains.length * step : 0;
+    var slideAt = movers.length ? gainsEnd + (ev.gains.length ? (rp ? 250 : 1500) : 0) : 0, SLIDE_MS = rp ? 450 : 800;
     if (movers.length) setTimeout(function(){
       movers.forEach(function(m){
         var c = m.c, up = m.dx > 0;
@@ -1184,6 +1207,79 @@ html:not(.shot) .col{min-height:11em}</style>
     ev.done.slice(0, 4).forEach(function(x, i){ setTimeout(function(){ lvDone(x); }, t0 + 900 + i * 900); });
     var dayT = Math.max(t0, gainsEnd + 1300), upNames = ev.ups.slice(0, 3).map(function(u){ return u.name; });
     lvDayPending.splice(0).forEach(function(x, i){ setTimeout(function(){ lvDayFx(x); }, dayT + (upNames.indexOf(x.name) >= 0 ? 2900 : 0) + i * 500); });
+    // 再生のために：この回の演出が終わるまでの時間と、特別な出来事（時計を止めて見せる物）があったか
+    var topUps = ev.ups.filter(function(u){ return u.rank <= 3; }), end = movers.length ? slideAt + SLIDE_MS : gainsEnd, special = false;
+    if (ev.top) { special = true; end = Math.max(end, t0 + 4200); }
+    else if (topUps.length) { special = true; end = Math.max(end, t0 + 2600); }
+    if (ev.done.length) { special = true;
+      var bigDone = ev.done.some(function(x){ return x.what === '主商材' && Number(x.c) >= DONE_BIG_MIN; });
+      end = Math.max(end, t0 + 900 + (Math.min(4, ev.done.length) - 1) * 900 + (bigDone ? 8000 : 3200)); }
+    if (dayN) { special = true; end = Math.max(end, dayT + 2900 + (dayN - 1) * 500 + 5200); }
+    lvPlayInfo = { ms: end, special: special };
+  }
+
+  /* 今日をふり返る：朝の状態から、獲得を時刻の順に早送りで足していく。
+     月間達成・当日コミット達成・首位交代・上位3位への浮上の時は、時計を止めて、いつもの演出を最後まで見せる。
+     時刻は、サーバーが獲得を初めて見つけた時刻（各札の t）。t の無い札（記録を始める前の分）は、朝からあった物として扱う。
+     当日コミットは今の数字で数える（朝の時点のコミットは残していない）。 */
+  var lvRp = null, lvPlayInfo = null, RP_FAST_MS = 420;
+  function lvRpEvents(d){
+    var ev = []; Object.keys((d && d.todayDeals) || {}).forEach(function(n){ d.todayDeals[n].forEach(function(x){ if (x.t) ev.push({ name: n, k: x.k, p: x.p, t: x.t }); }); });
+    return ev.sort(function(a, b){ return a.t < b.t ? -1 : a.t > b.t ? 1 : 0; });
+  }
+  // 見本の画面（本番の数字でない時・?demo の時）は時刻が無いので、9:00 から今までに、ばらして置く
+  function lvRpFake(d){
+    if ((IN_APP && !DEMO_ON) || lvRpEvents(d).length) return;
+    var all = []; Object.keys(d.todayDeals || {}).forEach(function(n){ d.todayDeals[n].forEach(function(x){ all.push(x); }); });
+    var seed = 7, rnd = function(){ seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    all.forEach(function(x){ var m = 540 + Math.floor(rnd() * 600); x.t = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); });
+  }
+  function lvRpButton(d){ if (lvRp) return; lvRpFake(d); $('lv-rp').hidden = !lvRpEvents(d).length; }
+  function lvRpStart(){
+    if (lvRp || !live || !lvLast) return;
+    var FIELD = { '回線': 'kaisen', '水': 'mizu', '電気': 'denki', 'ガス': 'gas' };
+    var real = lvLast, d = JSON.parse(JSON.stringify(real)), ev = lvRpEvents(d), by = {}, tot = {}, groups = [];
+    if (!ev.length) return;
+    d.members.forEach(function(m){ by[m.name] = m; }); (d.totals || []).forEach(function(t){ tot[t.key] = t; });
+    // 朝の状態に戻す：時刻の分かっている札を外し、件数を引く
+    Object.keys(d.todayDeals).forEach(function(n){ d.todayDeals[n] = d.todayDeals[n].filter(function(x){ return !x.t; }); });
+    ev.forEach(function(e){
+      if (by[e.name] && FIELD[e.k]) by[e.name][FIELD[e.k]] = Math.max(0, by[e.name][FIELD[e.k]] - 1);
+      if (tot[e.k]) { tot[e.k].today = Math.max(0, (tot[e.k].today || 0) - 1); tot[e.k].actual = Math.max(0, tot[e.k].actual - 1); }
+      var g = groups[groups.length - 1]; if (!g || g.t !== e.t) groups.push(g = { t: e.t, items: [] }); g.items.push(e);
+    });
+    lvRp = { held: real, timer: null, own: false };
+    document.documentElement.classList.add('lv-rping');
+    var box = $('lv-rpc'), clock = $('lv-rpt'), bar = $('lv-rpb').firstChild;
+    box.hidden = false; box.classList.remove('stop'); clock.textContent = groups[0].t; bar.style.width = '0';
+    flapQ = [];
+    var draw = function(){ lvRp.own = true; try { renderBoard(JSON.parse(JSON.stringify(d))); } finally { if (lvRp) lvRp.own = false; } };
+    lvSeen = { day: '' }; lvDayOk = null;   // 最初の1枚（朝の状態）は、比べる相手なしで描く
+    draw();
+    var step = function(i){
+      if (!lvRp) return;
+      if (i >= groups.length) { lvRp.timer = setTimeout(lvRpEnd, 1600); return; }
+      var g = groups[i];
+      g.items.forEach(function(e){
+        (d.todayDeals[e.name] = d.todayDeals[e.name] || []).push({ k: e.k, p: e.p, t: e.t });
+        if (by[e.name] && FIELD[e.k]) by[e.name][FIELD[e.k]]++;
+        if (tot[e.k]) { tot[e.k].today = (tot[e.k].today || 0) + 1; tot[e.k].actual++; }
+      });
+      clock.textContent = g.t; bar.style.width = Math.round((i + 1) / groups.length * 100) + '%';
+      lvPlayInfo = null; draw();
+      var info = lvPlayInfo || { ms: RP_FAST_MS, special: false };
+      box.classList.toggle('stop', info.special);   // 特別な出来事の間は、時計を止める
+      lvRp.timer = setTimeout(function(){ box.classList.remove('stop'); step(i + 1); }, info.special ? info.ms : RP_FAST_MS);
+    };
+    lvRp.timer = setTimeout(function(){ step(0); }, 900);
+  }
+  function lvRpEnd(){
+    if (!lvRp) return;
+    var held = lvRp.held; clearTimeout(lvRp.timer); lvRp = null;
+    document.documentElement.classList.remove('lv-rping'); $('lv-rpc').hidden = true;
+    lvSeen = { day: '' }; lvDayOk = null;   // 本当の数字に戻す時は、演出を出さない
+    if (held) renderBoard(held);
+    lvSaveSeen();
   }
 
   /* 話題の帯：大きい話題と競争の状況を流す（1件ごとの獲得は、上のお知らせに任せる）。
@@ -1817,7 +1913,7 @@ html:not(.shot) .col{min-height:11em}</style>
     flapEnd();   // ライブにした時は何も無い札を並べ、切った時は片づける
     clearInterval(topicTimer); topicTimer = null;
     if (live) { topicTimer = setInterval(lvTopicTick, TOPIC_GAP_MS); setTimeout(lvTopicTick, 5000); }
-    if (!live) { lvMonth(false); lvAllOpen(false); }
+    if (!live) { lvRpEnd(); lvMonth(false); lvAllOpen(false); }
     // 見本ボタン：本番の数字で動いている時は出さない。ただし、プレビュー（確認用のアドレス）と、アドレスの最後に ?demo を付けた時は、動きを試せるように出す。
     // ボタンで足した実績は、その画面の中だけの見せかけ（保存しない。次の更新で本当の数字に戻る）
     $('lv-demo').hidden = IN_APP && !DEMO_ON;
@@ -1859,6 +1955,8 @@ html:not(.shot) .col{min-height:11em}</style>
       wb._whMoved = true;
       e.preventDefault(); wb.scrollLeft += d;
     }, { passive: false });
+    $('lv-rp').addEventListener('click', lvRpStart);
+    $('lv-rpx').addEventListener('click', lvRpEnd);
     $('wb').addEventListener('click', lvHdHit);
     $('wb').addEventListener('keydown', lvHdHit);
     if (nneAuto) want = false;   // 自動の業連の画像は、いつも通常モード
