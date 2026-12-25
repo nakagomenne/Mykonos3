@@ -554,6 +554,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 新規ノートの「アナウンス・共同編集など」を開いているか(ふだんは閉じて、すぐ本文を書けるようにする) */
   const [draftExtraOpen, setDraftExtraOpen] = useState(false);
+  /** 新規ノートの「フォルダ」の欄を開いているか */
+  const [draftFolderOpen, setDraftFolderOpen] = useState(false);
+  /** その欄の中で、サブフォルダを開いて見せているフォルダ */
+  const [draftFolderExpanded, setDraftFolderExpanded] = useState<Set<string>>(new Set());
   /** 「アナウンス・共同編集」の設定を開いているか */
   const [moreOpen, setMoreOpen] = useState(false);
   /** 「入れるフォルダ」の選択を開いているか */
@@ -1189,6 +1193,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     setSearch('');
     setSettingsOpen(false);
     setDraftExtraOpen(false);
+    setDraftFolderOpen(false);
     setTagInput('');
     if (view.kind === 'shared' || view.kind === 'teamPinned' || view.kind === 'announce' || view.kind === 'myShared' || view.kind === 'waiting') setView(homeView());
     setSelectedId(null);
@@ -1975,8 +1980,64 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
     // 「アナウンス・共同編集など」で、今オンにしている物の数(共有フォルダの中は、共同編集がいつもオンなので数えない)
     const draftInCommon = !!dr.folderId && commonIds.has(dr.folderId);
     const extraOn = Number(!!dr.announce) + Number(!!dr.allowEdit && !draftInCommon);
-    // オンにしている物があるあいだは、閉じない(何が効いているかを、いつも見えるようにする)
-    const extraOpen = draftExtraOpen || extraOn > 0;
+    // 何かオンにしていても、たためる(たたんでいるあいだは、ボタンに「◯件オン」と出る)
+    const extraOpen = draftExtraOpen;
+    // ── フォルダの欄: 一番上のフォルダだけを並べ、サブフォルダは親を押すと開く ──
+    const draftFolder = dr.folderId ? folders.find(f => f.id === dr.folderId) : undefined;
+    const needPlace = !dr.folderId && dr.visibility === 'private';
+    const pickDraftFolder = (id: string | null) => { if (!askContribPut('draft', id, dr)) patch({ folderId: id }); };
+    const openDraftFolders = () => {
+      // 開くときは、今選んでいるフォルダまでの道すじを開いておく
+      if (!draftFolderOpen) {
+        const open = new Set<string>();
+        let cur = draftFolder;
+        while (cur?.parentId && !open.has(cur.parentId)) { open.add(cur.parentId); cur = folders.find(f => f.id === cur!.parentId); }
+        setDraftFolderExpanded(open);
+        setSettingsOpen(false);
+      }
+      setDraftFolderOpen(o => !o);
+    };
+    /** 深さつきの並び(親 → 子の順)から、開いている所だけを行にする */
+    const draftFolderRows = (list: { folder: NoteFolder; depth: number }[], suffix?: (f: NoteFolder) => React.ReactNode): React.ReactNode[] => {
+      const rows: React.ReactNode[] = [];
+      let hideBelow = Infinity;   // この深さより深い行は、親が閉じているので出さない
+      list.forEach(({ folder, depth }, i) => {
+        if (depth > hideBelow) return;
+        hideBelow = Infinity;
+        const hasKids = (list[i + 1]?.depth ?? -1) > depth;
+        const expanded = draftFolderExpanded.has(folder.id);
+        if (hasKids && !expanded) hideBelow = depth;
+        const on = dr.folderId === folder.id;
+        rows.push(
+          <button
+            key={folder.id}
+            type="button"
+            data-draft-folder-choice={folder.id}
+            aria-pressed={on}
+            aria-expanded={hasKids ? expanded : undefined}
+            title={hasKids ? 'このフォルダを選びます。もう一度押すと、サブフォルダを開閉します' : 'このフォルダを選びます'}
+            onClick={() => {
+              if (hasKids) {
+                // サブフォルダのあるフォルダ: 選んで、中を開く(選んであるときは、開閉だけ切り替える)
+                setDraftFolderExpanded(prev => { const next = new Set(prev); if (on && next.has(folder.id)) next.delete(folder.id); else next.add(folder.id); return next; });
+                if (!on) pickDraftFolder(folder.id);
+                return;
+              }
+              if (!on) pickDraftFolder(folder.id);
+              setDraftFolderOpen(false);
+            }}
+            className={`w-full flex items-center gap-2 py-1.5 pr-2 rounded-md text-sm text-left transition ${on ? activeRow : hoverRow}`}
+            style={{ paddingLeft: 8 + depth * 16 }}
+          >
+            <span className="flex-shrink-0"><NoteIcon name="folder" /></span>
+            <span className="truncate flex-1">{folder.name}{suffix?.(folder)}</span>
+            {on && <span className="text-xs flex-shrink-0">選択中</span>}
+            {hasKids && <AccordionArrow open={expanded} size={10} />}
+          </button>
+        );
+      });
+      return rows;
+    };
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
         {/* 未保存バー */}
@@ -2020,57 +2081,66 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
               <span className="font-bold"><VisibilityIcon visibility={dr.visibility} /> {VISIBILITY_LABELS[dr.visibility]}{dr.visibility === 'members' ? `(${sharedLabel(dr.sharedWith)})` : ''}</span>
               <AccordionArrow open={settingsOpen} />
             </button>
-            <label className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              data-draft-folder={dr.folderId ?? ''}
+              onClick={openDraftFolders}
+              aria-expanded={draftFolderOpen}
+              title="このノートを入れるフォルダを選びます"
+              className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border transition ${draftFolderOpen ? 'border-[#0193be] bg-[#0193be]/10 text-[#0193be]' : needPlace ? 'border-amber-500' : `${border} ${hoverRow}`}`}
+            >
               <span className={`text-xs ${muted}`}>フォルダ</span>
-              <select
-                value={dr.folderId ?? ''}
-                data-draft-folder
-                onChange={e => {
-                  // 「＋ 新しいフォルダを作る…」: 作ったフォルダが、そのまま選ばれる
-                  if (e.target.value === '__new__') { setFolderDlg({ mode: 'create', parent: null, forDraft: true }); return; }
-                  const id = e.target.value || null; if (!askContribPut('draft', id, dr)) patch({ folderId: id });
-                }}
-                className={`${inputCls} ${!dr.folderId && dr.visibility === 'private' ? '!border-amber-500' : ''}`}
-              >
-                <option value="">{dr.visibility === 'private' ? '選んでください' : '入れない'}</option>
-                <option value="__new__">＋ 新しいフォルダを作る…</option>
-                {flatFolders.map(({ folder, depth }) => (
-                  <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}</option>
-                ))}
-                {contribFlat.some(x => x.folder.isCommon) && (
-                  <optgroup label="共有フォルダ(全員が見られます)">
-                    {contribFlat.filter(x => x.folder.isCommon).map(({ folder, depth }) => (
-                      <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}</option>
-                    ))}
-                  </optgroup>
-                )}
-                {contribFlat.some(x => !x.folder.isCommon) && (
-                  <optgroup label="共同フォルダ">
-                    {contribFlat.filter(x => !x.folder.isCommon).map(({ folder, depth }) => (
-                      <option key={folder.id} value={folder.id}>{folderIndent(depth)}{folder.name}({folder.owner} さん)</option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </label>
+              <span className="font-bold truncate max-w-[12rem]"><NoteIcon name="folder" /> {draftFolder?.name ?? (dr.visibility === 'private' ? '選んでください' : '入れない')}</span>
+              <AccordionArrow open={draftFolderOpen} />
+            </button>
             <button
               data-draft-extra-toggle
               onClick={() => setDraftExtraOpen(o => !o)}
-              disabled={extraOn > 0}
               aria-expanded={extraOpen}
               title="アナウンスする・共同編集にする、を決められます(決めなくてもかまいません。あとからでも変えられます)"
               className={`inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full border transition ${extraOpen ? 'border-[#0193be] bg-[#0193be]/10 text-[#0193be]' : `${border} ${hoverRow}`}`}
             >
-              <span>アナウンス・共同編集など</span>
+              <span>アナウンス・共同編集</span>
               {extraOn > 0 && <span className="text-xs font-bold">{extraOn}件オン</span>}
               <AccordionArrow open={extraOpen} />
             </button>
           </div>
-          {!dr.folderId && dr.visibility === 'private' && (
+          {needPlace && (
             <div data-draft-place-hint className={`text-xs ${d ? 'text-amber-300' : 'text-amber-700'}`}>
               保存するには、入れる<b>フォルダ</b>を選ぶか、<b>公開範囲</b>を「非公開」以外にします(どちらかで保存できます)。
             </div>
           )}
+
+          <NoteAccordion open={draftFolderOpen} gap={12}>
+            <div data-draft-folder-choices className={`rounded-lg border ${border} ${surface2} p-3 space-y-2`}>
+              <div className={`text-xs ${muted}`}>このノートを入れるフォルダを選びます。サブフォルダのあるフォルダは、押すと中が開きます。</div>
+              <div className="max-h-64 overflow-y-auto space-y-0.5">
+                <button
+                  type="button"
+                  data-draft-folder-new
+                  onClick={() => { setDraftFolderOpen(false); setFolderDlg({ mode: 'create', parent: null, forDraft: true }); }}
+                  className={`w-full flex items-center gap-2 py-1.5 px-2 rounded-md text-sm text-left transition ${hoverRow}`}
+                ><PlusIcon className="w-4 h-4 flex-shrink-0" /><span>新しいフォルダを作る…</span></button>
+                {dr.folderId && dr.visibility !== 'private' && (
+                  <button
+                    type="button"
+                    data-draft-folder-none
+                    onClick={() => { patch({ folderId: null }); setDraftFolderOpen(false); }}
+                    className={`w-full flex items-center gap-2 py-1.5 px-2 rounded-md text-sm text-left transition ${hoverRow}`}
+                  ><NoteIcon name="inbox" /><span>フォルダに入れない</span></button>
+                )}
+                {draftFolderRows(flatFolders)}
+                {contribFlat.some(x => x.folder.isCommon) && (
+                  <div className={`pt-2 mt-1 border-t ${border} text-[11px] font-bold ${muted}`}>共有フォルダ(入れると、全員が見られます)</div>
+                )}
+                {draftFolderRows(contribFlat.filter(x => x.folder.isCommon))}
+                {contribFlat.some(x => !x.folder.isCommon) && (
+                  <div className={`pt-2 mt-1 border-t ${border} text-[11px] font-bold ${muted}`}>共同フォルダ(ほかの人のフォルダ)</div>
+                )}
+                {draftFolderRows(contribFlat.filter(x => !x.folder.isCommon), f => <span className={`ml-1.5 text-xs ${muted}`}>{f.owner} さん</span>)}
+              </div>
+            </div>
+          </NoteAccordion>
 
           <NoteAccordion open={settingsOpen} gap={12}>
             <div className={`rounded-lg border ${border} ${surface2} p-3 space-y-2`}>
