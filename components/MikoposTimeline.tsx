@@ -39,17 +39,8 @@ const fmtWhen = (iso: string): string => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-const Avatar: React.FC<{ user?: User; name: string; size?: number }> = ({ user, name, size = 34 }) => (
-  user?.profilePicture
-    ? <img src={user.profilePicture} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-    : <div aria-hidden="true" style={{ width: size, height: size, borderRadius: '50%', background: GRADIENT, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: size * 0.42, flexShrink: 0 }}>{name.slice(0, 1)}</div>
-);
-
-/**
- * 本文の中の「@名前」を、その人のアイコン + 名前にして色をつける(@ の文字は出さない)。
- * 保存してある本文は「@名前」のまま(通知や検索は今までどおり)
- */
-const renderBody = (body: string, mentions: string[], userByName: Map<string, User>): React.ReactNode => {
+/** 本文の中の「@名前」に色をつける */
+const renderBody = (body: string, mentions: string[]): React.ReactNode => {
   if (mentions.length === 0) return body;
   const tokens = [...mentions].sort((a, b) => b.length - a.length).map(n => `@${n}`);
   const out: React.ReactNode[] = [];
@@ -64,17 +55,17 @@ const renderBody = (body: string, mentions: string[], userByName: Map<string, Us
     }
     if (hitAt < 0) { out.push(rest); break; }
     if (hitAt > 0) out.push(rest.slice(0, hitAt));
-    const name = hit.slice(1);
-    out.push(
-      <span key={key++} data-mikopos-mention={name} title={`@${name}`} style={{ color: ACCENT, fontWeight: 700, whiteSpace: 'nowrap' }}>
-        <span style={{ display: 'inline-flex', verticalAlign: '-0.22em', marginRight: 3 }}><Avatar user={userByName.get(name)} name={name} size={18} /></span>
-        {name}
-      </span>
-    );
+    out.push(<span key={key++} style={{ color: ACCENT, fontWeight: 700 }}>{hit}</span>);
     rest = rest.slice(hitAt + hit.length);
   }
   return out;
 };
+
+const Avatar: React.FC<{ user?: User; name: string; size?: number }> = ({ user, name, size = 34 }) => (
+  user?.profilePicture
+    ? <img src={user.profilePicture} alt="" style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+    : <div aria-hidden="true" style={{ width: size, height: size, borderRadius: '50%', background: GRADIENT, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: size * 0.42, flexShrink: 0 }}>{name.slice(0, 1)}</div>
+);
 
 /** 画像をアプリの中で大きく見せる(別のウィンドウは開かない)。外側・×・Esc で閉じる */
 const MikoposImageViewer: React.FC<{ src: string; isDarkMode: boolean; onClose: () => void }> = ({ src, isDarkMode, onClose }) => {
@@ -484,7 +475,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                       style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, padding: 0, border: 0, background: 'transparent', color: isTarget ? ACCENT : sub, cursor: 'pointer' }}
                     >返信</button>
                   )}
-                  {r.body && <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={r.body} renderText={part => renderBody(part, userNames.filter(n => r.body.includes(`@${n}`)), userByName)} /></div>}
+                  {r.body && <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={r.body} /></div>}
                   {r.imageUrl && (
                     <button type="button" data-mikopos-image-open onClick={() => setZoomSrc(r.imageUrl!)} title="画像を大きく表示" style={{ display: 'block', marginTop: 4, padding: 0, border: 0, background: 'transparent', cursor: 'zoom-in', maxWidth: '100%' }}>
                       <img src={r.imageUrl} alt="返信の画像" loading="lazy" data-mikopos-reply-image style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, border: `1px solid ${line}`, display: 'block' }} />
@@ -540,7 +531,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                 )}
               </div>
 
-              {post.body && <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={post.body} renderText={part => renderBody(part, post.mentions, userByName)} /></p>}
+              {post.body && <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}><NoteLinkText text={post.body} renderText={part => renderBody(part, post.mentions)} /></p>}
 
               {post.imageUrl && (
                 <button type="button" data-mikopos-image-open onClick={() => setZoomSrc(post.imageUrl!)} title="画像を大きく表示" style={{ display: 'block', marginTop: 8, padding: 0, border: 0, background: 'transparent', cursor: 'zoom-in', maxWidth: '100%' }}>
