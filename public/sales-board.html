@@ -245,9 +245,10 @@ html.live .col:not(.off) .offtag .rk{display:inline-block;min-width:3.2em;paddin
 html.live .col:not(.off) .offtag .rk1{background:#f59e0b;color:#fff}
 html.live .col:not(.off) .offtag .rk2{background:#94a3b8;color:#fff}
 html.live .col:not(.off) .offtag .rk3{background:#b45309;color:#fff}
-html.live .col .st.ok{color:var(--brand);font-weight:700}
-html.live .col .st.ok b{color:var(--brand)}
-html.live .col .st.ok::after{content:" 達成";font-size:.9em}
+/* 月間コミット達成：件数を青の太字にして「達成」を添える（LIVE でも通常でも。業連の画像にも出る） */
+.col .st.ok{color:var(--brand);font-weight:700}
+.col .st.ok b{color:var(--brand)}
+.col .st.ok::after{content:" 達成";font-size:.9em}
 html.live .col{position:relative}
 @keyframes lv-pop{0%{transform:scale(.2);opacity:0}30%{transform:scale(1.35) rotate(-4deg);opacity:1}55%{transform:scale(.9) rotate(3deg)}
   75%{transform:scale(1.12) rotate(-2deg)}100%{transform:scale(1) rotate(0)}}
