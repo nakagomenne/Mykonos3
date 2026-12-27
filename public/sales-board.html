@@ -695,7 +695,7 @@ html.lv-rping #lv-rpc{display:flex;flex:1 1 12em;min-width:0;align-items:stretch
 #lv-rpc .bt button{font:inherit;font-size:.72em;font-weight:700;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.35em .9em;cursor:pointer;white-space:nowrap}
 #lv-rpc .bt button:hover{background:var(--brand);color:var(--card)}
 #lv-rpc .bt button[hidden]{display:none}
-#lv-rpp{min-width:5.6em}
+#lv-rpp{min-width:6.2em}
 html.lv-rec #lv-rpp,html.lv-rec #lv-rpv{display:none}   /* 動画にしている間は、やめるボタンだけ残す */
 #lv-demo button{font:inherit;font-weight:700;border:1px solid var(--brand);background:transparent;color:var(--brand);border-radius:.375em;padding:.3em .8em;cursor:pointer}
 #lv-demo button:hover{background:var(--brand);color:var(--card)}
@@ -1329,7 +1329,8 @@ html:not(.shot) .col{min-height:11em}</style>
     draw();
     var step = function(i){
       if (!lvRp) return;
-      if (i >= groups.length) { lvRpWait(1600, lvRpEnd); return; }
+      // 最後まで流れたら、その日の最後の状態のまま止まる（自動では閉じない。「やめる」で今の数字に戻る。「もう一度」で最初から）
+      if (i >= groups.length) { lvRpWait(1600, function(){ lvRp.fin = true; $('lv-rpp').textContent = '↻ もう一度'; if (lvRec) lvRecStop(); }); return; }
       var g = groups[i];
       g.items.forEach(function(e){
         (d.todayDeals[e.name] = d.todayDeals[e.name] || []).push({ k: e.k, p: e.p, t: e.t });
@@ -1351,7 +1352,7 @@ html:not(.shot) .col{min-height:11em}</style>
     var me = lvRp; lvRp.timer = setTimeout(function(){ if (lvRp !== me || me.paused) return; me.pending = null; fn(); }, ms);
   }
   function lvRpPause(on){
-    if (!lvRp || lvRp.paused === !!on) return;
+    if (!lvRp || lvRp.fin || lvRp.paused === !!on) return;
     lvRp.paused = !!on; $('lv-rpp').textContent = on ? '▶ 再生' : '❚❚ 一時停止';
     if (on) clearTimeout(lvRp.timer); else if (lvRp.pending) lvRpWait(250, lvRp.pending);
   }
@@ -2125,7 +2126,11 @@ html:not(.shot) .col{min-height:11em}</style>
     document.addEventListener('click', function(e){ if (!$('lv-rpm').hidden && !$('lv-rpm').contains(e.target)) lvRpMenuClose(); });
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape') lvRpMenuClose(); });
     $('lv-rpx').addEventListener('click', lvRpEnd);
-    $('lv-rpp').addEventListener('click', function(){ if (lvRp) lvRpPause(!lvRp.paused); });
+    $('lv-rpp').addEventListener('click', function(){
+      if (!lvRp) return;
+      if (lvRp.fin) { var args = lvRp.args; lvRpEnd(); lvRpStart.apply(null, args); return; }   // 終わった後は「もう一度」
+      lvRpPause(!lvRp.paused);
+    });
     $('lv-rpv').addEventListener('click', lvRpVideo);
     $('lv-rpv').hidden = !lvRecCan();
     $('wb').addEventListener('click', lvHdHit);
