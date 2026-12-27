@@ -696,8 +696,8 @@ html.lv-rping #lv-rpc{position:relative;display:flex;flex:1 1 12em;min-width:0;b
 @media (max-width:700px){#lv-rpn{display:none}}
 #lv-rpb{position:absolute;left:0;right:0;bottom:0;height:.22em;background:rgba(255,255,255,.35)}
 #lv-rpb i{display:block;height:100%;width:0;background:#0193be;transition:width .3s linear}
-#lv-rpc .bt{position:relative;z-index:1;display:flex;align-items:center;gap:.35em;flex:0 0 auto}
-#lv-rpc .bt button{font:inherit;font-size:.72em;font-weight:700;border:1.5px solid rgba(255,255,255,.85);background:transparent;color:#fff;text-shadow:0 1px 3px rgba(15,23,42,.7);border-radius:999px;padding:.35em .9em;cursor:pointer;white-space:nowrap}
+#lv-rpc .bt{position:relative;z-index:1;display:flex;align-items:stretch;gap:.35em;flex:0 0 auto}   /* ボタンの枠は、出来事の枠と同じ高さ（空の高さいっぱい） */
+#lv-rpc .bt button{display:flex;align-items:center;justify-content:center;box-sizing:border-box;font:inherit;font-size:.8em;font-weight:700;border:2px solid rgba(255,255,255,.75);background:transparent;color:#fff;text-shadow:0 1px 3px rgba(15,23,42,.7);border-radius:.625em;padding:0 1em;cursor:pointer;white-space:nowrap}
 #lv-rpc .bt button:hover{background:#fff;color:#0f172a;text-shadow:none}
 #lv-rpc .bt button[hidden]{display:none}
 #lv-rpp{min-width:6.2em}
