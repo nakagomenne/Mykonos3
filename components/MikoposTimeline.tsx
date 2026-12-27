@@ -195,6 +195,62 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
   /** 大きく表示している画像(なければ null) */
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
 
+  // ── 画面の外に届いた新着の知らせ ──
+  // 開いている間に、ほかの人のポスト・返信が、いま見えていない場所に届いたら、上に知らせを出す(押すと、そこへ移動する)
+  type Arrival = { kind: 'post' | 'reply'; id: string; author: string };
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [arrivals, setArrivals] = useState<Arrival[]>([]);
+  /** すでに知っているポスト・返信(最初に読み込めた時の分は、新着として扱わない) */
+  const knownRef = useRef<{ posts: Set<string>; replies: Set<string> } | null>(null);
+  const findTarget = (a: Arrival): HTMLElement | null =>
+    scrollRef.current?.querySelector<HTMLElement>(a.kind === 'post' ? `[data-mikopos-post="${a.id}"]` : `[data-mikopos-reply="${a.id}"]`) ?? null;
+  /** その場所が、いまタイムラインの見えている範囲に入っているか */
+  const isOnScreen = (el: HTMLElement | null): boolean => {
+    const box = scrollRef.current;
+    if (!box || !el) return false;
+    const b = box.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return r.bottom > b.top + 8 && r.top < b.bottom - 8;
+  };
+  useEffect(() => {
+    if (!api.loaded) return;
+    if (!knownRef.current) {
+      knownRef.current = { posts: new Set(api.posts.map(p => p.id)), replies: new Set(api.replies.map(r => r.id)) };
+      return;
+    }
+    const known = knownRef.current;
+    const fresh: Arrival[] = [];
+    for (const p of api.posts) if (!known.posts.has(p.id)) { known.posts.add(p.id); if (p.author !== me.name) fresh.push({ kind: 'post', id: p.id, author: p.author }); }
+    for (const r of api.replies) if (!known.replies.has(r.id)) { known.replies.add(r.id); if (r.author !== me.name) fresh.push({ kind: 'reply', id: r.id, author: r.author }); }
+    const postIds = new Set(api.posts.map(p => p.id));
+    const replyIds = new Set(api.replies.map(r => r.id));
+    // ここに来た時には、もう画面に描かれているので、その場で見えているかどうかを確かめる
+    // (後回しにすると、直後の取り直しで取り消されて、知らせが出ないことがある)。消された物は、知らせからも外す
+    const offscreen = fresh.filter(a => !isOnScreen(findTarget(a)));
+    setArrivals(prev => {
+      const kept = prev.filter(a => (a.kind === 'post' ? postIds.has(a.id) : replyIds.has(a.id)));
+      return offscreen.length === 0 && kept.length === prev.length ? prev : [...kept, ...offscreen];
+    });
+  }, [api.loaded, api.posts, api.replies, me.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** 自分で動かして見える所まで来たら、その知らせは消す */
+  const dropSeenArrivals = () => setArrivals(prev => {
+    if (prev.length === 0) return prev;
+    const next = prev.filter(a => !isOnScreen(findTarget(a)));
+    return next.length === prev.length ? prev : next;
+  });
+  const jumpToArrival = (a: Arrival) => {
+    const el = findTarget(a);
+    setArrivals(prev => prev.filter(x => !(x.kind === a.kind && x.id === a.id)));
+    const box = scrollRef.current;
+    if (!el || !box) return;
+    // タイムラインの中だけを動かす(画面全体は動かさない)。届いた物が、真ん中あたりに来るようにする
+    const b = box.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    box.scrollTo({ top: Math.max(0, box.scrollTop + (r.top - b.top) - Math.max(0, (b.height - r.height) / 2)), behavior: 'smooth' });
+    // どれが新しく届いた物か分かるように、少しの間だけ枠を光らせる
+    try { el.animate([{ boxShadow: '0 0 0 3px rgba(168,85,247,0.95)' }, { boxShadow: '0 0 0 3px rgba(168,85,247,0)' }], { duration: 1800, easing: 'ease-out' }); } catch { /* 光らせられなくても、移動はする */ }
+  };
+
   const remaining = MIKOPOS_BODY_MAX - lengthWithoutNoteLinks(body);
   const validPoll = pollOpen ? pollOptions.map(o => o.trim()).filter(Boolean) : [];
   const pollIncomplete = pollOpen && validPoll.length < MIKOPOS_POLL_MIN;
@@ -443,7 +499,21 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
       </div>
 
       {/* ── タイムライン ── */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px', display: 'flex', flexDirection: 'column', gap: 12, background: timelineBg }}>
+      <div ref={scrollRef} onScroll={dropSeenArrivals} style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '12px', display: 'flex', flexDirection: 'column', gap: 12, background: timelineBg }}>
+        {arrivals.length > 0 && (() => {
+          // いちばん新しく届いた物を見せる。ほかにもあれば、件数を添える
+          const a = arrivals[arrivals.length - 1];
+          return (
+            <div data-mikopos-arrival style={{ position: 'sticky', top: 0, zIndex: 6, display: 'flex', justifyContent: 'center', height: 0, marginBottom: -12, overflow: 'visible' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 2, borderRadius: 999, background: GRADIENT, color: '#fff', boxShadow: '0 4px 14px rgba(0,0,0,0.28)', fontSize: 12, fontWeight: 700, maxWidth: '100%', alignSelf: 'flex-start' }}>
+                <button type="button" data-mikopos-arrival-jump onClick={() => jumpToArrival(a)} title="届いた場所へ移動する" style={{ background: 'transparent', border: 0, color: '#fff', font: 'inherit', cursor: 'pointer', padding: '6px 6px 6px 14px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {a.author} さんが{a.kind === 'post' ? 'ポスト' : '返信'}しました{arrivals.length > 1 ? `(ほか${arrivals.length - 1}件)` : ''} ・ 見る
+                </button>
+                <button type="button" data-mikopos-arrival-close onClick={() => setArrivals([])} aria-label="知らせを閉じる" title="知らせを閉じる" style={{ background: 'transparent', border: 0, color: '#fff', cursor: 'pointer', padding: '6px 12px 6px 4px', lineHeight: 1 }}>×</button>
+              </div>
+            </div>
+          );
+        })()}
         {api.posts.length === 0 && (
           <div style={{ textAlign: 'center', color: sub, fontSize: 13, padding: '36px 0' }}>まだポストはありません。最初のひとことを書いてみましょう。</div>
         )}

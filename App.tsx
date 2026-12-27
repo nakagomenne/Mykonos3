@@ -404,6 +404,22 @@ const App: React.FC = () => {
     return mikopos.posts.some(p => p.author !== my && unread(p.createdAt) && mikoposMentions(p, my)) ||
       mikopos.replies.some(r => r.author !== my && unread(r.createdAt) && (r.body.includes(`@${my}`) || r.body.includes(`@${MIKOPOS_EVERYONE}`)));
   }, [currentUser?.name, mikopos.available, mikopos.posts, mikopos.replies, lastReadCommentAt]);
+  // Mikopos を開いている間に届いたポスト・返信は、その場で読んだことにする(右上の未読の数を出さない)。
+  // 画面の外に届いた分は、Mikopos の中の知らせ(MikoposTimeline)で伝える
+  useEffect(() => {
+    if (!isCommentPopupOpen || !mikopos.available) return;
+    const markRead = () => {
+      // 時計のずれで、届いた物の時刻のほうが少し先になることがあるので、いちばん新しい時刻にも合わせる
+      let latest = Date.now();
+      for (const p of mikopos.posts) { const t = new Date(p.createdAt).getTime(); if (t > latest) latest = t; }
+      for (const r of mikopos.replies) { const t = new Date(r.createdAt).getTime(); if (t > latest) latest = t; }
+      setLastReadCommentAt(prev => (latest > prev ? latest : prev));
+      localStorage.setItem('lastReadCommentAt', String(latest));
+    };
+    markRead();
+    // 閉じた時にも、その時点までを読んだことにする
+    return markRead;
+  }, [isCommentPopupOpen, mikopos.available, mikopos.posts, mikopos.replies]);
   // まだ解決していない質問が、自分あてにあるか(右上のアイコンを点滅させる。投稿した人が「解決済み」を押すまで続く)
   const mikoposOpenQuestion = useMemo(() => {
     const my = currentUser?.name;
