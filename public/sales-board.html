@@ -1319,6 +1319,7 @@ html:not(.shot) .col{min-height:11em}</style>
   }
   function lvRpStart(src, opt){
     if (lvRp || !live || !lvLast) return;
+    if (!lvRec) lvRpFullH = document.body.getBoundingClientRect().height;
     var past = !!(src && src.members), label = past && opt && opt.label ? opt.label : '';
     var FIELD = { '回線': 'kaisen', '水': 'mizu', '電気': 'denki', 'ガス': 'gas' };
     var real = lvLast, d = JSON.parse(JSON.stringify(past ? src : real)), ev = lvRpEvents(d), by = {}, tot = {}, groups = [];
@@ -1423,23 +1424,38 @@ html:not(.shot) .col{min-height:11em}</style>
   }
   /* 動画で保存：画面の共有（このタブ）を許可してもらい、ふり返りを最初から流し直して、終わるまでを録画して保存する。
      ブラウザーの決まりで、許可の画面は毎回出る。元のボード（Apps Script の中）では共有が使えないので、ボタンを出さない。 */
-  var lvRec = null;
+  var lvRec = null, lvRpFullH = 0;   // lvRpFullH：ふり返りを始める直前（全部の獲得が並んだ状態）のボードの高さ
   function lvRecCan(){ return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia && window.MediaRecorder) && !(window.google && google.script && google.script.run); }
   function lvRecStop(){ if (!lvRec) return; var r = lvRec.rec; try { if (r.state !== 'inactive') r.stop(); else lvRec = null; } catch (e) { lvRec = null; } }
   function lvRpVideo(){
     if (!lvRp || lvRec || !lvRecCan()) return;
-    var args = lvRp.args, day = $('lv-rpd').textContent;
+    var args = lvRp.args, day = $('lv-rpd').textContent, pastDay = !!lvRp.restore;   // 過去日は、その日の高さが分からないので、画面に見える高さいっぱいで録る
     lvRpPause(true);
     navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' }).then(function(stream){
       var track = stream.getVideoTracks()[0];
       // できれば、ボードの部分だけを切り出す（使えないブラウザーでは、タブ全体になる）
       var crop = window.CropTarget && track.cropTo ? CropTarget.fromElement(document.body).then(function(ct){ return track.cropTo(ct); }).catch(function(){}) : Promise.resolve();
+      // 録画するのは、大きさを固定した下絵（canvas）。ボードの高さは再生中に変わるので、切り出した映像をそのまま録ると、
+      // 途中で映像の大きさが変わって mp4 が崩れる（最初の一瞬だけ映り、あとは灰色になる）
       return crop.then(function(){
+        var v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = stream;
+        return new Promise(function(ok){ v.addEventListener('loadeddata', ok, { once: true }); var p = v.play(); if (p && p.catch) p.catch(function(){}); setTimeout(ok, 3000); })
+          .then(function(){ return new Promise(function(ok){ setTimeout(ok, 350); }); }).then(function(){ return v; });
+      }).then(function(v){
+        var even = function(n){ n = Math.max(2, Math.round(n)); return n - n % 2; };
+        var bw = document.body.getBoundingClientRect().width || 1, sc = (v.videoWidth || bw) / bw;
+        var cv = document.createElement('canvas'), bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f1f5f9';
+        cv.width = even(v.videoWidth || bw);
+        // 高さは、切り出せた時は「全部の獲得が並んだ時のボードの高さ」（画面に見える分まで）。切り出せなかった時は、映像のまま
+        cv.height = even(Math.abs(sc * bw - v.videoWidth) < 4 && lvRpFullH ? (pastDay ? window.innerHeight : Math.min(window.innerHeight, Math.max(lvRpFullH, document.body.getBoundingClientRect().height))) * sc : (v.videoHeight || 720));
+        var cx = cv.getContext('2d'), raf = 0;
+        (function draw(){ cx.fillStyle = bg; cx.fillRect(0, 0, cv.width, cv.height); if (v.videoWidth) try { cx.drawImage(v, 0, 0); } catch (e) {} raf = requestAnimationFrame(draw); })();
+        var out = cv.captureStream(30);
         var type = ''; ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].some(function(t){ return MediaRecorder.isTypeSupported(t) && (type = t); });
-        var rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 6000000 } : undefined), chunks = [];
+        var rec = new MediaRecorder(out, type ? { mimeType: type, videoBitsPerSecond: 6000000 } : undefined), chunks = [];
         rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
         rec.onstop = function(){
-          stream.getTracks().forEach(function(t){ t.stop(); });
+          cancelAnimationFrame(raf); stream.getTracks().forEach(function(t){ t.stop(); }); v.srcObject = null;
           lvRec = null; document.documentElement.classList.remove('lv-rec');
           var mime = rec.mimeType || type || 'video/webm', blob = new Blob(chunks, { type: mime }); if (!blob.size) return;
           var a = document.createElement('a'), url = URL.createObjectURL(blob), now = new Date(), p2 = function(n){ return ('0' + n).slice(-2); };
