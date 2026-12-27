@@ -1445,14 +1445,17 @@ html:not(.shot) .col{min-height:11em}</style>
         var even = function(n){ n = Math.max(2, Math.round(n)); return n - n % 2; };
         var bw = document.body.getBoundingClientRect().width || 1, sc = (v.videoWidth || bw) / bw;
         var cv = document.createElement('canvas'), bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f1f5f9';
-        cv.width = even(v.videoWidth || bw);
+        // ファイルを小さくするため、横は 1440 までに縮め、毎秒20コマ・毎秒1.5メガビットで録る（もとは横いっぱい・30コマ・6メガビット）
+        var kk = Math.min(1, 1440 / (v.videoWidth || bw));
+        cv.width = even((v.videoWidth || bw) * kk);
         // 高さは、切り出せた時は「全部の獲得が並んだ時のボードの高さ」（画面に見える分まで）。切り出せなかった時は、映像のまま
-        cv.height = even(Math.abs(sc * bw - v.videoWidth) < 4 && lvRpFullH ? (pastDay ? window.innerHeight : Math.min(window.innerHeight, Math.max(lvRpFullH, document.body.getBoundingClientRect().height))) * sc : (v.videoHeight || 720));
+        cv.height = even(Math.abs(sc * bw - v.videoWidth) < 4 && lvRpFullH ? (pastDay ? window.innerHeight : Math.min(window.innerHeight, Math.max(lvRpFullH, document.body.getBoundingClientRect().height))) * sc * kk : (v.videoHeight || 720) * kk);
         var cx = cv.getContext('2d'), raf = 0;
-        (function draw(){ cx.fillStyle = bg; cx.fillRect(0, 0, cv.width, cv.height); if (v.videoWidth) try { cx.drawImage(v, 0, 0); } catch (e) {} raf = requestAnimationFrame(draw); })();
-        var out = cv.captureStream(30);
+        (function draw(){ cx.fillStyle = bg; cx.fillRect(0, 0, cv.width, cv.height); if (v.videoWidth) try { cx.drawImage(v, 0, 0, v.videoWidth * kk, v.videoHeight * kk); } catch (e) {} raf = requestAnimationFrame(draw); })();
+        cx.imageSmoothingQuality = 'high';
+        var out = cv.captureStream(20);
         var type = ''; ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].some(function(t){ return MediaRecorder.isTypeSupported(t) && (type = t); });
-        var rec = new MediaRecorder(out, type ? { mimeType: type, videoBitsPerSecond: 6000000 } : undefined), chunks = [];
+        var rec = new MediaRecorder(out, type ? { mimeType: type, videoBitsPerSecond: 1500000 } : undefined), chunks = [];
         rec.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
         rec.onstop = function(){
           cancelAnimationFrame(raf); stream.getTracks().forEach(function(t){ t.stop(); }); v.srcObject = null;
