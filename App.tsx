@@ -424,8 +424,10 @@ const App: React.FC = () => {
   const mikoposOpenQuestion = useMemo(() => {
     const my = currentUser?.name;
     if (!my || !mikopos.available) return false;
-    return mikopos.posts.some(p => isOpenQuestionFor(p, my));
-  }, [currentUser?.name, mikopos.available, mikopos.posts]);
+    // 自分がもう返信した質問は「回答済み」として、点滅させない
+    const answered = new Set(mikopos.replies.filter(r => r.author === my).map(r => r.postId));
+    return mikopos.posts.some(p => isOpenQuestionFor(p, my) && !answered.has(p.id));
+  }, [currentUser?.name, mikopos.available, mikopos.posts, mikopos.replies]);
 
   // ── 当日コミット ─────────────────────────────────────────
   // 「コミット取得」のチェックが入っているメンバーは、その日に初めて開いた時に入力の画面を出す。

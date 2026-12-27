@@ -617,9 +617,14 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                   <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{post.author}</span>
                 </button>
                 <span style={{ fontSize: 11, color: sub, whiteSpace: 'nowrap' }} title={new Date(post.createdAt).toLocaleString('ja-JP')}>{fmtWhen(post.createdAt)}</span>
-                {post.question && (
-                  <span data-mikopos-question-badge={post.question} style={{ fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 999, whiteSpace: 'nowrap', color: '#fff', background: post.question === 'open' ? '#f59e0b' : '#10b981' }}>{post.question === 'open' ? '質問' : '解決済み'}</span>
-                )}
+                {post.question && (() => {
+                  // まだ解決していない質問に、自分が返信していたら「回答済み」と見せる(自分の質問は除く)
+                  const answered = post.question === 'open' && !isMine && replies.some(r => r.author === me.name);
+                  const state = answered ? 'answered' : post.question;
+                  return (
+                    <span data-mikopos-question-badge={state} title={answered ? 'あなたは、この質問に返信しています' : undefined} style={{ fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 999, whiteSpace: 'nowrap', color: '#fff', background: state === 'open' ? '#f59e0b' : state === 'answered' ? '#0ea5e9' : '#10b981' }}>{state === 'open' ? '質問' : state === 'answered' ? '回答済み' : '解決済み'}</span>
+                  );
+                })()}
                 {isMine && post.question && (
                   <button
                     type="button"
