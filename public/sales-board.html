@@ -659,6 +659,16 @@ html.live #lv-band.unused{display:block;grid-column:1/-1;margin:0 0 .8em;overflo
    （Mykonos の中では、枠の高さがボード全体の高さになるので、下に置くと画面の外に出てしまう。だから上に置く） */
 #lv-rp{align-self:stretch;font:inherit;font-weight:700;font-size:.6em;line-height:1.5;letter-spacing:.06em;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:999px;padding:.05em .8em;cursor:pointer;white-space:nowrap}
 #lv-rp[hidden]{display:none}
+/* ふり返る日を選ぶメニュー（ボタンのすぐ下に開く） */
+#lv-rpm{position:absolute;z-index:40;min-width:11em;max-height:60vh;overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:.6em;box-shadow:0 10px 30px rgba(15,23,42,.22);padding:.3em;font-size:.85em}
+#lv-rpm[hidden]{display:none}
+#lv-rpm button{display:flex;justify-content:space-between;align-items:baseline;gap:1em;width:100%;font:inherit;font-weight:700;text-align:left;border:0;background:transparent;color:inherit;border-radius:.4em;padding:.45em .7em;cursor:pointer;white-space:nowrap}
+#lv-rpm button:hover,#lv-rpm button:focus-visible{background:var(--brand);color:var(--card);outline:none}
+#lv-rpm button small{font-weight:400;opacity:.7}
+#lv-rpm button:disabled{opacity:.4;cursor:default;background:transparent;color:inherit}
+#lv-rpm p{margin:0;padding:.45em .7em;color:var(--sub);font-size:.9em;white-space:nowrap}
+#lv-rpm hr{border:0;border-top:1px solid var(--line);margin:.3em 0}
+html.shot #lv-rpm{display:none!important}
 #lv-rp:hover{background:var(--brand);color:var(--card)}
 html:not(.live) #lv-rp,html.shot #lv-rp,html.shot #lv-rpc,html.lv-rping #lv-rp{display:none!important}
 #lv-rpc{position:fixed;left:50%;top:calc(var(--rp-top, 3.6em) + .4em);transform:translateX(-50%);z-index:32;display:flex;align-items:center;gap:.9em;background:rgba(15,23,42,.9);color:#fff;border-radius:999px;padding:.45em .6em .45em 1.2em;box-shadow:0 8px 26px rgba(15,23,42,.35);font-weight:700}
@@ -719,6 +729,7 @@ html:not(.shot) .col{min-height:11em}</style>
     </div>
 </header>
 <div id="lv-toasts" aria-live="polite"></div>
+<div id="lv-rpm" hidden role="menu" aria-label="ふり返る日を選ぶ"></div>
 <div id="lv-rpc" hidden><small>REPLAY</small><span id="lv-rpt">--:--</span><span id="lv-rpb"><i></i></span><button type="button" id="lv-rpx">やめる</button></div>
 <div id="lv-demo" hidden><b>動きを試す（数字は保存されません）</b><button type="button" id="lv-d1">獲得</button><button type="button" id="lv-d2">順位の入れ替わり</button><button type="button" id="lv-d3">月間達成（40件〜）</button><button type="button" id="lv-d6">月間達成（〜39件）</button><button type="button" id="lv-d4">当日コミット達成</button><button type="button" id="lv-d5">当日上方達成</button></div>
 <div class="wrap">
@@ -783,17 +794,17 @@ html:not(.shot) .col{min-height:11em}</style>
   function ymLabel(ym){ return ym.slice(0,4) + '年' + Number(ym.slice(4)) + '月'; }
 
   // サーバーの関数を呼ぶ。Apps Script の外（手元での表示確認）では見本データを読む。
-  function call(fn, ok, ng){
+  function call(fn, ok, ng, arg){
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(function(s){ ok(JSON.parse(s)); })
-        .withFailureHandler(function(e){ ng(e && e.message ? e.message : String(e)); })[fn]();
+        .withFailureHandler(function(e){ ng(e && e.message ? e.message : String(e)); })[fn](arg);
     } else if (window.NNE_API) {
-      fetch(window.NNE_API + '?format=json' + (fn === 'getHistory' ? '&view=history' : ''), { redirect: 'follow' })
+      fetch(window.NNE_API + '?format=json' + (fn === 'getHistory' ? '&view=history' : fn === 'getReplayDays' ? '&view=replaydays' : fn === 'getReplay' ? '&view=replay&date=' + encodeURIComponent(arg) : ''), { redirect: 'follow' })
         .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(ok)
         .catch(function(e){ ng(String(e && e.message ? e.message : e)); });
     } else {
       if (fn === 'getBoard' && demoData) return ok(JSON.parse(JSON.stringify(demoData)));
-      fetch('dev/mock-' + fn + '.json').then(function(r){ return r.json(); }).then(ok)
+      fetch('dev/mock-' + fn + (arg ? '-' + arg : '') + '.json').then(function(r){ return r.json(); }).then(ok)
         .catch(function(e){ ng(String(e)); });
     }
   }
@@ -1236,12 +1247,54 @@ html:not(.shot) .col{min-height:11em}</style>
     all.forEach(function(x){ var m = 540 + Math.floor(rnd() * 600); x.t = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); });
   }
   function lvRpTop(){ var h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--rp-top', Math.round(h.getBoundingClientRect().bottom) + 'px'); }
-  function lvRpButton(d){ lvRpTop(); if (lvRp) return; lvRpFake(d); $('lv-rp').hidden = !lvRpEvents(d).length; }
-  function lvRpStart(){
+  function lvRpButton(d){ lvRpTop(); if (lvRp) return; lvRpFake(d); $('lv-rp').hidden = false; }
+  /* ふり返る日を選ぶメニュー：「今日」と、記録のある過去日（今月分・新しい順。昨日は「昨日」と添える）。
+     過去日の記録は、その日の最後のボードの内容と当日コミット・非稼働（サーバーが1日1行で残している）。 */
+  function lvRpMenuClose(){ $('lv-rpm').hidden = true; }
+  function lvRpMenu(){
+    var m = $('lv-rpm'); if (!m.hidden) { lvRpMenuClose(); return; }
     if (lvRp || !live || !lvLast) return;
+    var r = $('lv-rp').getBoundingClientRect(), nToday = lvRpEvents(lvLast).length;
+    m.style.left = Math.round(r.left + window.pageXOffset) + 'px'; m.style.top = Math.round(r.bottom + window.pageYOffset + 4) + 'px';
+    m.innerHTML = '<button type="button" role="menuitem" data-d="today"' + (nToday ? '' : ' disabled') + '>今日<small>' + (nToday ? nToday + '件' : '記録なし') + '</small></button><hr><p id="lv-rpl">過去の日を読み込み中…</p>';
+    m.hidden = false;
+    call('getReplayDays', function(days){
+      if (m.hidden || !$('lv-rpl')) return;
+      var p2 = function(n){ return ('0' + n).slice(-2); }, y = new Date(Date.now() - 864e5), yd = y.getFullYear() + '-' + p2(y.getMonth() + 1) + '-' + p2(y.getDate());
+      var html = (Array.isArray(days) ? days : []).filter(function(x){ return x && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x.date); }).map(function(x){
+        var dt = new Date(x.date + 'T00:00:00'), lab = (dt.getMonth() + 1) + '/' + dt.getDate() + '（' + '日月火水木金土'.charAt(dt.getDay()) + '）';
+        return '<button type="button" role="menuitem" data-d="' + x.date + '">' + (x.date === yd ? '昨日 ' : '') + lab + '<small>' + fmt(Number(x.n) || 0) + '件</small></button>';
+      }).join('');
+      var p = $('lv-rpl'); if (html) p.outerHTML = html; else p.textContent = '過去の日の記録は、まだありません';
+    }, function(){ var p = $('lv-rpl'); if (p) p.textContent = '過去の日を読み込めませんでした'; });
+  }
+  function lvRpPick(e){
+    var t = e.target; while (t && t !== this && !(t.getAttribute && t.getAttribute('data-d'))) t = t.parentNode;
+    if (!t || t === this || t.disabled) return;
+    var d = t.getAttribute('data-d'); lvRpMenuClose();
+    if (d === 'today') { lvRpStart(); return; }
+    lvToast('<small>ふり返り</small>' + d.slice(5).replace('-', '/') + ' を読み込み中', '#64748b');
+    call('getReplay', function(rec){
+      if (lvRp || !live) return;
+      if (!rec || !rec.board || !rec.board.members) { lvToast('<small>ふり返り</small>その日の記録がありません', '#64748b'); return; }
+      lvRpStart(rec.board, { label: Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' ', day: rec.day || {} });
+    }, function(){ lvToast('<small>ふり返り</small>読み込めませんでした', '#64748b'); }, d);
+  }
+  // 過去日の再生の間だけ、その日の当日コミット・非稼働・当日目標に差し替える（戻す時のために、今の物を返す）
+  function lvRpDaySwap(day){
+    var keep = { nneDay: nneDay, off: window.nneOff, tg: nneTargets, tf: nneTargetFirsts }, num = function(v){ return v == null || v === '' ? null : Number(v); }, map = {}, offMap = null;
+    (Array.isArray(day.commits) ? day.commits : []).forEach(function(c){ if (c && c.name) map[nneKey(c.name)] = { main: num(c.main), sub: num(c.sub), firstMain: num(c.firstMain), firstSub: num(c.firstSub) }; });
+    if (Array.isArray(day.off)) { offMap = {}; day.off.forEach(function(o){ if (o && o.name) offMap[nneKey(o.name)] = !!o.off; }); }
+    nneDay = map; window.nneOff = offMap; nneTargets = nneTargetsOf(day.targets); nneTargetFirsts = nneTargetsOf(day.targetFirsts);
+    return keep;
+  }
+  function lvRpStart(src, opt){
+    if (lvRp || !live || !lvLast) return;
+    var past = !!(src && src.members), label = past && opt && opt.label ? opt.label : '';
     var FIELD = { '回線': 'kaisen', '水': 'mizu', '電気': 'denki', 'ガス': 'gas' };
-    var real = lvLast, d = JSON.parse(JSON.stringify(real)), ev = lvRpEvents(d), by = {}, tot = {}, groups = [];
-    if (!ev.length) return;
+    var real = lvLast, d = JSON.parse(JSON.stringify(past ? src : real)), ev = lvRpEvents(d), by = {}, tot = {}, groups = [];
+    if (!ev.length) { if (past) lvToast('<small>ふり返り</small>その日は、時刻つきの獲得がありません', '#64748b'); return; }
+    var restore = past ? lvRpDaySwap((opt && opt.day) || {}) : null;
     d.members.forEach(function(m){ by[m.name] = m; }); (d.totals || []).forEach(function(t){ tot[t.key] = t; });
     // 朝の状態に戻す：時刻の分かっている札を外し、件数を引く
     Object.keys(d.todayDeals).forEach(function(n){ d.todayDeals[n] = d.todayDeals[n].filter(function(x){ return !x.t; }); });
@@ -1250,10 +1303,10 @@ html:not(.shot) .col{min-height:11em}</style>
       if (tot[e.k]) { tot[e.k].today = Math.max(0, (tot[e.k].today || 0) - 1); tot[e.k].actual = Math.max(0, tot[e.k].actual - 1); }
       var g = groups[groups.length - 1]; if (!g || g.t !== e.t) groups.push(g = { t: e.t, items: [] }); g.items.push(e);
     });
-    lvRp = { held: real, timer: null, own: false };
+    lvRp = { held: real, timer: null, own: false, restore: restore };
     document.documentElement.classList.add('lv-rping');
     var box = $('lv-rpc'), clock = $('lv-rpt'), bar = $('lv-rpb').firstChild;
-    box.hidden = false; box.classList.remove('stop'); clock.textContent = groups[0].t; bar.style.width = '0';
+    box.hidden = false; box.classList.remove('stop'); clock.textContent = label + groups[0].t; bar.style.width = '0';
     flapQ = [];
     var draw = function(){ lvRp.own = true; try { renderBoard(JSON.parse(JSON.stringify(d))); } finally { if (lvRp) lvRp.own = false; } };
     lvSeen = { day: '' }; lvDayOk = null;   // 最初の1枚（朝の状態）は、比べる相手なしで描く
@@ -1267,7 +1320,7 @@ html:not(.shot) .col{min-height:11em}</style>
         if (by[e.name] && FIELD[e.k]) by[e.name][FIELD[e.k]]++;
         if (tot[e.k]) { tot[e.k].today = (tot[e.k].today || 0) + 1; tot[e.k].actual++; }
       });
-      clock.textContent = g.t; bar.style.width = Math.round((i + 1) / groups.length * 100) + '%';
+      clock.textContent = label + g.t; bar.style.width = Math.round((i + 1) / groups.length * 100) + '%';
       lvPlayInfo = null; draw();
       var info = lvPlayInfo || { ms: RP_FAST_MS, special: false };
       box.classList.toggle('stop', info.special);   // 特別な出来事の間は、時計を止める
@@ -1277,7 +1330,11 @@ html:not(.shot) .col{min-height:11em}</style>
   }
   function lvRpEnd(){
     if (!lvRp) return;
-    var held = lvRp.held; clearTimeout(lvRp.timer); lvRp = null;
+    var held = lvRp.held, rs = lvRp.restore; clearTimeout(lvRp.timer); lvRp = null;
+    if (rs) {   // 過去日の再生だった：今日の当日コミット・非稼働・当日目標に戻す。再生中に届いた分は受け取っていないので、もらい直す
+      nneDay = rs.nneDay; window.nneOff = rs.off; nneTargets = rs.tg; nneTargetFirsts = rs.tf;
+      if (window.NNE_API && window.parent !== window) try { window.parent.postMessage({ type: 'nne-board-ready' }, location.origin); } catch (e) {}
+    }
     document.documentElement.classList.remove('lv-rping'); $('lv-rpc').hidden = true;
     lvSeen = { day: '' }; lvDayOk = null;   // 本当の数字に戻す時は、演出を出さない
     if (held) renderBoard(held);
@@ -1502,6 +1559,7 @@ html:not(.shot) .col{min-height:11em}</style>
     window.addEventListener('message', function(e){
       if (e.origin !== location.origin || e.source !== window.parent) return;
       var x = e.data; if (!x || x.type !== 'nne-day-commits' || !Array.isArray(x.commits)) return;
+      if (lvRp && lvRp.restore) return;   // 過去日の再生中は、その日の当日コミットで見せているので受け取らない（終わった時に、もらい直す）
       var first = !nneDay, map = {}, num = function(v){ return v == null || v === '' ? null : Number(v); };   // 副商材は入れていないことがある（null）
       x.commits.forEach(function(c){ if (c && c.name) map[nneKey(c.name)] = { main: num(c.main), sub: num(c.sub), firstMain: num(c.firstMain), firstSub: num(c.firstSub) }; });
       // 今日の稼働・非稼働（Mykonos の各メンバーの非稼働日の予定）。届いたら、名前が合うメンバーはこれで決める
@@ -1915,7 +1973,7 @@ html:not(.shot) .col{min-height:11em}</style>
     flapEnd();   // ライブにした時は何も無い札を並べ、切った時は片づける
     clearInterval(topicTimer); topicTimer = null;
     if (live) { topicTimer = setInterval(lvTopicTick, TOPIC_GAP_MS); setTimeout(lvTopicTick, 5000); }
-    if (!live) { lvRpEnd(); lvMonth(false); lvAllOpen(false); }
+    if (!live) { lvRpMenuClose(); lvRpEnd(); lvMonth(false); lvAllOpen(false); }
     // 見本ボタン：本番の数字で動いている時は出さない。ただし、プレビュー（確認用のアドレス）と、アドレスの最後に ?demo を付けた時は、動きを試せるように出す。
     // ボタンで足した実績は、その画面の中だけの見せかけ（保存しない。次の更新で本当の数字に戻る）
     $('lv-demo').hidden = IN_APP && !DEMO_ON;
@@ -1957,7 +2015,10 @@ html:not(.shot) .col{min-height:11em}</style>
       wb._whMoved = true;
       e.preventDefault(); wb.scrollLeft += d;
     }, { passive: false });
-    $('lv-rp').addEventListener('click', lvRpStart);
+    $('lv-rp').addEventListener('click', function(e){ e.stopPropagation(); lvRpMenu(); });
+    $('lv-rpm').addEventListener('click', lvRpPick);
+    document.addEventListener('click', function(e){ if (!$('lv-rpm').hidden && !$('lv-rpm').contains(e.target)) lvRpMenuClose(); });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') lvRpMenuClose(); });
     $('lv-rpx').addEventListener('click', lvRpEnd);
     $('wb').addEventListener('click', lvHdHit);
     $('wb').addEventListener('keydown', lvHdHit);
