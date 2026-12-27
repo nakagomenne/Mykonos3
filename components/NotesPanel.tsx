@@ -26,8 +26,8 @@ import { XMarkIcon, PlusIcon, TrashIcon, ChevronLeftIcon, MagnifyingGlassIcon } 
 /** 共有されたノートに付く印の種類: まだ開いていない / 開いたあとに編集された / まだ見ていないコメントがある */
 type ShareKind = 'new' | 'edited' | 'comment';
 const SHARE_KIND_STYLE: Record<ShareKind, { label: string; cls: string; what: string }> = {
-  new:     { label: 'NEW',  cls: 'bg-[#0193be] text-white',  what: 'まだ開いていないノート' },
-  edited:  { label: '更新', cls: 'bg-emerald-600 text-white', what: '前に開いたあとで、内容が編集されたノート' },
+  new:     { label: 'NEW',  cls: 'bg-green-500 text-white',  what: 'まだ開いていないノート' },
+  edited:  { label: '更新', cls: 'bg-[#0193be] text-white', what: '前に開いたあとで、内容が編集されたノート' },
   comment: { label: '💬',   cls: 'bg-sky-500 text-white',     what: 'まだ見ていないコメントがあるノート' },
 };
 
@@ -1668,7 +1668,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
         {badgeAmber ? <span data-pin-count className="bg-amber-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badgeAmber}</span> : null}
         {badge ? <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 min-w-[18px] text-center">{badge}</span> : null}
         {/* 自分あてに共有されて、まだ開いていないノートの件数 */}
-        {newCount ? <span data-new-share-count title={`ほかの人に編集されたノートが${newCount}件あります`} className="bg-emerald-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">更新 {newCount}</span> : null}
+        {newCount ? <span data-new-share-count title={`ほかの人に編集されたノートが${newCount}件あります`} className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap">更新 {newCount}</span> : null}
         {/* 0件は数字を出さない(数字が並びすぎて見づらくなるため) */}
         {count !== undefined && count > 0 && !badge ? <span className={`text-xs ${isViewActive(v) ? '' : muted}`}>{count}</span> : null}
       </button>
@@ -1893,10 +1893,10 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ api, me, users, isDarkMode = fa
             );
           })()}
           {api.newShareIds.has(n.id) && (
-            <span data-new-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
+            <span data-new-share className="bg-green-500 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title="あなたあてに共有されて、まだ開いていないノートです">NEW</span>
           )}
           {api.editedShareIds.has(n.id) && (
-            <span data-edited-share className="bg-emerald-600 text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title={`前に開いたあとで、${n.contentUpdatedBy || n.owner}さんが内容を編集しました(ノートを開くと、この印は消えます)`}>更新</span>
+            <span data-edited-share className="bg-[#0193be] text-white text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap" title={`前に開いたあとで、${n.contentUpdatedBy || n.owner}さんが内容を編集しました(ノートを開くと、この印は消えます)`}>更新</span>
           )}
           {n.expiresOn && n.isAnnouncement && (
             <span data-expiry-chip className="self-center flex-shrink-0 text-[10px] font-bold rounded-full px-1.5 whitespace-nowrap border border-rose-400 text-rose-500" title={`${formatAnnounceDue(n.expiresOn)} を過ぎると、自動で削除されます`}>{expiryLabel(n.expiresOn)}</span>
