@@ -2142,8 +2142,10 @@ html:not(.shot) .col{min-height:11em}</style>
     var want = /[?&]mode=live\b/.test(location.search);
     // Mykonos の中では LIVE が初期値（通常に切り替えた人だけ、次も通常で開く）。元のボードは今までどおり通常が初期値
     try { var kept = localStorage.getItem(LIVE_KEY); want = want || (window.NNE_API ? kept !== '0' : kept === '1'); } catch (e) { want = want || !!window.NNE_API; }
-    $('live').addEventListener('click', function(){ setLive(!live); });
-    $('live').addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLive(!live); } });
+    // ふり返りの間（印が REPLAY の時）に押したら、ふり返りをやめて LIVE に戻る。通常には切り替えない
+    var modeTap = function(){ if (lvRp) lvRpEnd(); else setLive(!live); };
+    $('live').addEventListener('click', modeTap);
+    $('live').addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); modeTap(); } });
     $('today-totals').addEventListener('click', lvCardHit);
     $('today-totals').addEventListener('keydown', lvCardHit);
     // ボードの上でマウスホイールを回すと、ボードが横に動く（LIVE でも通常でも。端まで行ったら、いつもどおりページが縦に動く）
