@@ -2140,6 +2140,11 @@ html:not(.shot) .col{min-height:11em}</style>
     document.addEventListener('click', function(e){ if (!$('lv-rpm').hidden && !$('lv-rpm').contains(e.target)) lvRpMenuClose(); });
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape') lvRpMenuClose(); });
     $('lv-rpx').addEventListener('click', lvRpEnd);
+    // Mykonos の中：ロゴを押してボードを閉じた時は、ふり返りをやめる（動画にしていた時は、そこまでを保存する）
+    if (window.NNE_API && window.parent !== window) window.addEventListener('message', function(e){
+      if (e.origin !== location.origin || e.source !== window.parent) return;
+      if (e.data && e.data.type === 'nne-board-close') { lvRpMenuClose(); lvRpEnd(); }
+    });
     $('lv-rpp').addEventListener('click', function(){
       if (!lvRp) return;
       if (lvRp.fin) { var args = lvRp.args; lvRpEnd(); lvRpStart.apply(null, args); return; }   // 終わった後は「もう一度」

@@ -51,6 +51,8 @@ const SalesBoardPanel: React.FC<{ open: boolean; isDarkMode?: boolean; dayCommit
       const id = requestAnimationFrame(() => requestAnimationFrame(() => setContentHeight(h => h || readLoadingHeight())));
       return () => cancelAnimationFrame(id);
     }
+    // 閉じ始めたら、すぐボードに知らせる（ふり返りの再生中なら、そこでやめる）
+    try { frameRef.current?.contentWindow?.postMessage({ type: 'nne-board-close' }, window.location.origin); } catch { /* 枠がまだ無い時は何もしない */ }
     const t = window.setTimeout(() => { setMounted(false); setContentHeight(0); }, MOVE_MS);
     return () => window.clearTimeout(t);
   }, [open]);
