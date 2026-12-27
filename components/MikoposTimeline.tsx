@@ -7,7 +7,7 @@ import type { MikoposPost } from '../services/mikoposService';
 import { HeartIcon, HeartSolidIcon, SpeechBubbleIcon } from './icons';
 import {
   MIKOPOS_BODY_MAX, MIKOPOS_REPLY_MAX, MIKOPOS_POLL_MIN, MIKOPOS_POLL_MAX, MIKOPOS_POLL_OPTION_MAX, MIKOPOS_LIKE,
-  extractMentions, uploadMikoposImage,
+  MIKOPOS_EVERYONE, extractMentions, uploadMikoposImage,
 } from '../services/mikoposService';
 
 interface MikoposTimelineProps {
@@ -161,6 +161,8 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
   const [image, setImage] = useState<{ file: File; preview: string } | null>(null);
   const [pollOpen, setPollOpen] = useState(false);
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  /** 質問として投稿するか(投稿した本人が「解決済み」を押すまで、ほかの人のアイコンが点滅する) */
+  const [questionOn, setQuestionOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
@@ -222,6 +224,8 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
     setMentionQuery(q);
   };
 
+  /** 候補の先頭に「全員」を出すか(何も打っていない時と、「全員」「ぜんいん」の途中まで打った時) */
+  const showEveryone = mentionQuery !== null && (MIKOPOS_EVERYONE.startsWith(mentionQuery) || 'ぜんいん'.startsWith(mentionQuery) || 'all'.startsWith(mentionQuery.toLowerCase()));
   const mentionCandidates = mentionQuery === null ? [] : users
     .filter(u => u.name !== me.name && !u.isBot && (u.name.includes(mentionQuery) || (u.furigana ?? '').includes(mentionQuery)))
     .slice(0, 30);
@@ -251,19 +255,21 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
     try {
       // 全角の「＠名前」は、半角の「@名前」にそろえて保存する(メンションとして扱うため)
       let trimmed = body.trim();
-      for (const n of userNames) trimmed = trimmed.split(`＠${n}`).join(`@${n}`);
+      for (const n of [...userNames, MIKOPOS_EVERYONE]) trimmed = trimmed.split(`＠${n}`).join(`@${n}`);
       const imageUrl = image ? await uploadMikoposImage(image.file, me.name) : null;
       await api.post({
         body: trimmed,
         imageUrl,
         pollOptions: validPoll,
-        mentions: extractMentions(trimmed, userNames.filter(n => n !== me.name)),
+        mentions: extractMentions(trimmed, [...userNames.filter(n => n !== me.name), MIKOPOS_EVERYONE]),
+        question: questionOn,
       });
       if (trimmed) onLatestBodyChange(replaceNoteLinks(trimmed));
       setBody('');
       clearImage();
       setPollOpen(false);
       setPollOptions(['', '']);
+      setQuestionOn(false);
       setMentionQuery(null);
     } catch (e: any) {
       setError(e?.message ?? '投稿に失敗しました');
@@ -350,12 +356,25 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
             if (f) { e.preventDefault(); pickImage(f); }
           }}
           rows={2}
-          placeholder="いまどうしてる？(@ で名前を呼べます)"
+          placeholder="いまどうしてる？(@ で名前を呼べます。@全員 でみんなを呼べます)"
           aria-label="ポストの本文"
           style={{ ...inputStyle, resize: 'none', lineHeight: 1.5 }}
         />
-        {mentionCandidates.length > 0 && (
+        {(mentionCandidates.length > 0 || showEveryone) && (
           <div role="listbox" aria-label="メンションする人" style={{ position: 'absolute', left: 14, right: 14, top: 62, zIndex: 5, background: cardBg, border: `1px solid ${line}`, borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.18)', maxHeight: 220, overflowY: 'auto' }}>
+            {showEveryone && (
+              <button
+                type="button"
+                role="option"
+                aria-selected="false"
+                data-mikopos-mention-everyone
+                onMouseDown={e => { e.preventDefault(); insertMention(MIKOPOS_EVERYONE); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '6px 10px', background: 'transparent', border: 0, color: ACCENT, fontSize: 13, fontWeight: 700, cursor: 'pointer', textAlign: 'left' }}
+              >
+                <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', background: GRADIENT, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, flexShrink: 0 }}>全</span>
+                {MIKOPOS_EVERYONE}<span style={{ fontWeight: 400, color: sub, fontSize: 11 }}>(みんなを呼ぶ)</span>
+              </button>
+            )}
             {mentionCandidates.map(u => (
               <button
                 key={u.name}
@@ -409,6 +428,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
           <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} title="画像・GIF を付ける(ドラッグや貼り付けでも付けられます)" style={smallBtn}>画像・GIF</button>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
           <button type="button" onClick={() => setPollOpen(o => !o)} disabled={busy} aria-pressed={pollOpen} title="投票(アンケート)を付ける" style={{ ...smallBtn, ...(pollOpen ? { borderColor: ACCENT, color: ACCENT, fontWeight: 700 } : {}) }}>投票</button>
+          <button type="button" data-mikopos-question-toggle onClick={() => setQuestionOn(o => !o)} disabled={busy} aria-pressed={questionOn} title="質問として投稿する(あなたが「解決済み」を押すまで、ほかの人のミコポスのアイコンが点滅します。@ で人を呼ぶと、その人だけ点滅します)" style={{ ...smallBtn, ...(questionOn ? { borderColor: ACCENT, color: ACCENT, fontWeight: 700 } : {}) }}>質問</button>
           <span style={{ marginLeft: 'auto', fontSize: 11, color: remaining < 0 ? '#ef4444' : remaining <= 20 ? '#f59e0b' : sub }}>{remaining}</span>
           <button
             type="button"
@@ -417,6 +437,7 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
             style={{ fontSize: 13, fontWeight: 700, padding: '6px 16px', borderRadius: 999, border: 0, color: '#fff', background: GRADIENT, cursor: canPost ? 'pointer' : 'not-allowed', opacity: canPost ? 1 : 0.45 }}
           >{busy ? '送信中…' : 'ポスト'}</button>
         </div>
+        {questionOn && <div data-mikopos-question-hint style={{ fontSize: 11, color: sub, marginTop: 4 }}>質問として投稿します。あなたが「解決済み」を押すまで、{/[@＠]/.test(body) ? '@ で呼んだ人' : 'ほかの人全員'}のミコポスのアイコンが点滅します。</div>}
         {pollIncomplete && <div style={{ fontSize: 11, color: sub, marginTop: 4 }}>投票は、選択肢を2つ以上入れると投稿できます。</div>}
         {error && <div role="alert" style={{ fontSize: 12, color: '#ef4444', marginTop: 6, whiteSpace: 'pre-wrap' }}>{error}</div>}
       </div>
@@ -526,8 +547,20 @@ const MikoposTimeline: React.FC<MikoposTimelineProps> = ({ api, me, users, isDar
                   <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{post.author}</span>
                 </button>
                 <span style={{ fontSize: 11, color: sub, whiteSpace: 'nowrap' }} title={new Date(post.createdAt).toLocaleString('ja-JP')}>{fmtWhen(post.createdAt)}</span>
+                {post.question && (
+                  <span data-mikopos-question-badge={post.question} style={{ fontSize: 11, fontWeight: 700, padding: '1px 8px', borderRadius: 999, whiteSpace: 'nowrap', color: '#fff', background: post.question === 'open' ? '#f59e0b' : '#10b981' }}>{post.question === 'open' ? '質問' : '解決済み'}</span>
+                )}
+                {isMine && post.question && (
+                  <button
+                    type="button"
+                    data-mikopos-question-resolve
+                    onClick={() => run(() => api.resolveQuestion(post.id, post.question === 'open'))}
+                    title={post.question === 'open' ? 'この質問を解決済みにする(ほかの人のアイコンの点滅が止まります)' : 'まだ解決していない状態に戻す'}
+                    style={{ ...smallBtn, marginLeft: 'auto', padding: '2px 8px', fontSize: 11, ...(post.question === 'open' ? { borderColor: '#10b981', color: '#10b981', fontWeight: 700 } : {}) }}
+                  >{post.question === 'open' ? '解決済みにする' : '未解決に戻す'}</button>
+                )}
                 {isMine && (
-                  <button type="button" onClick={() => setDeleteTarget(post)} title="このポストを削除" style={{ ...smallBtn, marginLeft: 'auto', padding: '2px 8px', fontSize: 11 }}>削除</button>
+                  <button type="button" onClick={() => setDeleteTarget(post)} title="このポストを削除" style={{ ...smallBtn, marginLeft: post.question ? 0 : 'auto', padding: '2px 8px', fontSize: 11 }}>削除</button>
                 )}
               </div>
 

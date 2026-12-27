@@ -78,7 +78,7 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
         if (change.event === 'INSERT' && change.row) {
           if (change.table === 'posts') {
             const post = svc.rowToPost(change.row);
-            if (post.author !== my && post.mentions.includes(my)) onNoticeRef.current?.({ kind: 'mention', post });
+            if (post.author !== my && svc.mikoposMentions(post, my)) onNoticeRef.current?.({ kind: 'mention', post });
           } else if (change.table === 'replies') {
             const reply = svc.rowToReply(change.row);
             const post = dataRef.current.posts.find(p => p.id === reply.postId);
@@ -101,6 +101,10 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
           if (change.event === 'INSERT') {
             const post = svc.rowToPost(change.row);
             setData(prev => (prev.posts.some(p => p.id === post.id) ? prev : { ...prev, posts: [post, ...prev.posts] }));
+          } else if (change.event === 'UPDATE') {
+            // 質問が「解決済み」になった時など。取り直しを待たずに、その場で反映する(点滅をすぐ止めるため)
+            const post = svc.rowToPost(change.row);
+            setData(prev => (prev.posts.some(p => p.id === post.id) ? { ...prev, posts: prev.posts.map(p => (p.id === post.id ? post : p)) } : prev));
           } else if (change.event === 'DELETE') {
             const id = change.row.id;
             setData(prev => (prev.posts.some(p => p.id === id) ? { ...prev, posts: prev.posts.filter(p => p.id !== id) } : prev));
@@ -151,6 +155,18 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
     return created;
   }, []);
 
+  /** 質問を「解決済み」にする / まだ解決していない状態に戻す */
+  const resolveQuestion = useCallback(async (id: string, resolved: boolean) => {
+    setData(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === id && p.question ? { ...p, question: resolved ? 'resolved' as const : 'open' as const } : p)) }));
+    try {
+      const updated = await svc.setMikoposQuestionResolved(id, resolved);
+      setData(prev => ({ ...prev, posts: prev.posts.map(p => (p.id === id ? updated : p)) }));
+    } catch (e) {
+      void load();
+      throw e;
+    }
+  }, [load]);
+
   const removePost = useCallback(async (id: string) => {
     await svc.deleteMikoposPost(id);
     setData(prev => ({
@@ -198,7 +214,7 @@ export function useMikopos({ me, onNotice }: UseMikoposOptions) {
     loaded,
     replyParentAvailable,
     reload: load,
-    post, removePost, toggleReaction, reply, removeReply, vote,
+    post, removePost, resolveQuestion, toggleReaction, reply, removeReply, vote,
   };
 }
 

@@ -14,7 +14,7 @@ import { renameCommitUser, COMMIT_SQL_FILE, DailyTargets, DAILY_TARGETS_SETTING,
 import type { MikoposNotice } from './hooks/useMikopos';
 import MikoposTimeline from './components/MikoposTimeline';
 import MikoposLogo from './components/MikoposLogo';
-import { MIKOPOS_LIKE } from './services/mikoposService';
+import { MIKOPOS_LIKE, MIKOPOS_EVERYONE, mikoposMentions, isOpenQuestionFor } from './services/mikoposService';
 const NotesPanel = lazy(() => import('./components/NotesPanel'));
 const MoveToNoteModal = lazy(() => import('./components/MoveToNoteModal'));
 const UsageGuideModal = lazy(() => import('./components/UsageGuideModal'));
@@ -401,9 +401,15 @@ const App: React.FC = () => {
     const my = currentUser?.name;
     if (!my || !mikopos.available) return false;
     const unread = (iso: string) => new Date(iso).getTime() > lastReadCommentAt;
-    return mikopos.posts.some(p => p.author !== my && unread(p.createdAt) && p.mentions.includes(my)) ||
-      mikopos.replies.some(r => r.author !== my && unread(r.createdAt) && r.body.includes(`@${my}`));
+    return mikopos.posts.some(p => p.author !== my && unread(p.createdAt) && mikoposMentions(p, my)) ||
+      mikopos.replies.some(r => r.author !== my && unread(r.createdAt) && (r.body.includes(`@${my}`) || r.body.includes(`@${MIKOPOS_EVERYONE}`)));
   }, [currentUser?.name, mikopos.available, mikopos.posts, mikopos.replies, lastReadCommentAt]);
+  // まだ解決していない質問が、自分あてにあるか(右上のアイコンを点滅させる。投稿した人が「解決済み」を押すまで続く)
+  const mikoposOpenQuestion = useMemo(() => {
+    const my = currentUser?.name;
+    if (!my || !mikopos.available) return false;
+    return mikopos.posts.some(p => isOpenQuestionFor(p, my));
+  }, [currentUser?.name, mikopos.available, mikopos.posts]);
 
   // ── 当日コミット ─────────────────────────────────────────
   // 「コミット取得」のチェックが入っているメンバーは、その日に初めて開いた時に入力の画面を出す。
@@ -3954,8 +3960,9 @@ const App: React.FC = () => {
                         return !prev;
                       });
                     }}
-                    className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass} ${mikoposMentioned && isDarkHeader ? '!bg-white/90 hover:!bg-white' : ''}`}
-                    title={mikoposMentioned ? 'ミコポス(あなたが呼ばれています)' : 'ミコポス'}
+                    className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass} ${mikoposMentioned && isDarkHeader ? '!bg-white/90 hover:!bg-white' : ''} ${mikoposOpenQuestion ? 'mikopos-question-blink' : ''}`}
+                    title={mikoposOpenQuestion ? 'ミコポス(まだ解決していない質問があります)' : mikoposMentioned ? 'ミコポス(あなたが呼ばれています)' : 'ミコポス'}
+                    data-mikopos-question={mikoposOpenQuestion ? '' : undefined}
                     aria-expanded={isCommentPopupOpen}
                     data-mikopos-mentioned={mikoposMentioned ? '' : undefined}
                   >
