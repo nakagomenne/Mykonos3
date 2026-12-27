@@ -687,9 +687,11 @@ html.lv-rping #lv-rpc{display:flex;flex:1 1 12em;min-width:0;box-sizing:border-b
 #lv-rpt{font-size:1.7em;font-variant-numeric:tabular-nums;letter-spacing:.04em;line-height:1}
 #lv-rpc.stop #lv-rpt{color:#ffe27a}
 /* 今の出来事（月間達成・順位アップなど）：空の外、右どなりに出す。幅は決めておく（出たり消えたりで、空の幅が変わらないように） */
-#lv-rpn{flex:0 0 clamp(11em,30%,24em);min-width:0;align-self:center;font-weight:700;font-size:.9em;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .3s}
-#lv-rpn.on{opacity:1}
-#lv-rpn small{font-size:.72em;margin-right:.6em;padding:.15em .7em;border-radius:99px;background:var(--brand);color:#fff;letter-spacing:.08em}
+#lv-rpn{flex:0 0 clamp(12em,32%,26em);min-width:0;box-sizing:border-box;display:flex;align-items:center;padding:0 .9em;border:2px solid var(--brand);border-radius:.5em;background:var(--card);color:var(--text);font-weight:700;font-size:1em;transition:box-shadow .3s}   /* 空と同じ高さの枠。枠はいつも出しておき、中の文字だけ出たり消えたりする */
+#lv-rpn span{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .3s}
+#lv-rpn.on{box-shadow:0 0 0 3px rgba(1,147,190,.22),0 0 14px rgba(1,147,190,.35)}
+#lv-rpn.on span{opacity:1}
+#lv-rpn small{font-size:.7em;margin-right:.7em;padding:.2em .8em;border-radius:99px;background:var(--brand);color:#fff;letter-spacing:.08em;vertical-align:.1em}
 @media (max-width:700px){#lv-rpn{display:none}}
 #lv-rpb{position:absolute;left:0;right:0;bottom:0;height:.22em;background:rgba(255,255,255,.35)}
 #lv-rpb i{display:block;height:100%;width:0;background:#0193be;transition:width .3s linear}
@@ -1363,7 +1365,7 @@ html:not(.shot) .col{min-height:11em}</style>
   // 空の上に出す、今の出来事（月間達成・首位交代など）
   var lvRpNoteT = null;
   function lvRpNote(label, text){
-    var n = $('lv-rpn'); n.innerHTML = (label ? '<small>' + esc(label) + '</small>' : '') + esc(text); n.className = 'on';
+    var n = $('lv-rpn'); n.innerHTML = '<span>' + (label ? '<small>' + esc(label) + '</small>' : '') + esc(text) + '</span>'; n.className = 'on';
     clearTimeout(lvRpNoteT); lvRpNoteT = setTimeout(function(){ n.className = ''; }, 5200);
   }
   /* 空：時刻（0時からの分）に合わせて、空の色・太陽・月・星を描く。
