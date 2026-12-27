@@ -1221,9 +1221,9 @@ html:not(.shot) .col{min-height:11em}</style>
     var dayT = Math.max(t0, gainsEnd + 1300), upNames = ev.ups.slice(0, 3).map(function(u){ return u.name; });
     lvDayPending.splice(0).forEach(function(x, i){ setTimeout(function(){ lvDayFx(x); }, dayT + (upNames.indexOf(x.name) >= 0 ? 2900 : 0) + i * 500); });
     // 再生のために：この回の演出が終わるまでの時間と、特別な出来事（時計を止めて見せる物）があったか
-    var topUps = ev.ups.filter(function(u){ return u.rank <= 3; }), end = movers.length ? slideAt + SLIDE_MS : gainsEnd, special = false;
-    if (ev.top) { special = true; end = Math.max(end, t0 + 4200); }
-    else if (topUps.length) { special = true; end = Math.max(end, t0 + 2600); }
+    // 順位が上がった時は、何位でも時計を止める：列がすべる → 光が名前の枠を一周（3秒）して「▲ n位」が見える所まで待つ。首位交代は紙吹雪が降りきるまで
+    var upN = Math.min(3, ev.ups.length), end = movers.length ? slideAt + SLIDE_MS : gainsEnd, special = false;
+    if (upN) { special = true; end = Math.max(end, t0 + (upN - 1) * 400 + (ev.top ? 5200 : 3300)); }
     if (ev.done.length) { special = true;
       var bigDone = ev.done.some(function(x){ return x.what === '主商材' && Number(x.c) >= DONE_BIG_MIN; });
       end = Math.max(end, t0 + 900 + (Math.min(4, ev.done.length) - 1) * 900 + (bigDone ? 8000 : 3200)); }
