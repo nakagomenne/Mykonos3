@@ -14,7 +14,7 @@ import { renameCommitUser, COMMIT_SQL_FILE, DailyTargets, DAILY_TARGETS_SETTING,
 import type { MikoposNotice } from './hooks/useMikopos';
 import MikoposTimeline from './components/MikoposTimeline';
 import MikoposLogo from './components/MikoposLogo';
-import { MIKOPOS_LIKE } from './services/mikoposService';
+import { MIKOPOS_LIKE, MIKOPOS_EVERYONE, mikoposMentions, isOpenQuestionFor } from './services/mikoposService';
 const NotesPanel = lazy(() => import('./components/NotesPanel'));
 const MoveToNoteModal = lazy(() => import('./components/MoveToNoteModal'));
 const UsageGuideModal = lazy(() => import('./components/UsageGuideModal'));
@@ -401,9 +401,33 @@ const App: React.FC = () => {
     const my = currentUser?.name;
     if (!my || !mikopos.available) return false;
     const unread = (iso: string) => new Date(iso).getTime() > lastReadCommentAt;
-    return mikopos.posts.some(p => p.author !== my && unread(p.createdAt) && p.mentions.includes(my)) ||
-      mikopos.replies.some(r => r.author !== my && unread(r.createdAt) && r.body.includes(`@${my}`));
+    return mikopos.posts.some(p => p.author !== my && unread(p.createdAt) && mikoposMentions(p, my)) ||
+      mikopos.replies.some(r => r.author !== my && unread(r.createdAt) && (r.body.includes(`@${my}`) || r.body.includes(`@${MIKOPOS_EVERYONE}`)));
   }, [currentUser?.name, mikopos.available, mikopos.posts, mikopos.replies, lastReadCommentAt]);
+  // Mikopos を開いている間に届いたポスト・返信は、その場で読んだことにする(右上の未読の数を出さない)。
+  // 画面の外に届いた分は、Mikopos の中の知らせ(MikoposTimeline)で伝える
+  useEffect(() => {
+    if (!isCommentPopupOpen || !mikopos.available) return;
+    const markRead = () => {
+      // 時計のずれで、届いた物の時刻のほうが少し先になることがあるので、いちばん新しい時刻にも合わせる
+      let latest = Date.now();
+      for (const p of mikopos.posts) { const t = new Date(p.createdAt).getTime(); if (t > latest) latest = t; }
+      for (const r of mikopos.replies) { const t = new Date(r.createdAt).getTime(); if (t > latest) latest = t; }
+      setLastReadCommentAt(prev => (latest > prev ? latest : prev));
+      localStorage.setItem('lastReadCommentAt', String(latest));
+    };
+    markRead();
+    // 閉じた時にも、その時点までを読んだことにする
+    return markRead;
+  }, [isCommentPopupOpen, mikopos.available, mikopos.posts, mikopos.replies]);
+  // まだ解決していない質問が、自分あてにあるか(右上のアイコンを点滅させる。投稿した人が「解決済み」を押すまで続く)
+  const mikoposOpenQuestion = useMemo(() => {
+    const my = currentUser?.name;
+    if (!my || !mikopos.available) return false;
+    // 自分がもう返信した質問は「回答済み」として、点滅させない
+    const answered = new Set(mikopos.replies.filter(r => r.author === my).map(r => r.postId));
+    return mikopos.posts.some(p => isOpenQuestionFor(p, my) && !answered.has(p.id));
+  }, [currentUser?.name, mikopos.available, mikopos.posts, mikopos.replies]);
 
   // ── 当日コミット ─────────────────────────────────────────
   // 「コミット取得」のチェックが入っているメンバーは、その日に初めて開いた時に入力の画面を出す。
@@ -3954,13 +3978,15 @@ const App: React.FC = () => {
                         return !prev;
                       });
                     }}
-                    className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass} ${mikoposMentioned && isDarkHeader ? '!bg-white/90 hover:!bg-white' : ''}`}
-                    title={mikoposMentioned ? 'ミコポス(あなたが呼ばれています)' : 'ミコポス'}
+                    className={`relative p-2 rounded-full transition-colors duration-500 ${adminButtonClass} ${mikoposMentioned ? (isDarkMode ? '!text-[#0f1b3d] hover:brightness-110' : '!text-white hover:brightness-110') : ''} ${mikoposOpenQuestion ? 'mikopos-question-blink' : ''}`}
+                    style={mikoposMentioned ? { background: 'linear-gradient(135deg, #f472b6 0%, #a855f7 50%, #6366f1 100%)' } : undefined}
+                    title={mikoposOpenQuestion ? 'ミコポス(まだ解決していない質問があります)' : mikoposMentioned ? 'ミコポス(あなたが呼ばれています)' : 'ミコポス'}
+                    data-mikopos-question={mikoposOpenQuestion ? '' : undefined}
                     aria-expanded={isCommentPopupOpen}
                     data-mikopos-mentioned={mikoposMentioned ? '' : undefined}
                   >
-                    {/* @自分 と呼ばれている未読がある間は、アイコンを Mikopos の色(ピンク〜紫)にする */}
-                    {mikoposMentioned ? <SpeechBubbleGradientIcon className="w-6 h-6" /> : <SpeechBubbleIcon className="w-6 h-6" />}
+                    {/* @自分 と呼ばれている未読がある間は、背景を Mikopos の色(ピンク〜紫)にして、アイコンは白(暗い画面ではダークネイビー)にする */}
+                    <SpeechBubbleIcon className="w-6 h-6" />
                     {/* 未読バッジ：前回既読後に更新されたコメント＋リプライの件数を表示 */}
                     {(() => {
                       if (mikopos.available) {
@@ -3970,8 +3996,7 @@ const App: React.FC = () => {
                           mikopos.replies.filter(r => r.author !== currentUser?.name && myPostIds.has(r.postId) && new Date(r.createdAt).getTime() > lastReadCommentAt).length;
                         return count > 0 ? (
                           <span
-                            className={`absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-xs font-semibold text-white ${mikoposMentioned ? '' : 'bg-[#0193be]'}`}
-                            style={mikoposMentioned ? { background: 'linear-gradient(135deg, #f472b6 0%, #a855f7 50%, #6366f1 100%)' } : undefined}
+                            className={`absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-xs font-semibold ${mikoposMentioned ? (isDarkMode ? 'bg-[#0f1b3d] text-white' : 'bg-white text-[#a855f7] shadow') : 'bg-[#0193be] text-white'}`}
                           >
                             {count > 99 ? '99+' : count}
                           </span>

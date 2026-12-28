@@ -17,8 +17,21 @@ export interface MikoposPost {
   imageUrl: string | null;
   poll: MikoposPoll | null;
   mentions: string[];
+  /** 質問のポストか。'open' = まだ解決していない / 'resolved' = 解決済み / null = 質問ではない */
+  question: 'open' | 'resolved' | null;
   createdAt: string;
 }
+
+/** 「@全員」で全員を呼ぶときに、mentions に入れる名前 */
+export const MIKOPOS_EVERYONE = '全員';
+/** そのポストが、その人を呼んでいるか(名指し、または @全員) */
+export const mikoposMentions = (post: MikoposPost, name: string): boolean => post.mentions.includes(name) || post.mentions.includes(MIKOPOS_EVERYONE);
+/**
+ * まだ解決していない質問で、その人に答えてほしいものか。
+ * 誰も呼んでいない質問は、投稿した人以外の全員あて。誰かを呼んでいる質問は、呼ばれた人だけ
+ */
+export const isOpenQuestionFor = (post: MikoposPost, name: string): boolean =>
+  post.question === 'open' && post.author !== name && (post.mentions.length === 0 || mikoposMentions(post, name));
 
 export interface MikoposReaction {
   postId: string;
@@ -82,6 +95,8 @@ export function rowToPost(row: any): MikoposPost {
     imageUrl: row.image_url ?? null,
     poll: options.length >= MIKOPOS_POLL_MIN ? { options } : null,
     mentions: Array.isArray(row.mentions) ? row.mentions : [],
+    // 質問の印は、投票と同じ欄(poll)に入れてある(データベースの作りを変えずに済むように)
+    question: row.poll?.question === true ? (row.poll?.resolved === true ? 'resolved' : 'open') : null,
     createdAt: row.created_at,
   };
 }
@@ -134,22 +149,37 @@ export interface NewMikoposPost {
   imageUrl?: string | null;
   pollOptions?: string[];
   mentions?: string[];
+  /** 質問として投稿するか */
+  question?: boolean;
 }
 
 export async function createMikoposPost(p: NewMikoposPost): Promise<MikoposPost> {
   const options = (p.pollOptions ?? []).map(o => o.trim()).filter(Boolean).slice(0, MIKOPOS_POLL_MAX);
+  const poll: Record<string, unknown> = {};
+  if (options.length >= MIKOPOS_POLL_MIN) poll.options = options;
+  if (p.question) { poll.question = true; poll.resolved = false; }
   const { data, error } = await supabase
     .from('mikopos_posts')
     .insert({
       author: p.author,
       body: p.body,
       image_url: p.imageUrl ?? null,
-      poll: options.length >= MIKOPOS_POLL_MIN ? { options } : null,
+      poll: Object.keys(poll).length > 0 ? poll : null,
       mentions: p.mentions ?? [],
     })
     .select('*')
     .single();
   if (error) fail('ポストの投稿に失敗しました', error);
+  return rowToPost(data);
+}
+
+/** 質問を「解決済み」にする(または、まだ解決していない状態に戻す)。投票の選択肢などは、そのまま残す */
+export async function setMikoposQuestionResolved(id: string, resolved: boolean): Promise<MikoposPost> {
+  const cur = await supabase.from('mikopos_posts').select('poll').eq('id', id).single();
+  if (cur.error) fail('質問の更新に失敗しました', cur.error);
+  const poll = { ...((cur.data as any)?.poll ?? {}), question: true, resolved, resolvedAt: resolved ? new Date().toISOString() : null };
+  const { data, error } = await supabase.from('mikopos_posts').update({ poll }).eq('id', id).select('*').single();
+  if (error) fail('質問の更新に失敗しました', error);
   return rowToPost(data);
 }
 
